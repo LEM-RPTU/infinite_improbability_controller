@@ -1,6 +1,6 @@
 from setuptools import find_packages, setup
 
-package_name = 'iic_kinematics'
+package_name = 'iic_only_kinematics_and_static_obstacles'
 
 setup(
     name=package_name,
@@ -16,7 +16,7 @@ setup(
     maintainer='rcj',
     maintainer_email='lul42xex@rptu.de',
     description='TODO: Package description',
-    license='TODO: License declaration',
+    license='Apache-2.0',
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
