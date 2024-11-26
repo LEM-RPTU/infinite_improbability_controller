@@ -58,7 +58,7 @@ void PublishGoalsViaServiceRequest::initialize()
     if (!rclcpp::ok()) {
       RCLCPP_ERROR(node->get_logger(), "Interrupted while waiting for the service. Exiting.");
     }
-    RCLCPP_INFO(node->get_logger(), "service not available, waiting again...");
+    RCLCPP_INFO(node->get_logger(), "service not available, waiting again... inside the new pkg");
   }
   initialized_ = true;
 }

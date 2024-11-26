@@ -21,7 +21,7 @@
   <depend>pluginlib</depend>
   <depend>tf2</depend>
   <depend>var_predictor_interfaces</depend>
-  <depend>nav2_mpc_interface</depend>
+  <depend>nav2_iic_interfaces</depend>
   <depend>rclpy</depend>
 
   <exec_depend>nav2_bringup</exec_depend>

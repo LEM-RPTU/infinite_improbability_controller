@@ -1,0 +1,243 @@
+bt_navigator:
+  ros__parameters:
+    use_sim_time: True
+    global_frame: map
+    robot_base_frame: base_footprint
+    odom_topic: <robot_namespace>/odometry/filtered
+    enable_groot_monitoring: True
+    groot_zmq_publisher_port: 1666
+    groot_zmq_server_port: 1667
+    default_nav_through_poses_bt_xml:
+    default_nav_to_pose_bt_xml:
+    plugin_lib_names:
+    - nav2_compute_path_through_poses_action_bt_node
+    - nav2_compute_path_to_pose_action_bt_node
+    - nav2_follow_path_action_bt_node
+    - nav2_back_up_action_bt_node
+    - nav2_spin_action_bt_node
+    - nav2_wait_action_bt_node
+    - nav2_clear_costmap_service_bt_node
+    - nav2_is_stuck_condition_bt_node
+    - nav2_goal_reached_condition_bt_node
+    - nav2_goal_updated_condition_bt_node
+    - nav2_initial_pose_received_condition_bt_node
+    - nav2_reinitialize_global_localization_service_bt_node
+    - nav2_rate_controller_bt_node
+    - nav2_distance_controller_bt_node
+    - nav2_speed_controller_bt_node
+    - nav2_truncate_path_action_bt_node
+    - nav2_goal_updater_node_bt_node
+    - nav2_recovery_node_bt_node
+    - nav2_pipeline_sequence_bt_node
+    - nav2_round_robin_node_bt_node
+    - nav2_transform_available_condition_bt_node
+    - nav2_time_expired_condition_bt_node
+    - nav2_distance_traveled_condition_bt_node
+    - nav2_remove_passed_goals_action_bt_node
+    - bt_waypoint_pub_bt_node # needed for submodule nav2_controller_mpc_w_dyn_obstacles
+
+bt_navigator_rclcpp_node:
+  ros__parameters:
+    use_sim_time: True
+
+controller_server:
+  ros__parameters:
+    use_sim_time: True
+    controller_frequency: 2.0
+    min_x_velocity_threshold: 0.001
+    min_y_velocity_threshold: 0.5
+    min_theta_velocity_threshold: 0.001
+    progress_checker_plugin: ["progress_checker"]
+    goal_checker_plugin: ["goal_checker"]
+    current_goal_checker: ["goal_checker"]
+    controller_plugins: ["FollowPath"]
+
+    # Progress checker parameters
+    progress_checker:
+      plugin: "nav2_controller::SimpleProgressChecker"
+      required_movement_radius: 0.5
+      movement_time_allowance: 10.0
+    # Goal checker parameters
+    goal_checker:
+      plugin: "nav2_controller::SimpleGoalChecker"
+      xy_goal_tolerance: 0.25 #0.25
+      yaw_goal_tolerance: 7.0 #0.25 # to not care about orientation at all
+      stateful: True
+    # MpcDynObstaclesController parameters
+    FollowPath:
+      plugin: "nav2_iic_plugin::MpcDynObstaclesController" # "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
+      consider_dynamic_obstacles: True
+      number_dym_obstacles: 0 # number of bots -1
+      scaling_ellipse_ref: 2.4477 # =sqrt(5.991) for a 95% combined forecast region (see table for chi-square-distribution for degree of freedom = 2) Use the same as in var_estimator.yaml so that the visualization and comparison to teb_local_planner are right
+      d_min: 1.5 # distance by which the forecast ellipse is enlarged
+      use_rk4: True
+      use_max_cpu_time: True
+      length_prediction_horizon: 15
+      state_const_tolerance: 1.0e-9
+      desired_velocity: 0.5
+      max_linear_velocity: 0.7
+      max_angular_velocity: 0.3 #0.2
+      max_linear_acceleration: 0.7
+      max_angular_acceleration: 0.1
+      w_pos: 100.0
+      w_k_at_waypoints: 300.0 # for the time points, at which the reference path is closest to one of the waypoints, w_pos is increased by this factor resulting in the MPC prioritizing driving through the waypoints
+      w_lin_vel: 10.0
+      w_lin_acc: 1.0e+4 #36.0
+      w_ang_acc: 500.0 #3.648
+      w_radius: 0.0 #0.000001 # not quite needed and could cause problems, if I can't turn without moving
+      w_scaling: 1.0e+4 # weight on achieving scaling_ellipse_ref (effectifly a soft constraint)
+      w_soft_constraint_tol_so: 1.0e+5
+      w_avoid_getting_stuck: 10.0 # for explanation: see comment in define_mpc.py at the place, where this variable is used
+      consider_static_obstacles: True
+      number_static_obst: 120 # needs to match the number of entries in the message from the lidar (even if not all of them are considered in the MPC)
+      d_min_to_static_obstacles: 1.3 # should be at least as large as inflation_radius in the costmaps
+      compensate_computation_time: True
+      expected_computation_time: 50.0e-3
+
+controller_server_rclcpp_node:
+  ros__parameters:
+    use_sim_time: True
+
+local_costmap:
+  local_costmap:
+    ros__parameters:
+      update_frequency: 5.0 
+      publish_frequency: 2.0
+      global_frame: odom
+      robot_base_frame: base_footprint
+      use_sim_time: True
+      rolling_window: true
+      width: 10
+      height: 10
+      resolution: 0.05
+      robot_radius: 0.75
+      plugins: ["voxel_layer", "inflation_layer"]
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 3.0
+        inflation_radius: 1.3 #0.95
+      voxel_layer:
+        plugin: "nav2_costmap_2d::VoxelLayer"
+        enabled: True
+        publish_voxel_map: True
+        origin_z: 0.0
+        z_resolution: 0.05
+        z_voxels: 16
+        max_obstacle_height: 2.0
+        mark_threshold: 0
+        observation_sources: scan
+        scan:
+          topic: <robot_namespace>/scan
+          max_obstacle_height: 2.0
+          clearing: True
+          marking: True
+          data_type: "LaserScan"
+      static_layer:
+        map_subscribe_transient_local: True
+      always_send_full_costmap: True
+  local_costmap_client:
+    ros__parameters:
+      use_sim_time: True
+  local_costmap_rclcpp_node:
+    ros__parameters:
+      use_sim_time: True
+
+# global costmap without lidar:
+
+global_costmap:
+  global_costmap:
+    ros__parameters:
+      update_frequency: 1.0
+      publish_frequency: 1.0
+      global_frame: map
+      robot_base_frame: base_footprint
+      use_sim_time: True
+      robot_radius: 0.75
+      resolution: 0.05
+      track_unknown_space: true
+      plugins: ["static_layer", "inflation_layer"] # ["static_layer", "obstacle_layer", "inflation_layer"]
+      #obstacle_layer:
+      #  plugin: "nav2_costmap_2d::ObstacleLayer"
+      #  enabled: True
+      #  observation_sources: scan
+      #  scan:
+      #    topic: <robot_namespace>/scan
+      #    max_obstacle_height: 2.0
+      #    clearing: True
+      #    marking: True
+      #    data_type: "LaserScan"
+      static_layer:
+        plugin: "nav2_costmap_2d::StaticLayer"
+        map_subscribe_transient_local: True
+      inflation_layer:
+        plugin: "nav2_costmap_2d::InflationLayer"
+        cost_scaling_factor: 3.0
+        inflation_radius: 1.3 #0.95
+      always_send_full_costmap: True
+  global_costmap_client:
+    ros__parameters:
+      use_sim_time: True
+  global_costmap_rclcpp_node:
+    ros__parameters:
+      use_sim_time: True
+
+
+map_server:
+  ros__parameters:
+    use_sim_time: True
+    yaml_filename: ""
+    save_map_timeout: 5.0
+
+map_saver:
+  ros__parameters:
+    use_sim_time: True
+    save_map_timeout: 5000
+    free_thresh_default: 0.25
+    occupied_thresh_default: 0.65
+    map_subscribe_transient_local: False
+    save_map_timeout: 5000
+
+planner_server:
+  ros__parameters:
+    expected_planner_frequency: 2.0
+    use_sim_time: True
+    planner_plugins: ["GridBased"]
+    GridBased:
+      plugin: "nav2_navfn_planner/NavfnPlanner"
+      tolerance: 0.5
+      use_astar: false
+      allow_unknown: true
+
+planner_server_rclcpp_node:
+  ros__parameters:
+    use_sim_time: True
+
+recoveries_server:
+  ros__parameters:
+    costmap_topic: local_costmap/costmap_raw
+    footprint_topic: local_costmap/published_footprint
+    cycle_frequency: 10.0
+    recovery_plugins: ["spin", "back_up", "wait"]
+    spin:
+      plugin: "nav2_recoveries/Spin"
+    back_up:
+      plugin: "nav2_recoveries/BackUp"
+    wait:
+      plugin: "nav2_recoveries/Wait"
+    global_frame: odom
+    robot_base_frame: base_footprint
+    transform_timeout: 0.1
+    use_sim_time: true
+    simulate_ahead_time: 2.0
+    max_rotational_vel: 1.0
+    min_rotational_vel: 0.4
+    rotational_acc_lim: 3.2
+
+robot_state_publisher:
+  ros__parameters:
+    use_sim_time: True
+    
+waypoint_follower:
+  ros__parameters:
+    loop_rate: 1
+    stop_on_failure: false
