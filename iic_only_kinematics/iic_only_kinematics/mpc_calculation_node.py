@@ -97,7 +97,8 @@ class MpcCalculationNode(Node):
         else:
             self.get_logger().info("Dynamic obstacles disabled. Skipping related checks.")
 
-        # Handle Static Obstacles
+        # # Handle Static Obstacles 
+        # TODO: enable this check once the Lidar data is figured 
         if self.consider_static_obstacles:
             if self.latest_lidar is None:
                 self.get_logger().warn(
@@ -154,42 +155,42 @@ class MpcCalculationNode(Node):
         # #self.get_logger().info('chosen time steps to get higher weights are: '+str(chosen_indices))
 
         # convert lidar signal to position of static obstacles (so)
-        # if(self.consider_static_obstacles):
-        #     static_obst = []
-        #     static_obst_path = Path() # TODO: only for testing. Remove this later again
-        #     static_obst_path.header.frame_id = 'map'
-        #     try:
-        #         tf_map_to_lidar = self.tf_buffer.lookup_transform('map', self.latest_lidar.header.frame_id, rclpy.time.Time.from_msg(self.latest_lidar.header.stamp))
-        #     except TransformException as ex:
-        #         self.get_logger().warn(f'Could not transform from source_frame {self.latest_lidar.header.frame_id} to target_frame map: {ex}')
-        #         try:
-        #             tf_map_to_lidar = self.tf_buffer.lookup_transform('map', self.latest_lidar.header.frame_id, rclpy.time.Time())
-        #         except TransformException as ex:
-        #             self.get_logger().error(f'Could not transform from source_frame {self.latest_lidar.header.frame_id} to target_frame map: {ex}')
-        #             response.cmd_vel = TwistStamped() # has zero velocity by default 
-        #             return response
-        #     for number_so in range(self.number_static_obst):
-        #         angle = self.latest_lidar.angle_min + self.latest_lidar.angle_increment * number_so
-        #         so_in_lidar_frame = PointStamped()
-        #         so_in_lidar_frame.header = self.latest_lidar.header
-        #         dist = self.latest_lidar.ranges[number_so]
-        #         if(not math.isfinite(dist)):
-        #             dist = 1e6
-        #         so_in_lidar_frame.point.x = dist * math.cos(angle)
-        #         so_in_lidar_frame.point.y = dist * math.sin(angle)
-        #         so_in_lidar_frame.point.z = 0.0
-        #         so_in_map_frame = do_transform_point(so_in_lidar_frame, tf_map_to_lidar)
-        #         so = [so_in_map_frame.point.x, so_in_map_frame.point.y]
-        #         static_obst.append(so)
-        #         test_ps = PoseStamped() # TODO: only for testing. Remove this later again
-        #         test_ps.header.frame_id = 'map'
-        #         test_ps.pose.position.x = so[0]
-        #         test_ps.pose.position.y = so[1]
-        #         static_obst_path.poses.append(test_ps)
-        #     static_obst_np = np.array(static_obst).T
-        #     self.test_pub.publish(static_obst_path) # TODO: only for testing. Remove this later again
-        # else:
-        #     static_obst_np = np.ones((2, self.number_static_obst)) * 1e6
+        if(self.consider_static_obstacles):
+            static_obst = []
+            static_obst_path = Path() # TODO: only for testing. Remove this later again
+            static_obst_path.header.frame_id = 'map'
+            try:
+                tf_map_to_lidar = self.tf_buffer.lookup_transform('map', self.latest_lidar.header.frame_id, rclpy.time.Time.from_msg(self.latest_lidar.header.stamp))
+            except TransformException as ex:
+                self.get_logger().warn(f'Could not transform from source_frame {self.latest_lidar.header.frame_id} to target_frame map: {ex}')
+                try:
+                    tf_map_to_lidar = self.tf_buffer.lookup_transform('map', self.latest_lidar.header.frame_id, rclpy.time.Time())
+                except TransformException as ex:
+                    self.get_logger().error(f'Could not transform from source_frame {self.latest_lidar.header.frame_id} to target_frame map: {ex}')
+                    response.cmd_vel = TwistStamped() # has zero velocity by default 
+                    return response
+            for number_so in range(self.number_static_obst):
+                angle = self.latest_lidar.angle_min + self.latest_lidar.angle_increment * number_so
+                so_in_lidar_frame = PointStamped()
+                so_in_lidar_frame.header = self.latest_lidar.header
+                dist = self.latest_lidar.ranges[number_so]
+                if(not math.isfinite(dist)):
+                    dist = 1e6
+                so_in_lidar_frame.point.x = dist * math.cos(angle)
+                so_in_lidar_frame.point.y = dist * math.sin(angle)
+                so_in_lidar_frame.point.z = 0.0
+                so_in_map_frame = do_transform_point(so_in_lidar_frame, tf_map_to_lidar)
+                so = [so_in_map_frame.point.x, so_in_map_frame.point.y]
+                static_obst.append(so)
+                test_ps = PoseStamped() # TODO: only for testing. Remove this later again
+                test_ps.header.frame_id = 'map'
+                test_ps.pose.position.x = so[0]
+                test_ps.pose.position.y = so[1]
+                static_obst_path.poses.append(test_ps)
+            static_obst_np = np.array(static_obst).T
+            self.test_pub.publish(static_obst_path) # TODO: only for testing. Remove this later again
+        else:
+            static_obst_np = np.ones((2, self.number_static_obst)) * 1e6
 
         # compensate computation time
         if(self.compensate_computation_time):
@@ -199,7 +200,7 @@ class MpcCalculationNode(Node):
             init_state = np.concatenate((current_pose_np, self.init_vel), axis=0)
 
         # solve MPC problem
-        opt_control_inputs, opt_states, opt_scaling_ellipse, opt_soft_constraint_tol_so, self.states_ig, self.control_inputs_ig = self.mpc_problem(init_state, ref_path_np, self.states_ig, self.control_inputs_ig, w_k)
+        opt_control_inputs, opt_states, opt_scaling_ellipse, opt_soft_constraint_tol_so, self.states_ig, self.control_inputs_ig = self.mpc_problem(init_state, ref_path_np, self.states_ig, self.control_inputs_ig, w_k, static_obst_np)
         opt_states_np = np.array(opt_states.full()) # .__float__() would work for scalar casadi.casadi.DM or for entries in such
 
         # combine output

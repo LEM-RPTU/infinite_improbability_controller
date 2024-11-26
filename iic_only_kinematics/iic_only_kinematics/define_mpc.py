@@ -24,10 +24,10 @@ def create_mpc_problem(param_reader):
 
     ## read parameter ------------------------------------------------------------------------------------------------------------------------------
     mpc_cycle_time = 1.0 / param_reader.get_controller_frequency()
-    # consider_dynamic_obstacles = param_reader.get_param('consider_dynamic_obstacles')
-    # number_dym_obstacles = param_reader.get_param('number_dym_obstacles')
+    consider_dynamic_obstacles = param_reader.get_param('consider_dynamic_obstacles')
+    number_dym_obstacles = param_reader.get_param('number_dym_obstacles')
     scaling_ellipse_ref = param_reader.get_param('scaling_ellipse_ref')
-    # d_min = param_reader.get_param('d_min')
+    d_min = param_reader.get_param('d_min')
     use_rk4 = param_reader.get_param('use_rk4')
     use_max_cpu_time = param_reader.get_param('use_max_cpu_time')
     length_prediction_horizon = param_reader.get_param('length_prediction_horizon')
@@ -45,9 +45,9 @@ def create_mpc_problem(param_reader):
     w_scaling = param_reader.get_param('w_scaling')
     w_soft_constraint_tol_so = param_reader.get_param('w_soft_constraint_tol_so')
     w_avoid_getting_stuck = param_reader.get_param('w_avoid_getting_stuck')
-    # consider_static_obstacles = param_reader.get_param('consider_static_obstacles')
+    consider_static_obstacles = param_reader.get_param('consider_static_obstacles')
     number_static_obst = param_reader.get_param('number_static_obst')
-    # d_min_to_static_obstacles = param_reader.get_param('d_min_to_static_obstacles')
+    d_min_to_static_obstacles = param_reader.get_param('d_min_to_static_obstacles')
 
 
 
@@ -121,26 +121,24 @@ def create_mpc_problem(param_reader):
     #     do_rotation_matrices.append(r_of_one_do)
     #     do_eig_values.append(e_of_one_do)
     scaling_ellipse = SX.sym('scaling_ellipse') # scaling factor s of the forecast region (which has the form of an ellipse)
-    # soft_constraint_tol_so = SX.sym('soft_constraint_tol_so')
+    soft_constraint_tol_so = SX.sym('soft_constraint_tol_so')
     w_k = SX.sym('w_k', 1, N+1)
 
-    # so_positions = SX.sym('so_positions', 2, number_static_obst)
+    so_positions = SX.sym('so_positions', 2, number_static_obst)
 
     initial_state = states[:, 0]
     states_except_initial = states[:, 1:]
     opt_var = vertcat(reshape_to_n_columns(states_except_initial, 1),
                       reshape_to_n_columns(control_inputs, 1),
                       scaling_ellipse,
-                    #   soft_constraint_tol_so
-                      )
+                      soft_constraint_tol_so)
     param = vertcat(initial_state,
                     reshape_to_n_columns(reference_points, 1),
                     # reshape_to_n_columns(do_positions_2D, 1),
                     # reshape_to_n_columns(do_rotation_matrices_2D, 1),
                     # reshape_to_n_columns(do_eig_values_2D, 1),
                     reshape_to_n_columns(w_k, 1),
-                    # reshape_to_n_columns(so_positions, 1)
-                    )
+                    reshape_to_n_columns(so_positions, 1))
 
 
 
@@ -156,7 +154,7 @@ def create_mpc_problem(param_reader):
             glb.append(-state_const_tolerance)
             gub.append(state_const_tolerance)
 
-    # max velocity and acceleration constraints
+    # max velocity and acceleration
     for k in range(1, N+1): # k = 1 ... N
         g = vertcat(g, linear_velocities[k])
         glb.append(-max_linear_velocity)
@@ -187,16 +185,16 @@ def create_mpc_problem(param_reader):
     #             # TODO: use the centre of the bot instead of 'positions', which needs to be expressed using 'positions', 'heading_angle' and an offset (given in the forward driving direction)
     
     # static obstacles (based on lidar)
-    # if(consider_static_obstacles):
-    #     # otherwise the parameter 'so_positions' is given to the solver (with meaningless values) and simply not used
-    #     for k in range(1, N+1, 3): # k = 1, 4, 7, ... N
-    #         for so_number in range(0, number_static_obst, 4): # so_number = 0, 4, 8, ... number_static_obst
-    #             so = so_positions[:, so_number]
-    #             p = positions[:, k]
-    #             dist = sqrt( (p[0]-so[0])**2 + (p[1]-so[1])**2 )
-    #             g = vertcat(g, dist + soft_constraint_tol_so) # TODO: use soft constraints here
-    #             glb.append(d_min_to_static_obstacles)
-    #             gub.append(1e12) # inf
+    if(consider_static_obstacles):
+        # otherwise the parameter 'so_positions' is given to the solver (with meaningless values) and simply not used
+        for k in range(1, N+1, 3): # k = 1, 4, 7, ... N
+            for so_number in range(0, number_static_obst, 4): # so_number = 0, 4, 8, ... number_static_obst
+                so = so_positions[:, so_number]
+                p = positions[:, k]
+                dist = sqrt( (p[0]-so[0])**2 + (p[1]-so[1])**2 )
+                g = vertcat(g, dist + soft_constraint_tol_so) # TODO: use soft constraints here
+                glb.append(d_min_to_static_obstacles)
+                gub.append(1e12) # inf
 
 
 
@@ -228,7 +226,7 @@ def create_mpc_problem(param_reader):
     cost += N * w_scaling * (scaling_ellipse - scaling_ellipse_ref)**2
 
     # soft constraints for static obstacles
-    # cost += N * w_soft_constraint_tol_so * (soft_constraint_tol_so)**2
+    cost += N * w_soft_constraint_tol_so * (soft_constraint_tol_so)**2
 
     # avoid problem of getting stuck, if the reference position for k=1 is to the side of the robot at a 90° angle to heading angle. In that case,
     # the robot would consider not moving until k=1 to be the best option, since it can't drive sideways.
@@ -274,7 +272,7 @@ def create_mpc_problem(param_reader):
     #         do_rotation_matrices_2D_in = horzcat(do_rotation_matrices_2D_in, r_in)
     #         do_eig_values_2D_in = horzcat(do_eig_values_2D_in, e_in)
     w_k_in = MX.sym('w_k_in', 1, N+1)
-    # so_positions_in = MX.sym('so_positions_in', 2, number_static_obst)
+    so_positions_in = MX.sym('so_positions_in', 2, number_static_obst)
 
     init_guess = vertcat(reshape_to_n_columns(states_ig[:, 1:], 1),
                          reshape_to_n_columns(control_inputs_ig, 1),
@@ -286,8 +284,7 @@ def create_mpc_problem(param_reader):
                     #    reshape_to_n_columns(do_rotation_matrices_2D_in, 1),
                     #    reshape_to_n_columns(do_eig_values_2D_in, 1),
                        reshape_to_n_columns(w_k_in, 1),
-                    #    reshape_to_n_columns(so_positions_in, 1)
-                       )
+                       reshape_to_n_columns(so_positions_in, 1))
     
     sym_result = solver(x0=init_guess, lbg=glb, ubg=gub, p=param_in)
     sym_opt = sym_result["x"]
@@ -303,7 +300,7 @@ def create_mpc_problem(param_reader):
     next_control_inputs_ig = horzcat(opt_control_inputs[:, 1:], opt_control_inputs[:, -1])
 
     mpc_cycle_func = Function('mpc_cycle_func',
-                              [initial_state_in, reference_points_in, states_ig, control_inputs_ig, w_k_in],
+                              [initial_state_in, reference_points_in, states_ig, control_inputs_ig, w_k_in, so_positions_in],
                               [opt_control_inputs, opt_states, opt_scaling_ellipse, opt_soft_constraint_tol_so, next_states_ig, next_control_inputs_ig])
 
     return mpc_cycle_func
