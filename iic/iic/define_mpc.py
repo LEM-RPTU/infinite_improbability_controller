@@ -97,29 +97,29 @@ def create_mpc_problem(param_reader):
     reference_points = SX.sym('reference_points', 2, N+1) # for k = 0 ... N
 
     # regarding dynamic obstacles (do):
-    # do_positions = [] # structure: do_positions[dynamic_obstacle_number][k] is a 2x1 casadi.SX with x and y position of obstacle estimation
-    # do_rotation_matrices = []
-    # do_eig_values = []
-    # do_positions_2D = SX.sym('unnused_name', 2, 0) # structure: same as above, but all stacked horizontally in one large 2-dimensional casadi.SX
-    # do_rotation_matrices_2D = SX.sym('unnused_name', 2, 0)
-    # do_eig_values_2D = SX.sym('unnused_name', 2, 0)
-    # for do_num in range(number_dym_obstacles):
-    #     p_of_one_do = []
-    #     r_of_one_do = []
-    #     e_of_one_do = []
-    #     for k in range(N+1): # k = 0 ... N
-    #         p = SX.sym('do_position_'+str(do_num)+'_'+str(k), 2, 1)
-    #         r = SX.sym('do_rotation_matrix_'+str(do_num)+'_'+str(k), 2, 2)
-    #         e = SX.sym('do_eigen_values_'+str(do_num)+'_'+str(k), 2, 1)
-    #         p_of_one_do.append(p)
-    #         r_of_one_do.append(r)
-    #         e_of_one_do.append(e)
-    #         do_positions_2D = horzcat(do_positions_2D, p)
-    #         do_rotation_matrices_2D = horzcat(do_rotation_matrices_2D, r)
-    #         do_eig_values_2D = horzcat(do_eig_values_2D, e)
-    #     do_positions.append(p_of_one_do)
-    #     do_rotation_matrices.append(r_of_one_do)
-    #     do_eig_values.append(e_of_one_do)
+    do_positions = [] # structure: do_positions[dynamic_obstacle_number][k] is a 2x1 casadi.SX with x and y position of obstacle estimation
+    do_rotation_matrices = []
+    do_eig_values = []
+    do_positions_2D = SX.sym('unnused_name', 2, 0) # structure: same as above, but all stacked horizontally in one large 2-dimensional casadi.SX
+    do_rotation_matrices_2D = SX.sym('unnused_name', 2, 0)
+    do_eig_values_2D = SX.sym('unnused_name', 2, 0)
+    for do_num in range(number_dym_obstacles):
+        p_of_one_do = []
+        r_of_one_do = []
+        e_of_one_do = []
+        for k in range(N+1): # k = 0 ... N
+            p = SX.sym('do_position_'+str(do_num)+'_'+str(k), 2, 1)
+            r = SX.sym('do_rotation_matrix_'+str(do_num)+'_'+str(k), 2, 2)
+            e = SX.sym('do_eigen_values_'+str(do_num)+'_'+str(k), 2, 1)
+            p_of_one_do.append(p)
+            r_of_one_do.append(r)
+            e_of_one_do.append(e)
+            do_positions_2D = horzcat(do_positions_2D, p)
+            do_rotation_matrices_2D = horzcat(do_rotation_matrices_2D, r)
+            do_eig_values_2D = horzcat(do_eig_values_2D, e)
+        do_positions.append(p_of_one_do)
+        do_rotation_matrices.append(r_of_one_do)
+        do_eig_values.append(e_of_one_do)
     scaling_ellipse = SX.sym('scaling_ellipse') # scaling factor s of the forecast region (which has the form of an ellipse)
     soft_constraint_tol_so = SX.sym('soft_constraint_tol_so')
     w_k = SX.sym('w_k', 1, N+1)
@@ -134,9 +134,9 @@ def create_mpc_problem(param_reader):
                       soft_constraint_tol_so)
     param = vertcat(initial_state,
                     reshape_to_n_columns(reference_points, 1),
-                    # reshape_to_n_columns(do_positions_2D, 1),
-                    # reshape_to_n_columns(do_rotation_matrices_2D, 1),
-                    # reshape_to_n_columns(do_eig_values_2D, 1),
+                    reshape_to_n_columns(do_positions_2D, 1),
+                    reshape_to_n_columns(do_rotation_matrices_2D, 1),
+                    reshape_to_n_columns(do_eig_values_2D, 1),
                     reshape_to_n_columns(w_k, 1),
                     reshape_to_n_columns(so_positions, 1))
 
@@ -171,18 +171,18 @@ def create_mpc_problem(param_reader):
         gub.append(max_angular_acceleration)
 
     # forecast regions of dynamic obstacles
-    # if(consider_dynamic_obstacles):
-    #     for obst_num in range(number_dym_obstacles):
-    #         for k in range(1, N+1): # k = 1 ... N
-    #             M1 = diag(horzcat(1/(sqrt(do_eig_values[obst_num][k][0])*scaling_ellipse+d_min)**2,
-    #                             1/(sqrt(do_eig_values[obst_num][k][1])*scaling_ellipse+d_min)**2))
-    #             M0 = do_rotation_matrices[obst_num][k] @ M1 @ (do_rotation_matrices[obst_num][k].T)
-    #             v = positions[:,k] - do_positions[obst_num][k]
-    #             g = vertcat(g, (v.T) @ M0 @ v )
-    #             glb.append(1.0)
-    #             gub.append(1e12) # inf
-    #             # TODO: is it possible to express glb and gub as numpy-arrays to use +/-np.inf for unused bounds?
-    #             # TODO: use the centre of the bot instead of 'positions', which needs to be expressed using 'positions', 'heading_angle' and an offset (given in the forward driving direction)
+    if(consider_dynamic_obstacles):
+        for obst_num in range(number_dym_obstacles):
+            for k in range(1, N+1): # k = 1 ... N
+                M1 = diag(horzcat(1/(sqrt(do_eig_values[obst_num][k][0])*scaling_ellipse+d_min)**2,
+                                1/(sqrt(do_eig_values[obst_num][k][1])*scaling_ellipse+d_min)**2))
+                M0 = do_rotation_matrices[obst_num][k] @ M1 @ (do_rotation_matrices[obst_num][k].T)
+                v = positions[:,k] - do_positions[obst_num][k]
+                g = vertcat(g, (v.T) @ M0 @ v )
+                glb.append(1.0)
+                gub.append(1e12) # inf
+                # TODO: is it possible to express glb and gub as numpy-arrays to use +/-np.inf for unused bounds?
+                # TODO: use the centre of the bot instead of 'positions', which needs to be expressed using 'positions', 'heading_angle' and an offset (given in the forward driving direction)
     
     # static obstacles (based on lidar)
     if(consider_static_obstacles):
@@ -260,17 +260,17 @@ def create_mpc_problem(param_reader):
     reference_points_in = MX.sym('reference_points_in', 2, N+1)
     states_ig = MX.sym('states_ig', state_dim, N+1)
     control_inputs_ig = MX.sym('control_inputs_ig', control_input_dim, N)
-    # do_positions_2D_in = MX.sym('unnused_name', 2, 0)
-    # do_rotation_matrices_2D_in = MX.sym('unnused_name', 2, 0)
-    # do_eig_values_2D_in = MX.sym('unnused_name', 2, 0)
-    # for do_num in range(number_dym_obstacles):
-    #     for k in range(N+1): # k = 0 ... N
-    #         p_in = MX.sym('do_position_'+str(do_num)+'_'+str(k)+'_in', 2, 1)
-    #         r_in = MX.sym('do_rotation_matrix_'+str(do_num)+'_'+str(k)+'_in', 2, 2)
-    #         e_in = MX.sym('do_eigen_values_'+str(do_num)+'_'+str(k)+'_in', 2, 1)
-    #         do_positions_2D_in = horzcat(do_positions_2D_in, p_in)
-    #         do_rotation_matrices_2D_in = horzcat(do_rotation_matrices_2D_in, r_in)
-    #         do_eig_values_2D_in = horzcat(do_eig_values_2D_in, e_in)
+    do_positions_2D_in = MX.sym('unnused_name', 2, 0)
+    do_rotation_matrices_2D_in = MX.sym('unnused_name', 2, 0)
+    do_eig_values_2D_in = MX.sym('unnused_name', 2, 0)
+    for do_num in range(number_dym_obstacles):
+        for k in range(N+1): # k = 0 ... N
+            p_in = MX.sym('do_position_'+str(do_num)+'_'+str(k)+'_in', 2, 1)
+            r_in = MX.sym('do_rotation_matrix_'+str(do_num)+'_'+str(k)+'_in', 2, 2)
+            e_in = MX.sym('do_eigen_values_'+str(do_num)+'_'+str(k)+'_in', 2, 1)
+            do_positions_2D_in = horzcat(do_positions_2D_in, p_in)
+            do_rotation_matrices_2D_in = horzcat(do_rotation_matrices_2D_in, r_in)
+            do_eig_values_2D_in = horzcat(do_eig_values_2D_in, e_in)
     w_k_in = MX.sym('w_k_in', 1, N+1)
     so_positions_in = MX.sym('so_positions_in', 2, number_static_obst)
 
@@ -280,9 +280,9 @@ def create_mpc_problem(param_reader):
                          MX(0.0))
     param_in = vertcat(initial_state_in,
                        reshape_to_n_columns(reference_points_in, 1),
-                    #    reshape_to_n_columns(do_positions_2D_in, 1),
-                    #    reshape_to_n_columns(do_rotation_matrices_2D_in, 1),
-                    #    reshape_to_n_columns(do_eig_values_2D_in, 1),
+                       reshape_to_n_columns(do_positions_2D_in, 1),
+                       reshape_to_n_columns(do_rotation_matrices_2D_in, 1),
+                       reshape_to_n_columns(do_eig_values_2D_in, 1),
                        reshape_to_n_columns(w_k_in, 1),
                        reshape_to_n_columns(so_positions_in, 1))
     
@@ -300,7 +300,7 @@ def create_mpc_problem(param_reader):
     next_control_inputs_ig = horzcat(opt_control_inputs[:, 1:], opt_control_inputs[:, -1])
 
     mpc_cycle_func = Function('mpc_cycle_func',
-                              [initial_state_in, reference_points_in, states_ig, control_inputs_ig, w_k_in, so_positions_in],
+                              [initial_state_in, reference_points_in, states_ig, control_inputs_ig, do_positions_2D_in, do_rotation_matrices_2D_in, do_eig_values_2D_in, w_k_in, so_positions_in],
                               [opt_control_inputs, opt_states, opt_scaling_ellipse, opt_soft_constraint_tol_so, next_states_ig, next_control_inputs_ig])
 
     return mpc_cycle_func

@@ -35,21 +35,20 @@ class ParameterReader:
             self.file_given = False
             self.logger.warn('The given path to the parameter file doesn\'t exist. The default parameters will be used.')
             self.file_content = {}
+            # Load default parameters
+            with open(default_file_path, 'r') as stream:
+                self.default_file_content = yaml.safe_load(stream)
+                self.logger.info('Had to take parameter from default_params.yaml.')
+            self.default_params = self.default_file_content.get('controller_server', {}).get('ros__parameters', {}).get('FollowPath', {})
+
         else:
             self.file_given = True
             with open(file_path, 'r') as stream:
                 self.file_content = yaml.safe_load(stream)
                 self.logger.info(f'Loading parameters from {file_path} successful.')
+            self.params = self.file_content.get('controller_server', {}).get('ros__parameters', {}).get('FollowPath', {})
 
-        # Load default parameters
-        with open(default_file_path, 'r') as stream:
-            self.default_file_content = yaml.safe_load(stream)
-            self.logger.info('Had to take parameter from default_params.yaml.')
-
-
-        # Retrieve parameters
-        self.params = self.file_content.get('controller_server', {}).get('ros__parameters', {}).get('FollowPath', {})
-        self.default_params = self.default_file_content.get('controller_server', {}).get('ros__parameters', {}).get('FollowPath', {})
+    # Retrieve parameters
 
     def get_param(self, param_name):
         if self.file_given and (param_name in self.params):
