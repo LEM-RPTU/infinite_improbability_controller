@@ -79,15 +79,22 @@ class MpcCalculationNode(Node):
     def mpc_cycle(self, request, response):
 
         # don't start before the first predictions of dynamic obstacles arrived
-        if((self.latest_dyn_obstacles is None) or ((self.latest_lidar is None) and self.consider_static_obstacles)):
-            self.get_logger().info('abord cycle')
-            self.get_logger().info(
-                f"Dynamic Obstacles Considered: {self.latest_dyn_obstacles}, "
-                f"Static Obstacles Considered: {self.consider_static_obstacles}, "
-                f"Static Data: {'Missing' if self.latest_lidar is None else 'Available'}"
-            )
-            response.cmd_vel = TwistStamped() # has zero velocity by default 
-            return response
+        # if((self.latest_dyn_obstacles is None) or ((self.latest_lidar is None) and self.consider_static_obstacles)):
+        #     self.get_logger().info('abord cycle')
+        #     self.get_logger().info(
+        #         f"Dynamic Obstacles Considered: {self.latest_dyn_obstacles}, "
+        #         f"Static Obstacles Considered: {self.consider_static_obstacles}, "
+        #         f"Static Data: {'Missing' if self.latest_lidar is None else 'Available'}"
+        #     )
+        #     response.cmd_vel = TwistStamped() # has zero velocity by default 
+        #     return response
+
+        self.get_logger().info(
+            f"Dynamic Obstacles Considered: {self.latest_dyn_obstacles}, "
+            f"Static Obstacles Considered: {self.consider_static_obstacles}, "
+            f"Static Data: {'Missing' if self.latest_lidar is None else 'Available'}"
+        )
+
 
         # convert request data to np.array
         ref_path_list = []
