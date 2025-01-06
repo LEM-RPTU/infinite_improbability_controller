@@ -2,7 +2,7 @@ import os
 from glob import glob
 from setuptools import find_packages, setup
 
-package_name = 'iic_only_kinematics'
+package_name = 'iic_pure_pursuit'
 
 setup(
     name=package_name,
@@ -23,7 +23,7 @@ setup(
     tests_require=['pytest'],
     entry_points={
         'console_scripts': [
-            'mpc_calculation_node = iic_only_kinematics.mpc_calculation_node:main'
+            'mpc_calculation_node = iic_pure_pursuit.mpc_calculation_node:main'
         ],
     },
 )

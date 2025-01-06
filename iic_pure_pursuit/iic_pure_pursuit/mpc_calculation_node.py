@@ -20,8 +20,8 @@ import numpy as np
 import math
 from casadi import *
 from casadi.tools import *
-from iic_only_kinematics.define_mpc import create_mpc_problem
-from iic_only_kinematics.parameter_reader import ParameterReader
+from iic_pure_pursuit.define_mpc import create_mpc_problem
+from iic_pure_pursuit.parameter_reader import ParameterReader
 from ament_index_python.packages import get_package_share_directory
 
 def stamp_2_float(stamp):
@@ -35,7 +35,7 @@ class MpcCalculationNode(Node):
         # parameter
         self.declare_parameter('params_file', 'no_file')
         self.params_file_path = self.get_parameter('params_file').get_parameter_value().string_value
-        this_mpc_package_share = get_package_share_directory('iic_only_kinematics')
+        this_mpc_package_share = get_package_share_directory('iic_pure_pursuit')
         default_params_file_path = os.path.join(this_mpc_package_share, 'config', 'default_params.yaml')
         param_reader = ParameterReader(self.params_file_path, default_params_file_path, self.get_logger())
         self.mpc_cycle_time = 1.0 / param_reader.get_controller_frequency()
