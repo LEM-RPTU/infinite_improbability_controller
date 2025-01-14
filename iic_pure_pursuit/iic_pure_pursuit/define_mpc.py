@@ -4,6 +4,7 @@ from casadi import *
 from casadi.tools import *
 import numpy as np
 import yaml
+import os
 
 # attention: indexing of SX like in numpy (not like in casadi with matlab) [firstEntry : (lastEntry+1)]
 # common function for casadi: vertcat, horzcat, reshape, transpose, .size, SX.ones, SX.zeros, SX.eye, diag(SX([3, 5])), operator @ for matrix multiplication
@@ -302,5 +303,5 @@ def create_mpc_problem(param_reader):
     mpc_cycle_func = Function('mpc_cycle_func',
                               [initial_state_in, reference_points_in, states_ig, control_inputs_ig, w_k_in, so_positions_in],
                               [opt_control_inputs, opt_states, opt_scaling_ellipse, opt_soft_constraint_tol_so, next_states_ig, next_control_inputs_ig])
-
+    mpc_cycle_func.save(os.path.join(os.path.expanduser("~"), "mympc.casadi"))
     return mpc_cycle_func
