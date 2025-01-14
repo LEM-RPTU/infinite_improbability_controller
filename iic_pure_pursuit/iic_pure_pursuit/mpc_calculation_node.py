@@ -22,7 +22,6 @@ from casadi import *
 from casadi.tools import *
 from iic_pure_pursuit.define_mpc import create_mpc_problem
 from iic_pure_pursuit.parameter_reader import ParameterReader
-from ament_index_python.packages import get_package_share_directory
 
 def stamp_2_float(stamp):
     return stamp.sec * 1.0 + stamp.nanosec * 1e-9

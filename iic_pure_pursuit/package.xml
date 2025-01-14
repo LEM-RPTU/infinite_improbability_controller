@@ -3,35 +3,34 @@
 <package format="3">
   <name>iic_pure_pursuit</name>
   <version>0.0.0</version>
-  <description>TODO: Package description</description>
-  <maintainer email="lul42xex@rptu.de">rcj</maintainer>
-  <license>Apache-2.0</license>
+  <description>Template for a ROS2 package containing C++ and Python code.</description>
+  <maintainer email="michael.schroeder@rptu.de">Michael Schroeder</maintainer>
+  <maintainer email="eric.schoeneberg@rptu.de">Eric Schoeneberg</maintainer>
+  <maintainer email="lul42xex@rptu.de">Riyan Cyriac Jose</maintainer>
+  <license>TODO: License declaration</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
   <buildtool_depend>ament_cmake_python</buildtool_depend>
-  
-  <depend>nav2_common</depend>
-  <depend>nav2_core</depend>
-  <depend>nav2_util</depend>
-  <depend>nav2_costmap_2d</depend>
+
   <depend>rclcpp</depend>
-  <depend>geometry_msgs</depend>
-  <depend>nav2_msgs</depend>
-  <depend>std_msgs</depend>
-  <depend>pluginlib</depend>
-  <depend>tf2</depend>
-  <!-- <depend>var_predictor_interfaces</depend> -->
-  <depend>nav2_iic_interfaces</depend>
   <depend>rclpy</depend>
 
-  <exec_depend>nav2_bringup</exec_depend>
+  <exec_depend>common_interfaces</exec_depend>
+  <exec_depend>geometry2</exec_depend>
+  <exec_depend>nav2_iic_interfaces</exec_depend>
+  <exec_depend>rcl_interfaces</exec_depend>
+  <exec_depend>var_predictor_interfaces</exec_depend>
+  <!-- <exec_depend>python3-functools</exec_depend> -->
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>casadi-pip</exec_depend>
 
-  <test_depend>ament_copyright</test_depend>
-  <test_depend>ament_flake8</test_depend>
-  <test_depend>ament_pep257</test_depend>
-  <test_depend>python3-pytest</test_depend>
+  <depend>geometry_msgs</depend>
+
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
 
   <export>
-    <build_type>ament_python</build_type>
+    <build_type>ament_cmake</build_type>
   </export>
 </package>
