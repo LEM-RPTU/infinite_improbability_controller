@@ -36,7 +36,6 @@ nav2_package()
 
 include_directories(include)
 
-include_directories(${LIBNAME_DIR})
 
 add_library(iic_pure_pursuit SHARED)
 target_sources(iic_pure_pursuit PRIVATE
@@ -59,7 +58,6 @@ set(dependencies
   nav2_iic_interfaces
   rclcpp_action
   rclcpp_lifecycle
-  casadi
 )
 
 ament_target_dependencies(iic_pure_pursuit
