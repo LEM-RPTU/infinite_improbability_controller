@@ -37,9 +37,9 @@ using namespace std::chrono_literals; // is like `from chrono import s, h` used:
 
 #include "nav2_core/exceptions.hpp"
 #include "nav2_util/node_utils.hpp"
-#include "iic_pure_pursuit/nav2_iic_plugin.hpp" 
+#include "iic_pure_pursuit/pure_pursuit_iic.hpp" 
 /**
-  * points to the @class MpcDynObstaclesController defined in the @file nav2_iic_plugin.hpp 
+  * points to the @class PurePursuitIIC defined in the @file pure_pursuit_iic.hpp 
   * 
   * @brief: it provides Only fucntion (method) prototypes in the .hpp  that is used by .cpp class when the method is invoked using `ClassName::MethodName`
   * and Class Variables. It Inherits from the Base @class nav2_core::Controller.
@@ -47,7 +47,7 @@ using namespace std::chrono_literals; // is like `from chrono import s, h` used:
   *  - to extract pose from Global plan, and
   * - set speed limits
   *
-  * Check out the @file nav2_iic_plugin.hpp at this point to figure out its functionality
+  * Check out the @file pure_pursuit_iic.hpp at this point to figure out its functionality
   
 */
 #include "nav2_util/geometry_utils.hpp"
@@ -60,12 +60,12 @@ using std::abs;
 using nav2_util::declare_parameter_if_not_declared; // is like `from nav2_util/node_utils import declare_parameter_if_not_declared` 
 using nav2_util::geometry_utils::euclidean_distance;
 
-namespace nav2_iic_plugin // grouping under `namespace`; just like chrono_literals to faiciltate namespace std::chrono_literals
+namespace nav2_iic // grouping under `namespace`; just like chrono_literals to faiciltate namespace std::chrono_literals
 {
 
   // Fucntion (Nethod) Implementation
 
-  void MpcDynObstaclesController::configure(
+  void PurePursuitIIC::configure(
       const rclcpp_lifecycle::LifecycleNode::WeakPtr &parent, std::string name, std::shared_ptr<tf2_ros::Buffer> tf, std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros)
   /**
     * @arg `const` means that the value of the parameter will not change inside the method, once it is set
@@ -91,7 +91,7 @@ namespace nav2_iic_plugin // grouping under `namespace`; just like chrono_litera
 
       */
   {
-    node_ = parent; // is a reference to parent lifecycle node (a weak ptr) in @class MpcDynObstaclesController varaible (also a weak ptr) 
+    node_ = parent; // is a reference to parent lifecycle node (a weak ptr) in @class PurePursuitIIC varaible (also a weak ptr) 
 
     auto node = node_.lock(); // `auto` specifies the type of variable at run time
                               // `.lock()` converts weak ptr to shared 
@@ -122,7 +122,7 @@ namespace nav2_iic_plugin // grouping under `namespace`; just like chrono_litera
         node, plugin_name_ + ".expected_computation_time", rclcpp::ParameterValue(0.0));
 
 
-    // Fetching parameter from the ROS parameter server under the namespace of nav2_iic_plugin
+    // Fetching parameter from the ROS parameter server under the namespace of nav2_iic
 
     node->get_parameter(plugin_name_ + ".desired_linear_vel", desired_linear_vel_);
     node->get_parameter(plugin_name_ + ".lookahead_dist", lookahead_dist_);
@@ -159,40 +159,40 @@ namespace nav2_iic_plugin // grouping under `namespace`; just like chrono_litera
     }
   }
 
-  void MpcDynObstaclesController::cleanup()
+  void PurePursuitIIC::cleanup()
   {
     RCLCPP_INFO(
         logger_,
-        "Cleaning up controller: %s of type nav2_iic_plugin::MpcDynObstaclesController",
+        "Cleaning up controller: %s of type nav2_iic::PurePursuitIIC",
         plugin_name_.c_str());
     global_pub_.reset();
     relevant_poses_of_global_plan_pub_.reset();
     computation_time_pub_.reset();
   }
 
-  void MpcDynObstaclesController::activate()
+  void PurePursuitIIC::activate()
   {
     RCLCPP_INFO(
         logger_,
-        "Activating controller: %s of type nav2_iic_plugin::MpcDynObstaclesController\"  ",
+        "Activating controller: %s of type nav2_iic::PurePursuitIIC\"  ",
         plugin_name_.c_str());
     global_pub_->on_activate();
     relevant_poses_of_global_plan_pub_->on_activate();
     computation_time_pub_->on_activate();
   }
 
-  void MpcDynObstaclesController::deactivate()
+  void PurePursuitIIC::deactivate()
   {
     RCLCPP_INFO(
         logger_,
-        "Dectivating controller: %s of type nav2_iic_plugin::MpcDynObstaclesController\"  ",
+        "Dectivating controller: %s of type nav2_iic::PurePursuitIIC\"  ",
         plugin_name_.c_str());
     global_pub_->on_deactivate();
     relevant_poses_of_global_plan_pub_->on_deactivate();
     computation_time_pub_->on_deactivate();
   }
 
-  geometry_msgs::msg::TwistStamped MpcDynObstaclesController::computeVelocityCommands(
+  geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(
       const geometry_msgs::msg::PoseStamped &pose,
       const geometry_msgs::msg::Twist & /*twist*/,
       nav2_core::GoalChecker * /*goal_checker*/)
@@ -240,20 +240,20 @@ namespace nav2_iic_plugin // grouping under `namespace`; just like chrono_litera
     return cmd_vel;
   }
 
-  void MpcDynObstaclesController::setPlan(const nav_msgs::msg::Path &path)
+  void PurePursuitIIC::setPlan(const nav_msgs::msg::Path &path)
   {
     global_pub_->publish(path);
     global_plan_ = path;
   }
 
-  void MpcDynObstaclesController::setSpeedLimit(const double & /*speed_limit*/, const bool & /*percentage*/)
+  void PurePursuitIIC::setSpeedLimit(const double & /*speed_limit*/, const bool & /*percentage*/)
   {
     RCLCPP_INFO(
         logger_,
-        "Method setSpeedLimit() is not yet implemented for nav2-controller-plugin of type nav2_iic_plugin::MpcDynObstaclesController");
+        "Method setSpeedLimit() is not yet implemented for nav2-controller-plugin of type nav2_iic::PurePursuitIIC");
   }
 
-  void MpcDynObstaclesController::getReferencePosesFromGlobalPlan(
+  void PurePursuitIIC::getReferencePosesFromGlobalPlan(
       const geometry_msgs::msg::PoseStamped &poseInMap,
       nav_msgs::msg::Path &referencePath) const
   {
@@ -299,7 +299,7 @@ namespace nav2_iic_plugin // grouping under `namespace`; just like chrono_litera
 }
 
 
-bool MpcDynObstaclesController::transformPose(
+bool PurePursuitIIC::transformPose(
   const std::shared_ptr<tf2_ros::Buffer> tf,
   const std::string frame,
   const geometry_msgs::msg::PoseStamped & in_pose,
@@ -357,7 +357,7 @@ bool MpcDynObstaclesController::transformPose(
   return false;
 }
 
-} // namespace nav2_iic_plugin
+} // namespace nav2_iic
 
 // Register this controller as a nav2_core plugin
-PLUGINLIB_EXPORT_CLASS(nav2_iic_plugin::MpcDynObstaclesController, nav2_core::Controller)
+PLUGINLIB_EXPORT_CLASS(nav2_iic::PurePursuitIIC, nav2_core::Controller)

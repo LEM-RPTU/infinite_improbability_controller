@@ -5,8 +5,8 @@
  *
  */
 
-#ifndef NAV2_IIC_PLUGIN_HPP_
-#define NAV2_IIC_PLUGIN_HPP_
+#ifndef PURE_PURSUIT_IIC_HPP_
+#define PURE_PURSUIT_IIC_HPP_
 
 #include <string>
 #include <vector>
@@ -21,14 +21,14 @@
 #include "pluginlib/class_loader.hpp"
 #include "pluginlib/class_list_macros.hpp"
 
-namespace nav2_iic_plugin
+namespace nav2_iic
 {
 
-class MpcDynObstaclesController : public nav2_core::Controller
+class PurePursuitIIC : public nav2_core::Controller
 {
 public:
-  MpcDynObstaclesController() = default;            // Contructor
-  ~MpcDynObstaclesController() override = default;  // Destructor
+  PurePursuitIIC() = default;            // Contructor
+  ~PurePursuitIIC() override = default;  // Destructor
 
   // Only fucntion (method) prototypes in the .hpp  that is used by .cpp class when the method is invoked using `ClassName::MethodName`
   
@@ -69,7 +69,7 @@ protected:
   std::shared_ptr<tf2_ros::Buffer> tf_;
   std::string plugin_name_;
   std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros_;
-  rclcpp::Logger logger_ {rclcpp::get_logger("MpcDynObstaclesController")};
+  rclcpp::Logger logger_ {rclcpp::get_logger("PurePursuitIIC")};
   rclcpp::Clock::SharedPtr clock_;
 
   double desired_linear_vel_;
@@ -92,6 +92,6 @@ protected:
   double expected_computation_time;
 };
 
-}  // namespace nav2_iic_plugin
+}  // namespace nav2_iic
 
-#endif  // NAV2_IIC_PLUGIN_HPP_
+#endif  // PURE_PURSUIT_IIC_HPP_

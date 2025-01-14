@@ -1,0 +1,10 @@
+<class_libraries>
+    <library path="iic_pure_pursuit">
+        <class type="nav2_iic::PurePursuitIIC" base_class_type="nav2_core::Controller">
+            <description>
+                Infinite Improbablility Controller (IIC) pure pursuit. MPC formulation which only considers kinematics to follow a reference path. NAV2 controller plugin.  
+            </description>
+        </class>
+    </library>
+</class_libraries>
+

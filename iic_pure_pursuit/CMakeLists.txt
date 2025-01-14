@@ -31,11 +31,11 @@ nav2_package()
 # Include "include" directory for header files
 include_directories(include)
 
-add_library(nav2_iic_plugin SHARED
-        src/nav2_iic_plugin.cpp)
+add_library(iic_pure_pursuit SHARED
+        src/pure_pursuit_iic.cpp)
 
 # prevent pluginlib from using boost
-target_compile_definitions(nav2_iic_plugin PUBLIC "PLUGINLIB__DISABLE_BOOST_FUNCTIONS")
+target_compile_definitions(iic_pure_pursuit PUBLIC "PLUGINLIB__DISABLE_BOOST_FUNCTIONS")
 
 set(dependencies
   rclcpp
@@ -53,11 +53,11 @@ set(dependencies
   rclcpp_lifecycle
 )
 
-ament_target_dependencies(nav2_iic_plugin
+ament_target_dependencies(iic_pure_pursuit
   ${dependencies}
 )
 
-install(TARGETS nav2_iic_plugin
+install(TARGETS iic_pure_pursuit
   ARCHIVE DESTINATION lib
   LIBRARY DESTINATION lib
   RUNTIME DESTINATION bin
@@ -97,9 +97,9 @@ if(BUILD_TESTING)
 endif()
 
 ament_export_include_directories(include)
-ament_export_libraries(nav2_iic_plugin)
+ament_export_libraries(iic_pure_pursuit)
 ament_export_dependencies(${dependencies})
 
-pluginlib_export_plugin_description_file(nav2_core nav2_iic_plugin.xml)
+pluginlib_export_plugin_description_file(nav2_core iic_pure_pursuit.xml)
 
 ament_package()
