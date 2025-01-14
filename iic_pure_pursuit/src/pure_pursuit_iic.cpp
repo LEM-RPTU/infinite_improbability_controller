@@ -20,7 +20,7 @@ and Functions :
 #include <memory>         // needed for smart pointers
 
 #include <math.h> 
-// #include <casadi/casadi.hpp>
+#include <casadi/casadi.hpp>
 /* 
 maybe switch to <cmath> according to:https://cplusplus.com/forum/general/102410/. 
 AFAIK .h is for C and not C++ counterpart (https://stackoverflow.com/questions/4404725/why-do-some-includes-need-the-h-and-others-not)
@@ -65,7 +65,6 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
 {
 
   // Fucntion (Nethod) Implementation
-
   void PurePursuitIIC::configure(
       const rclcpp_lifecycle::LifecycleNode::WeakPtr &parent, std::string name, std::shared_ptr<tf2_ros::Buffer> tf, std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros)
   /**
@@ -93,7 +92,7 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
       */
   {
     node_ = parent; // is a reference to parent lifecycle node (a weak ptr) in @class PurePursuitIIC varaible (also a weak ptr) 
-    // casadi::SX q = casadi::SX::sym("q", 7);
+    casadi::SX q = casadi::SX::sym("q", 7);
 
     auto node = node_.lock(); // `auto` specifies the type of variable at run time
                               // `.lock()` converts weak ptr to shared 

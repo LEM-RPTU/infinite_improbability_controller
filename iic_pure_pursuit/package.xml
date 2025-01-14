@@ -14,6 +14,7 @@
 
   <depend>rclcpp</depend>
   <depend>rclpy</depend>
+  <depend>casadi</depend>
 
   <exec_depend>common_interfaces</exec_depend>
   <exec_depend>geometry2</exec_depend>
@@ -23,7 +24,7 @@
   <!-- <exec_depend>python3-functools</exec_depend> -->
   <exec_depend>ament_index_python</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
-  <exec_depend>casadi-pip</exec_depend>
+  
 
   <depend>geometry_msgs</depend>
 

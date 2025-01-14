@@ -33,16 +33,8 @@ find_package(casadi REQUIRED)
 
 nav2_package()
 
-set(CMAKE_MODULE_PATH "${CMAKE_MODULE_PATH};${CMAKE_CURRENT_SOURCE_DIR}/../casadi/cmake")
 
-# Include "include" directory for header files
 include_directories(include)
-
-#include casadi
-# message(${CMAKE_CURRENT_BINARY_DIR})
-# #set(${BINARY_DIR} ${CMAKE_CURRENT_BINARY_DIR}/../casadi)
-# add_subdirectory(${LIBNAME_DIR} ${CMAKE_CURRENT_BINARY_DIR}/casadi)
-# list(APPEND ${lib_name}_INCLUDES ${LIBNAME_DIR}/include)
 
 include_directories(${LIBNAME_DIR})
 
@@ -91,7 +83,6 @@ install(DIRECTORY include/
 install(DIRECTORY 
   config
   launch
-  casadi
   DESTINATION share/${PROJECT_NAME}
 )
 
