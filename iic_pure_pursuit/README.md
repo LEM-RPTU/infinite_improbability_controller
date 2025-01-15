@@ -59,6 +59,24 @@ ros2 run cpp_python_package py_subscriber.py
 ```
 You should see that the Python subscriber receives the values published from the C++ publisher.
 
+
+
+
+build with
+```bash
+colcon build  --cmake-args -DWITH_IPOPT=ON -DWITH_OPENMP=ON -DWITH_THREAD=ON
+```
+after installing
+```bash
+sudo apt install coinor-libipopt-dev
+```
+Source for that is [here](https://github.com/zehuilu/Tutorial-on-CasADi-with-CPP).
+
+
+
+
+
+
 ## Steps to create a new combined package from scratch
 -   Create a C++ package:
     ```bash
