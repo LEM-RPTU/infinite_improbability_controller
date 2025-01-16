@@ -21,7 +21,7 @@ def reshape_to_n_rows(casadi_sx, number_row):
     number_col = num_elements // number_row
     return reshape(casadi_sx, number_row, number_col)
 
-def create_mpc_problem(param_reader):
+def create_mpc_problem(param_reader, logger):
 
     ## read parameter ------------------------------------------------------------------------------------------------------------------------------
     mpc_cycle_time = 1.0 / param_reader.get_controller_frequency()
@@ -303,5 +303,4 @@ def create_mpc_problem(param_reader):
     mpc_cycle_func = Function('mpc_cycle_func',
                               [initial_state_in, reference_points_in, states_ig, control_inputs_ig, w_k_in, so_positions_in],
                               [opt_control_inputs, opt_states, opt_scaling_ellipse, opt_soft_constraint_tol_so, next_states_ig, next_control_inputs_ig])
-    mpc_cycle_func.save(os.path.join(os.path.expanduser("~"), "mympc.casadi"))
     return mpc_cycle_func

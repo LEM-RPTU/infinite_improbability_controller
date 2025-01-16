@@ -21,6 +21,9 @@ and Functions :
 
 #include <math.h> 
 #include <casadi/casadi.hpp>
+#include "ament_index_cpp/get_package_share_directory.hpp"
+#include "nav2_iic_interfaces/srv/give_waypoints_to_mpc.hpp"
+#include <Eigen/Dense>
 /* 
 maybe switch to <cmath> according to:https://cplusplus.com/forum/general/102410/. 
 AFAIK .h is for C and not C++ counterpart (https://stackoverflow.com/questions/4404725/why-do-some-includes-need-the-h-and-others-not)
@@ -60,6 +63,31 @@ using std::max;
 using std::abs;
 using nav2_util::declare_parameter_if_not_declared; // is like `from nav2_util/node_utils import declare_parameter_if_not_declared` 
 using nav2_util::geometry_utils::euclidean_distance;
+using std::placeholders::_1;
+using std::placeholders::_2;
+
+// casting of DM-matrix: https://github.com/casadi/casadi/issues/2563
+
+void DM2MatrixXd(casadi::DM& in, Eigen::MatrixXd& out, int numRows, int numCol) {
+	out.resize(numRows, numCol);
+	std::vector<double> inVec = static_cast<std::vector<double>>(in);
+	std::copy(inVec.data(), inVec.data() + inVec.size(), out.data());
+	if(((int)inVec.size()) != numRows * numCol) std::cout << "Error in DM2MatrixXd: not matching dimensions" << std::endl;
+	return;
+}
+
+casadi::DM MatrixXd2DM(Eigen::MatrixXd& in, int numRows, int numCol) {
+	casadi::DM myDM(casadi::Sparsity::dense(numRows,numCol));
+	std::copy(in.data(), in.data() + in.size(), myDM.ptr());
+	return myDM;
+}
+
+casadi::DM Vector2DM(std::vector<double>& in, int numRows, int numCol) { // numRows or numCol should be 1 (depending whether the output is a row or column vector)
+	casadi::DM myDM(casadi::Sparsity::dense(numRows,numCol));
+	std::copy(in.data(), in.data() + in.size(), myDM.ptr());
+	return myDM;
+}
+
 
 namespace nav2_iic // grouping under `namespace`; just like chrono_literals to faiciltate namespace std::chrono_literals
 {
@@ -92,7 +120,6 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
       */
   {
     node_ = parent; // is a reference to parent lifecycle node (a weak ptr) in @class PurePursuitIIC varaible (also a weak ptr) 
-    casadi::SX q = casadi::SX::sym("q", 7);
 
     auto node = node_.lock(); // `auto` specifies the type of variable at run time
                               // `.lock()` converts weak ptr to shared 
@@ -103,49 +130,76 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
     logger_ = node->get_logger(); //its calling the logger method from the parent LCnode or class in .hpp file 
     clock_ = node->get_clock();   // -> is used to access through a pointer, instead it would be node.get_logger 
 
-    declare_parameter_if_not_declared(
-        node, plugin_name_ + ".desired_linear_vel", rclcpp::ParameterValue(0.2));
-    declare_parameter_if_not_declared(
-        node, plugin_name_ + ".lookahead_dist",
-        rclcpp::ParameterValue(0.4));
-    declare_parameter_if_not_declared(
-        node, plugin_name_ + ".max_angular_vel", rclcpp::ParameterValue(1.0));
-    declare_parameter_if_not_declared(
-        node, plugin_name_ + ".transform_tolerance", rclcpp::ParameterValue(0.1));
-
-    declare_parameter_if_not_declared(
-        node, plugin_name_ + ".length_prediction_horizon", rclcpp::ParameterValue(20));
-    declare_parameter_if_not_declared(
-        node, plugin_name_ + ".desired_velocity", rclcpp::ParameterValue(0.5));
-    declare_parameter_if_not_declared(
-        node, plugin_name_ + ".compensate_computation_time", rclcpp::ParameterValue(false));
-    declare_parameter_if_not_declared(
-        node, plugin_name_ + ".expected_computation_time", rclcpp::ParameterValue(0.0));
-
-
-    // Fetching parameter from the ROS parameter server under the namespace of nav2_iic
-
-    node->get_parameter(plugin_name_ + ".desired_linear_vel", desired_linear_vel_);
-    node->get_parameter(plugin_name_ + ".lookahead_dist", lookahead_dist_);
-    node->get_parameter(plugin_name_ + ".max_angular_vel", max_angular_vel_); // TODO: which of these parameters are even still given and used?
+    // general parameters
+    declare_parameter_if_not_declared(node, "controller_frequency", rclcpp::ParameterValue(2.0));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".transform_tolerance", rclcpp::ParameterValue(0.1));
+    // declare_parameter_if_not_declared(node, plugin_name_ + ".length_prediction_horizon", rclcpp::ParameterValue(20));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".compensate_computation_time", rclcpp::ParameterValue(true));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".expected_computation_time", rclcpp::ParameterValue(50e-3));
+    node->get_parameter("controller_frequency", controller_frequency);
+    mpcCycleTime = 1.0 / controller_frequency;
     double transform_tolerance;
     node->get_parameter(plugin_name_ + ".transform_tolerance", transform_tolerance);
     transform_tolerance_ = rclcpp::Duration::from_seconds(transform_tolerance);
-
-    node->get_parameter("controller_frequency", controller_frequency);
-    mpcCycleTime = 1.0 / controller_frequency;
-    node->get_parameter(plugin_name_ + ".length_prediction_horizon", length_prediction_horizon);
-    node->get_parameter(plugin_name_ + ".desired_velocity", desired_velocity);
+    // node->get_parameter(plugin_name_ + ".length_prediction_horizon", length_prediction_horizon); // TODO: this is currently a parameter, but it is hardcoded in the python script for generating the mpc problem.
     node->get_parameter(plugin_name_ + ".compensate_computation_time", compensate_computation_time);
     node->get_parameter(plugin_name_ + ".expected_computation_time", expected_computation_time);
-    // TODO: check what happens in case, that these parameters are not given. In this case I sould read the parameters from default_params.yaml. -> I should read the default values and use them as such inside the declare_parameter_if_not_declared() above
+
+  // Parameters, that we give to the casadi-solver
+    declare_parameter_if_not_declared(node, plugin_name_ + ".state_const_tolerance", rclcpp::ParameterValue(1e-9));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".desired_velocity", rclcpp::ParameterValue(0.5));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".max_linear_velocity", rclcpp::ParameterValue(0.7));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".max_angular_velocity", rclcpp::ParameterValue(0.3));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".max_linear_acceleration", rclcpp::ParameterValue(0.7));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".max_angular_acceleration", rclcpp::ParameterValue(0.1));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".w_pos", rclcpp::ParameterValue(100.0));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".w_lin_vel", rclcpp::ParameterValue(10.0));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".w_lin_acc", rclcpp::ParameterValue(1e+4));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".w_ang_acc", rclcpp::ParameterValue(500.0));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".w_radius", rclcpp::ParameterValue(0.0));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".w_avoid_getting_stuck", rclcpp::ParameterValue(10.0));
+    node->get_parameter(plugin_name_ + ".state_const_tolerance", state_const_tolerance);
+    node->get_parameter(plugin_name_ + ".desired_velocity", desired_velocity);
+    node->get_parameter(plugin_name_ + ".max_linear_velocity", max_linear_velocity);
+    node->get_parameter(plugin_name_ + ".max_angular_velocity", max_angular_velocity);
+    node->get_parameter(plugin_name_ + ".max_linear_acceleration", max_linear_acceleration);
+    node->get_parameter(plugin_name_ + ".max_angular_acceleration", max_angular_acceleration);
+    node->get_parameter(plugin_name_ + ".w_pos", w_pos);
+    node->get_parameter(plugin_name_ + ".w_lin_vel", w_lin_vel);
+    node->get_parameter(plugin_name_ + ".w_lin_acc", w_lin_acc);
+    node->get_parameter(plugin_name_ + ".w_ang_acc", w_ang_acc);
+    node->get_parameter(plugin_name_ + ".w_radius", w_radius);
+    node->get_parameter(plugin_name_ + ".w_avoid_getting_stuck", w_avoid_getting_stuck);
+    ros2_params = casadi::DM::zeros(13);
+    ros2_params(0)  = mpcCycleTime;
+    ros2_params(1)  = state_const_tolerance;
+    ros2_params(2)  = desired_velocity;
+    ros2_params(3)  = max_linear_velocity;
+    ros2_params(4)  = max_angular_velocity;
+    ros2_params(5)  = max_linear_acceleration;
+    ros2_params(6)  = max_angular_acceleration;
+    ros2_params(7)  = w_pos;
+    ros2_params(8)  = w_lin_vel;
+    ros2_params(9)  = w_lin_acc;
+    ros2_params(10) = w_ang_acc;
+    ros2_params(11) = w_radius;
+    ros2_params(12) = w_avoid_getting_stuck;
 
 
-    // Creating Publishers 
+		//read file that includes the definition of the optimization problem
+		casadi::SX a = casadi::SX::sym("a");
+		casadi::Function loadFunc("loadFunc", {a}, {10*a}); //an arbitrary function just for loading another function
+    std::string package_share_directory = ament_index_cpp::get_package_share_directory("iic_pure_pursuit");
+		mpcSolver_ = loadFunc.load(package_share_directory+"/config/mpc_problem.casadi");
+
+
+
+    // Creating Publishers and Service
 
     global_pub_ = node->create_publisher<nav_msgs::msg::Path>("received_global_plan", 1);
     relevant_poses_of_global_plan_pub_ = node->create_publisher<nav_msgs::msg::Path>("relevant_poses_of_global_plan", 1);
     computation_time_pub_ = node->create_publisher<std_msgs::msg::Float64>("computation_time", 1);
+    // give_waypoints_to_mpc_srv = node->create_service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>("give_waypoints_to_mpc", std::bind(&PurePursuitIIC::store_waypoints, this, _1, _2));
 
     // Creating Service Clients
 
@@ -158,6 +212,14 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
       }
       RCLCPP_INFO(logger_, "service not available, waiting again...");
     }
+
+    // initialize variables
+    init_vel_linear = 0.0;
+    init_vel_angular = 0.0;
+    waypoints = nav_msgs::msg::Path();
+    length_prediction_horizon = 15; // TODO: python script has to export this to a yaml, that is read here
+    states_ig = casadi::DM::zeros(5, length_prediction_horizon+1);
+    control_inputs_ig = casadi::DM::zeros(2, length_prediction_horizon);
   }
 
   void PurePursuitIIC::cleanup()
@@ -222,6 +284,39 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
     future.wait(); // see second answere on https://answers.ros.org/question/343279/ros2-how-to-implement-a-sync-service-client-in-a-node/
     geometry_msgs::msg::TwistStamped cmd_vel = future.get()->cmd_vel;
 
+
+
+    // solving MPC problem
+    // TODO: increase weight on waypoints
+    // TODO: compensate for computation time. Therefore also export casadi-Function for time discrete state space model
+
+    double qz = poseInMap.pose.orientation.z;
+    double qw = poseInMap.pose.orientation.w;
+    double heading_angle = 0.0;
+    if(qz > 0.0)
+      heading_angle = 2.0 * M_PI * acos(qw);
+    else
+      heading_angle = -2.0 * M_PI * acos(qw);
+    std::vector<casadi::DM> solver_inputs = {};
+    std::vector<casadi::DM> solver_outputs = {};
+    casadi::DM initial_state = casadi::DM::zeros(5);
+    initial_state(0) = poseInMap.pose.position.x;
+    initial_state(1) = poseInMap.pose.position.y;
+    initial_state(2) = heading_angle;
+    initial_state(3) = init_vel_linear;
+    initial_state(4) = init_vel_angular;
+    casadi::DM reference_points = casadi::DM::ones(2, length_prediction_horizon + 1);
+    for(int k=0; k<(length_prediction_horizon+1); k++){
+      reference_points(0,k) = referencePath.poses[k].pose.position.x;
+      reference_points(1,k) = referencePath.poses[k].pose.position.y;
+    }
+    casadi::DM w_k = casadi::DM::ones(length_prediction_horizon + 1);
+    solver_inputs = {initial_state, reference_points, states_ig, control_inputs_ig, w_k, ros2_params};
+    mpcSolver_.call(solver_inputs, solver_outputs);
+    // TODO: set init_vel_linear and init_vel_angular based on result of optimization for k=1
+
+
+
     // output computation time
     std::chrono::steady_clock::time_point end_cycle = std::chrono::steady_clock::now();
     auto computation_time = std::chrono::duration_cast<std::chrono::microseconds>(end_cycle - begin_cycle).count();
@@ -252,6 +347,11 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
     RCLCPP_INFO(
         logger_,
         "Method setSpeedLimit() is not yet implemented for nav2-controller-plugin of type nav2_iic::PurePursuitIIC");
+  }
+
+  void PurePursuitIIC::store_waypoints(const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Request::SharedPtr request, const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Response::SharedPtr response)
+  {
+    waypoints = request->waypoints;
   }
 
   void PurePursuitIIC::getReferencePosesFromGlobalPlan(

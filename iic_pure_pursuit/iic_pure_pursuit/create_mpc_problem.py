@@ -176,12 +176,10 @@ def create_mpc_problem():
     # standard formulation
     ref_states = vertcat(reference_points, SX.zeros(1, N+1), desired_velocity*SX.ones(1, N+1), SX.zeros(1, N+1))
     def Q(k):
-        # q = diag(SX([w_pos, w_pos, 0, w_lin_vel, 0]))
         q = diag(vertcat(w_pos, w_pos, 0, w_lin_vel, 0))
         q[0,0] *= w_k[k]
         q[1,1] *= w_k[k]
         return q
-    # R = diag(SX([w_lin_acc, w_ang_acc]))
     R = diag(vertcat(w_lin_acc, w_ang_acc))
     S = Q(N)
     cost += control_inputs[:,0].T @ R @ control_inputs[:,0] # states[:,0] is a const -> no reason to include in optimization

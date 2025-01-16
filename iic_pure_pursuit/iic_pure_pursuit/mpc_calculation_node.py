@@ -52,7 +52,7 @@ class MpcCalculationNode(Node):
         self.desired_distance = self.desired_velocity * self.mpc_cycle_time
 
         # define MPC problem
-        self.mpc_problem = create_mpc_problem(param_reader)
+        self.mpc_problem = create_mpc_problem(param_reader, self.get_logger())
 
         # subscriber and publisher
         self.mpc_calculation_srv = self.create_service(MpcCalculation, 'mpc_calculation', self.mpc_cycle)
