@@ -271,6 +271,12 @@ def create_mpc_problem():
     casadi_file_path = os.path.abspath(os.path.join(directory_of_this_file, "..", "config", "mpc_problem.casadi"))
     mpc_cycle_func.save(casadi_file_path)
     print(f"Saved casadi-file to {casadi_file_path}\n")
+    casadi_file_path_in_install = os.path.abspath(os.path.join(directory_of_this_file, "..", "..", "..", "..", "install", "iic_pure_pursuit", "share", "iic_pure_pursuit", "config")) # don't use 'get_package_share_directory()', because for that to work, you have to source the installation
+    if(os.path.isdir(casadi_file_path_in_install)):
+        mpc_cycle_func.save(os.path.join(casadi_file_path_in_install, "mpc_problem.casadi"))
+        print("Saved serialized MPC problem additionally into the install folder.")
+    else:
+        print(f"Couldn't save serialized MPC problem into install folder, since the package seems to be not compiled yet.")
 
     return mpc_cycle_func
 
