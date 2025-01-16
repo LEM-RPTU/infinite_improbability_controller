@@ -283,9 +283,9 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
       double qw = poseInMap.pose.orientation.w;
       double heading_angle = 0.0;
       if(qz > 0.0)
-        heading_angle = 2.0 * M_PI * acos(qw);
+        heading_angle = 2.0 * acos(qw);
       else
-        heading_angle = -2.0 * M_PI * acos(qw);
+        heading_angle = -2.0 * acos(qw);
       std::vector<casadi::DM> solver_inputs = {};
       std::vector<casadi::DM> solver_outputs = {};
       casadi::DM initial_state = casadi::DM::zeros(5);
@@ -323,12 +323,14 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
       double opt_vel_angular_for_k_1 = (double)opt_states(4, 1);
       cmd_vel.twist.linear.x = opt_vel_linear_for_k_1;
       cmd_vel.twist.angular.z = opt_vel_angular_for_k_1;
+      // RCLCPP_INFO(logger_, "velocity: initial: %3.2lf; for k=1: %3.2lf", init_vel_linear, opt_vel_linear_for_k_1);
+      RCLCPP_INFO(logger_, "velocity: angular: %3.2lf; for k=1: %3.2lf", init_vel_angular, opt_vel_angular_for_k_1);
 
       // prepare for next cycle
       states_ig = next_states_ig;
       control_inputs_ig = next_control_inputs_ig;
       init_vel_linear = opt_vel_linear_for_k_1;
-      init_vel_linear = opt_vel_angular_for_k_1;
+      init_vel_angular = opt_vel_angular_for_k_1;
 
       nav_msgs::msg::Path local_plan;
       for(int k=0; k<(length_prediction_horizon+1); k++){
