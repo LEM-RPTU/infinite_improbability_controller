@@ -303,4 +303,9 @@ def create_mpc_problem(param_reader, logger):
     mpc_cycle_func = Function('mpc_cycle_func',
                               [initial_state_in, reference_points_in, states_ig, control_inputs_ig, w_k_in, so_positions_in],
                               [opt_control_inputs, opt_states, opt_scaling_ellipse, opt_soft_constraint_tol_so, next_states_ig, next_control_inputs_ig])
+    
+    # serialize casadi function
+    from ament_index_python.packages import get_package_share_directory
+    mpc_cycle_func.save(os.path.join(get_package_share_directory("iic_pure_pursuit"), "config", "mpc_problem_original.casadi"))
+
     return mpc_cycle_func

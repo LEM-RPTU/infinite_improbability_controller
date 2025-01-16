@@ -95,29 +95,6 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
   // Fucntion (Nethod) Implementation
   void PurePursuitIIC::configure(
       const rclcpp_lifecycle::LifecycleNode::WeakPtr &parent, std::string name, std::shared_ptr<tf2_ros::Buffer> tf, std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros)
-  /**
-    * @arg `const` means that the value of the parameter will not change inside the method, once it is set
-    * 
-    * @arg `reference` is an alias to the variable it is assigned to.
-    *  *  In @example method_name(int& variable_name) => updates the value of the variable_name in the fucntion calling scope, if it is changed inside the method.
-    *  *  IMO it kinda helps to create methods without using a reurn value and an cath variable to hold it. 
-    * 
-    * @arg `pointer` stores the address of the variable it is "pointing to". the output of cout<<pointer; => hexadecimal_address_value
-    * 
-    * @arg `*` is used to "derefernce" the variable (pointer), to access the value stored in the "varaible_address" it is storing 
-    * 
-    * @arg `&` is used as "address of" operator to fetch the memory address of that variable. not applicable in `reference`
-    * 
-    * @arg `smart pointer` dynamically manages the memory for the variable and destroys it when needed
-    * 
-    * @arg `std::shared_ptr` multiple instance (pointers) points to the same resource (variable) 
-    * 
-    * @arg `std::shared<tf2_ros::Buffer>` the <> includes the type of the shared pointer (here is an instance of class Buffer).  
-    * 
-    * @arg `std::weak_ptr` and `..::WeakPtr` creates instances that does not own that object. If it exists it will "point to" it. 
-    *       If you own the resource,the lifecycle of the object depends on the pointer (like in shared_ptr) 
-
-      */
   {
     node_ = parent; // is a reference to parent lifecycle node (a weak ptr) in @class PurePursuitIIC varaible (also a weak ptr) 
 
@@ -146,7 +123,7 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
     node->get_parameter(plugin_name_ + ".expected_computation_time", expected_computation_time);
 
   // Parameters, that we give to the casadi-solver
-    declare_parameter_if_not_declared(node, plugin_name_ + ".state_const_tolerance", rclcpp::ParameterValue(1e-9));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".state_const_tolerance", rclcpp::ParameterValue(1.0e-9));
     declare_parameter_if_not_declared(node, plugin_name_ + ".desired_velocity", rclcpp::ParameterValue(0.5));
     declare_parameter_if_not_declared(node, plugin_name_ + ".max_linear_velocity", rclcpp::ParameterValue(0.7));
     declare_parameter_if_not_declared(node, plugin_name_ + ".max_angular_velocity", rclcpp::ParameterValue(0.3));
@@ -154,7 +131,7 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
     declare_parameter_if_not_declared(node, plugin_name_ + ".max_angular_acceleration", rclcpp::ParameterValue(0.1));
     declare_parameter_if_not_declared(node, plugin_name_ + ".w_pos", rclcpp::ParameterValue(100.0));
     declare_parameter_if_not_declared(node, plugin_name_ + ".w_lin_vel", rclcpp::ParameterValue(10.0));
-    declare_parameter_if_not_declared(node, plugin_name_ + ".w_lin_acc", rclcpp::ParameterValue(1e+4));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".w_lin_acc", rclcpp::ParameterValue(1.0e+4));
     declare_parameter_if_not_declared(node, plugin_name_ + ".w_ang_acc", rclcpp::ParameterValue(500.0));
     declare_parameter_if_not_declared(node, plugin_name_ + ".w_radius", rclcpp::ParameterValue(0.0));
     declare_parameter_if_not_declared(node, plugin_name_ + ".w_avoid_getting_stuck", rclcpp::ParameterValue(10.0));
@@ -191,6 +168,7 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
 		casadi::Function loadFunc("loadFunc", {a}, {10*a}); //an arbitrary function just for loading another function
     std::string package_share_directory = ament_index_cpp::get_package_share_directory("iic_pure_pursuit");
 		mpcSolver_ = loadFunc.load(package_share_directory+"/config/mpc_problem.casadi");
+		mpcSolver_old_ = loadFunc.load(package_share_directory+"/config/mpc_problem_original.casadi"); // TODO: only for debugging
 
 
 
@@ -276,44 +254,87 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
     nav_msgs::msg::Path referencePath;
     getReferencePosesFromGlobalPlan(poseInMap, referencePath);
 
-    // call service, that actually solves the mpc problem
-    auto mpc_request = std::make_shared<nav2_iic_interfaces::srv::MpcCalculation::Request>();
-    mpc_request->reference_path = referencePath;
-    mpc_request->current_pose = poseInMap.pose;
-    auto future = mpcCalculationClient->async_send_request(mpc_request);
-    future.wait(); // see second answere on https://answers.ros.org/question/343279/ros2-how-to-implement-a-sync-service-client-in-a-node/
-    geometry_msgs::msg::TwistStamped cmd_vel = future.get()->cmd_vel;
 
 
 
-    // solving MPC problem
-    // TODO: increase weight on waypoints
-    // TODO: compensate for computation time. Therefore also export casadi-Function for time discrete state space model
 
-    double qz = poseInMap.pose.orientation.z;
-    double qw = poseInMap.pose.orientation.w;
-    double heading_angle = 0.0;
-    if(qz > 0.0)
-      heading_angle = 2.0 * M_PI * acos(qw);
-    else
-      heading_angle = -2.0 * M_PI * acos(qw);
-    std::vector<casadi::DM> solver_inputs = {};
-    std::vector<casadi::DM> solver_outputs = {};
-    casadi::DM initial_state = casadi::DM::zeros(5);
-    initial_state(0) = poseInMap.pose.position.x;
-    initial_state(1) = poseInMap.pose.position.y;
-    initial_state(2) = heading_angle;
-    initial_state(3) = init_vel_linear;
-    initial_state(4) = init_vel_angular;
-    casadi::DM reference_points = casadi::DM::ones(2, length_prediction_horizon + 1);
-    for(int k=0; k<(length_prediction_horizon+1); k++){
-      reference_points(0,k) = referencePath.poses[k].pose.position.x;
-      reference_points(1,k) = referencePath.poses[k].pose.position.y;
+
+    bool use_python = false;
+    bool use_original_mpc_problem = true;
+    geometry_msgs::msg::TwistStamped cmd_vel;
+    if(use_python){
+
+      // call service, that actually solves the mpc problem
+      auto mpc_request = std::make_shared<nav2_iic_interfaces::srv::MpcCalculation::Request>();
+      mpc_request->reference_path = referencePath;
+      mpc_request->current_pose = poseInMap.pose;
+      auto future = mpcCalculationClient->async_send_request(mpc_request);
+      future.wait(); // see second answere on https://answers.ros.org/question/343279/ros2-how-to-implement-a-sync-service-client-in-a-node/
+      cmd_vel = future.get()->cmd_vel;
+
+    } else{
+
+      // solving MPC problem
+      // TODO: increase weight on waypoints
+      // TODO: compensate for computation time. Therefore also export casadi-Function for time discrete state space model
+
+      double qz = poseInMap.pose.orientation.z;
+      double qw = poseInMap.pose.orientation.w;
+      double heading_angle = 0.0;
+      if(qz > 0.0)
+        heading_angle = 2.0 * M_PI * acos(qw);
+      else
+        heading_angle = -2.0 * M_PI * acos(qw);
+      std::vector<casadi::DM> solver_inputs = {};
+      std::vector<casadi::DM> solver_outputs = {};
+      casadi::DM initial_state = casadi::DM::zeros(5);
+      initial_state(0) = poseInMap.pose.position.x;
+      initial_state(1) = poseInMap.pose.position.y;
+      initial_state(2) = heading_angle;
+      initial_state(3) = init_vel_linear;
+      initial_state(4) = init_vel_angular;
+      casadi::DM reference_points = casadi::DM::ones(2, length_prediction_horizon + 1);
+      for(int k=0; k<(length_prediction_horizon+1); k++){
+        reference_points(0,k) = referencePath.poses[k].pose.position.x;
+        reference_points(1,k) = referencePath.poses[k].pose.position.y;
+      }
+      casadi::DM w_k = casadi::DM::ones(length_prediction_horizon + 1);
+      casadi::DM opt_control_inputs;
+      casadi::DM opt_states;
+      casadi::DM next_states_ig;
+      casadi::DM next_control_inputs_ig;
+      if(use_original_mpc_problem){
+        solver_inputs = {initial_state, reference_points, states_ig, control_inputs_ig, w_k, casadi::DM::zeros(2, 120)};
+        mpcSolver_old_.call(solver_inputs, solver_outputs);
+        opt_control_inputs = solver_outputs[0];
+        opt_states = solver_outputs[1];
+        next_states_ig = solver_outputs[4];
+        next_control_inputs_ig = solver_outputs[5];
+      }else{
+        solver_inputs = {initial_state, reference_points, states_ig, control_inputs_ig, w_k, ros2_params};
+        mpcSolver_.call(solver_inputs, solver_outputs);
+        opt_control_inputs = solver_outputs[0];
+        opt_states = solver_outputs[1]; // TODO: publish these positions as local plan (instead of what currently the python node publishes)
+        next_states_ig = solver_outputs[2];
+        next_control_inputs_ig = solver_outputs[3];
+      }
+      double opt_vel_linear_for_k_1  = (double)opt_states(3, 1);
+      double opt_vel_angular_for_k_1 = (double)opt_states(4, 1);
+      cmd_vel.twist.linear.x = opt_vel_linear_for_k_1;
+      cmd_vel.twist.angular.z = opt_vel_angular_for_k_1;
+
+      // prepare for next cycle
+      states_ig = next_states_ig;
+      control_inputs_ig = next_control_inputs_ig;
+      init_vel_linear = opt_vel_linear_for_k_1;
+      init_vel_linear = opt_vel_angular_for_k_1;
     }
-    casadi::DM w_k = casadi::DM::ones(length_prediction_horizon + 1);
-    solver_inputs = {initial_state, reference_points, states_ig, control_inputs_ig, w_k, ros2_params};
-    mpcSolver_.call(solver_inputs, solver_outputs);
-    // TODO: set init_vel_linear and init_vel_angular based on result of optimization for k=1
+
+
+
+
+
+
 
 
 

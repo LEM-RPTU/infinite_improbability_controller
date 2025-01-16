@@ -78,38 +78,40 @@ class MpcCalculationNode(Node):
 
     def mpc_cycle(self, request, response):
         # Enhanced Logging
-        self.get_logger().info(
-            f"Cycle details - "
-            f"Dynamic Obstacles Considered: {self.consider_dynamic_obstacles}, "
-            f"Static Obstacles Considered: {self.consider_static_obstacles}, "
-            f"Static Data: {'Missing' if self.latest_lidar is None else 'Available'}"
-        )
+        # self.get_logger().info(
+        #     f"Cycle details - "
+        #     f"Dynamic Obstacles Considered: {self.consider_dynamic_obstacles}, "
+        #     f"Static Obstacles Considered: {self.consider_static_obstacles}, "
+        #     f"Static Data: {'Missing' if self.latest_lidar is None else 'Available'}"
+        # )
 
         # Handle Dynamic Obstacles
         if self.consider_dynamic_obstacles:
             if self.latest_dyn_obstacles is None:
-                self.get_logger().warn(
-                    "Dynamic obstacles enabled, but no data received. Aborting cycle."
-                )
+                # self.get_logger().warn(
+                #     "Dynamic obstacles enabled, but no data received. Aborting cycle."
+                # )
                 response.cmd_vel = TwistStamped()  # Return zero velocity
                 return response
         else:
-            self.get_logger().info("Dynamic obstacles disabled. Skipping related checks.")
+            # self.get_logger().info("Dynamic obstacles disabled. Skipping related checks.")
+            pass
 
         # # Handle Static Obstacles 
         # TODO: enable this check once the Lidar data is figured 
         if self.consider_static_obstacles:
             if self.latest_lidar is None:
-                self.get_logger().warn(
-                    "Static obstacles enabled, but no LIDAR data received. Aborting cycle."
-                )
+                # self.get_logger().warn(
+                #     "Static obstacles enabled, but no LIDAR data received. Aborting cycle."
+                # )
                 response.cmd_vel = TwistStamped()  # Return zero velocity
                 return response
         else:
-            self.get_logger().info("Static obstacles disabled. Skipping related checks.")
+            # self.get_logger().info("Static obstacles disabled. Skipping related checks.")
+            pass
         
         # Proceed with MPC Logic
-        self.get_logger().info("Proceeding with MPC calculations...")
+        # self.get_logger().info("Proceeding with MPC calculations...")
 
         # convert request data to np.array
         ref_path_list = []
@@ -130,7 +132,8 @@ class MpcCalculationNode(Node):
         chosen_indices = []
         start_search = 0
         if(self.waypoints is None):
-            self.get_logger().error("MPC hasn't received the waypoints yet. Do you use <PublishGoalsViaServiceRequest goals=\"{goals}\"/> inside the behavior tree?")
+            # self.get_logger().error("MPC hasn't received the waypoints yet. Do you use <PublishGoalsViaServiceRequest goals=\"{goals}\"/> inside the behavior tree?")
+            pass
         else:
             for wp in self.waypoints.poses:
                 index_closest = 0
