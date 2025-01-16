@@ -178,6 +178,7 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
     relevant_poses_of_global_plan_pub_ = node->create_publisher<nav_msgs::msg::Path>("relevant_poses_of_global_plan", 1);
     computation_time_pub_ = node->create_publisher<std_msgs::msg::Float64>("computation_time", 1);
     // give_waypoints_to_mpc_srv = node->create_service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>("give_waypoints_to_mpc", std::bind(&PurePursuitIIC::store_waypoints, this, _1, _2));
+    local_path_pub = node->create_publisher<nav_msgs::msg::Path>("local_plan", 10);
 
     // Creating Service Clients
 
@@ -328,6 +329,22 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
       control_inputs_ig = next_control_inputs_ig;
       init_vel_linear = opt_vel_linear_for_k_1;
       init_vel_linear = opt_vel_angular_for_k_1;
+
+      nav_msgs::msg::Path local_plan;
+      for(int k=0; k<(length_prediction_horizon+1); k++){
+        geometry_msgs::msg::PoseStamped pose;
+        pose.header.frame_id = "map";
+        pose.header.stamp = node_.lock()->get_clock()->now();
+        pose.pose.position.x = (double)opt_states(0,k);
+        pose.pose.position.y = (double)opt_states(1,k);
+        double heading_angle = (double)opt_states(3,k);
+        pose.pose.orientation.w = cos(heading_angle/2.0);
+        pose.pose.orientation.w = sin(heading_angle/2.0);
+        local_plan.poses.push_back(pose);
+      }
+      local_plan.header.frame_id = "map";
+      local_plan.header.stamp = node_.lock()->get_clock()->now();
+      local_path_pub->publish(local_plan);
     }
 
 
@@ -373,6 +390,7 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
   void PurePursuitIIC::store_waypoints(const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Request::SharedPtr request, const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Response::SharedPtr response)
   {
     waypoints = request->waypoints;
+    RCLCPP_INFO(logger_, "Got waypoints!!!");
   }
 
   void PurePursuitIIC::getReferencePosesFromGlobalPlan(
