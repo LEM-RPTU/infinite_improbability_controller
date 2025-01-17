@@ -75,6 +75,23 @@ Source for that is [here](https://github.com/zehuilu/Tutorial-on-CasADi-with-CPP
 
 
 
+## TODO / Roadmap:
+
+nächsten TODOs von mir:
+- python in c++ aufrufen um casadi-Datei zu erstellen
+- alte Struktur mit Python-Node loswerden
+- w_k abhängig von Wegpunkten anpassen
+- path planner muss (wie in meiner Thesis) durch Wegpunkte hindurch planen und nicht nur bis zum nächsten
+- setSpeedLimit() implementieren
+- Berechnungszeit kompensieren
+
+Hi, paar Gedanken bzgl. MPC-Problem:
+- Wir machen ja das Einstellen der ganzen Parameter zur Laufzeit wieder rückgängig. Ich glaub auf Dauer würde ich gerne die Maximal- und Soll-Geschwindigkeit als casadi-Parameter lassen. Grund: ein controller-plugin soll auch die Function setSpeedLimit() haben (siehe hier).
+
+Optimierung (ich weiß, eher am Ende):
+- Momentan läuft der solver für z.B. für 100ms und dann macht der MPC garnichts mehr für 400ms bis der nächste Zklus anfängt. Wir könnten in der Zwischenzeit in einem weiteren thread schonmal das Problem so lösen wie es voraussichtlich aussehen wird im nächsten Zyklus und das Ergebnis in nächsten Zyklus als besseren initial guess nehmen.
+- Wie schon erwähnt, würde ich gerne das Kompensieren der Berechnungszeit (wie schon in Python) auch in C++ übernehmen. Würde eigentlich auch gerne die zu erwartende Berechnungszeit zur Laufzeit updaten
+
 
 
 ## Steps to create a new combined package from scratch

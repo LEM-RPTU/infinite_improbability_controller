@@ -5,6 +5,9 @@ from casadi.tools import *
 import numpy as np
 import yaml
 import os
+import sys
+import argparse
+from ament_index_python.packages import get_package_share_directory
 
 # attention: indexing of SX like in numpy (not like in casadi with matlab) [firstEntry : (lastEntry+1)]
 # common function for casadi: vertcat, horzcat, reshape, transpose, .size, SX.ones, SX.zeros, SX.eye, diag(SX([3, 5])), operator @ for matrix multiplication
@@ -23,43 +26,9 @@ def reshape_to_n_rows(casadi_sx, number_row):
 
 
 
-def create_mpc_problem():
+def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_prediction_horizon, state_const_tolerance, desired_velocity, max_linear_velocity,
+                       max_angular_velocity, max_linear_acceleration, max_angular_acceleration, w_pos, w_lin_vel, w_lin_acc, w_ang_acc, w_radius, w_avoid_getting_stuck):
 
-    ## Parameters you have to set here
-    use_rk4 = True
-    use_max_cpu_time = True
-    max_cpu_time = 450e-3 # used to be calculated as 90% of mpc_cycle_time, but max_cpu_time has to be a known value already while running this code
-    length_prediction_horizon = 15
-    
-    ## ROS parameter -------------------------------------------------------------------------------------------------------------------------------
-    mpc_cycle_time              = SX.sym("mpc_cycle_time")
-    state_const_tolerance       = SX.sym("state_const_tolerance")
-    desired_velocity            = SX.sym("desired_velocity")
-    max_linear_velocity         = SX.sym("max_linear_velocity")
-    max_angular_velocity        = SX.sym("max_angular_velocity")
-    max_linear_acceleration     = SX.sym("max_linear_acceleration")
-    max_angular_acceleration    = SX.sym("max_angular_acceleration")
-    w_pos                       = SX.sym("w_pos")
-    w_lin_vel                   = SX.sym("w_lin_vel")
-    w_lin_acc                   = SX.sym("w_lin_acc")
-    w_ang_acc                   = SX.sym("w_ang_acc")
-    w_radius                    = SX.sym("w_radius")
-    w_avoid_getting_stuck       = SX.sym("w_avoid_getting_stuck")
-    ros2_params = vertcat(
-        mpc_cycle_time,
-        state_const_tolerance,
-        desired_velocity,
-        max_linear_velocity,
-        max_angular_velocity,
-        max_linear_acceleration,
-        max_angular_acceleration,
-        w_pos,
-        w_lin_vel,
-        w_lin_acc,
-        w_ang_acc,
-        w_radius,
-        w_avoid_getting_stuck,
-    )
 
 
 
@@ -81,16 +50,15 @@ def create_mpc_problem():
     # discrete
     state_k = SX.sym('state_k', state_dim)
     control_input_k = SX.sym('control_input_k', 2)
-    cycle_time = SX.sym('cycle_time')
     if(use_rk4): # runge kutta 4
-        k1 = continuous_ssm(state_k                      , control_input_k)
-        k2 = continuous_ssm(state_k + (cycle_time/2) * k1, control_input_k)
-        k3 = continuous_ssm(state_k + (cycle_time/2) * k2, control_input_k)
-        k4 = continuous_ssm(state_k +  cycle_time    * k3, control_input_k)
-        state_kp1 = state_k + (cycle_time/6) * (k1 + 2*k2 + 2*k3 + k4)
+        k1 = continuous_ssm(state_k                          , control_input_k)
+        k2 = continuous_ssm(state_k + (mpc_cycle_time/2) * k1, control_input_k)
+        k3 = continuous_ssm(state_k + (mpc_cycle_time/2) * k2, control_input_k)
+        k4 = continuous_ssm(state_k +  mpc_cycle_time    * k3, control_input_k)
+        state_kp1 = state_k + (mpc_cycle_time/6) * (k1 + 2*k2 + 2*k3 + k4)
     else: # euler method
-        state_kp1 = state_k + cycle_time * continuous_ssm(state_k, control_input_k)
-    discrete_ssm = Function('discrete_ssm', [state_k, control_input_k, cycle_time], [state_kp1])
+        state_kp1 = state_k + mpc_cycle_time * continuous_ssm(state_k, control_input_k)
+    discrete_ssm = Function('discrete_ssm', [state_k, control_input_k], [state_kp1])
 
 
 
@@ -117,55 +85,37 @@ def create_mpc_problem():
                       reshape_to_n_columns(control_inputs, 1),)
     param = vertcat(initial_state,
                     reshape_to_n_columns(reference_points, 1),
-                    reshape_to_n_columns(w_k, 1),
-                    ros2_params)
+                    reshape_to_n_columns(w_k, 1))
 
 
 
     ## constraints ---------------------------------------------------------------------------------------------------------------------------------
-    g = SX.sym('unused_name', 0, 1)
+    g = SX.sym('unnused_name', 0, 1)
     glb = []
     gub = []
-    my_inf = 1e12 # later try if glb and gub can be changed to numpy arrays, so that I can use np.inf
-
-    def limit_abs_value(value, max_value, g, glb, gub):
-        # make sure, that 'value' is a column vector
-        if(value.size()[1] > 1):
-            if(value.size()[0] == 1):
-                value = value.T
-            else:
-                raise Exception("The input 'value' of limit_abs_value() has to be a (row or column) vector, but can't be a matrix.")
-        # adapt 'max_value' to type and dimension of 'value'
-        if(type(max_value)==float):
-            max_value = SX(max_value)
-        dim_val = value.size()[0]
-        dim_max_val = max_value.size()[0]
-        if(dim_val == dim_max_val):
-            pass
-        elif(dim_max_val == 1):
-            max_value = SX.ones(dim_val) * max_value
-        # lower limit (-max_value < value):
-        g = vertcat(g, value + max_value)
-        for n in range(dim_val):
-            glb.append(0.0)
-            gub.append(my_inf)
-        # upper limit (value < max_value):
-        g = vertcat(g, value - max_value)
-        for n in range(dim_val):
-            glb.append(-my_inf)
-            gub.append(0.0)
-        return g
 
     # state equation
     for k in range(N): # k = 0 ... N-1
-        state_error = states[:,(k+1)] - discrete_ssm(states[:,k], control_inputs[:,k], mpc_cycle_time)
-        g = limit_abs_value(value=state_error, max_value=state_const_tolerance, g=g, glb=glb, gub=gub)
+        g = vertcat(g, states[:,(k+1)] - discrete_ssm(states[:,k], control_inputs[:,k]))
+        for n in range(state_dim):
+            glb.append(-state_const_tolerance)
+            gub.append(state_const_tolerance)
 
-    # max velocity and acceleration (don't constraint initial state)
-    g = limit_abs_value(value=linear_velocities[1:], max_value=max_linear_velocity, g=g, glb=glb, gub=gub)
-    g = limit_abs_value(value=angular_velocities[1:], max_value=max_angular_velocity, g=g, glb=glb, gub=gub)
-    g = limit_abs_value(value=linear_accelerations, max_value=max_linear_acceleration, g=g, glb=glb, gub=gub)
-    g = limit_abs_value(value=angular_accelerations, max_value=max_angular_acceleration, g=g, glb=glb, gub=gub)
+    # max velocity and acceleration
+    for k in range(1, N+1): # k = 1 ... N
+        g = vertcat(g, linear_velocities[k])
+        glb.append(-max_linear_velocity)
+        gub.append(max_linear_velocity)
+        g = vertcat(g, angular_velocities[k])
+        glb.append(-max_angular_velocity)
+        gub.append(max_angular_velocity)
+    for k in range(N): # k = 0 ... N-1
+        g = vertcat(g, linear_accelerations[k])
+        glb.append(-max_linear_acceleration)
+        gub.append(max_linear_acceleration)
+        g = vertcat(g, angular_accelerations[k])
+        glb.append(-max_angular_acceleration)
+        gub.append(max_angular_acceleration)
 
 
 
@@ -176,11 +126,11 @@ def create_mpc_problem():
     # standard formulation
     ref_states = vertcat(reference_points, SX.zeros(1, N+1), desired_velocity*SX.ones(1, N+1), SX.zeros(1, N+1))
     def Q(k):
-        q = diag(vertcat(w_pos, w_pos, 0, w_lin_vel, 0))
+        q = diag(SX([w_pos, w_pos, 0, w_lin_vel, 0]))
         q[0,0] *= w_k[k]
         q[1,1] *= w_k[k]
         return q
-    R = diag(vertcat(w_lin_acc, w_ang_acc))
+    R = diag(SX([w_lin_acc, w_ang_acc]))
     S = Q(N)
     cost += control_inputs[:,0].T @ R @ control_inputs[:,0] # states[:,0] is a const -> no reason to include in optimization
     for k in range(1, N): # k = 1 ... N-1
@@ -215,27 +165,25 @@ def create_mpc_problem():
                       'print_level': 0,
                       'print_timing_statistics': 'no'}}
     if(use_max_cpu_time):
-        # opts['ipopt']['max_cpu_time'] = 0.9*mpc_cycle_time
-        opts['ipopt']['max_cpu_time'] = max_cpu_time
+        opts['ipopt']['max_cpu_time'] = 0.9*mpc_cycle_time
     solver = nlpsol("solver", "ipopt", nlp, opts)
 
 
 
     ## function, that calls solver------------------------------------------------------------------------------------------------------------------
+    # nomenclature: '_in' are inputs to the mpc_cycle_func; '_ig' is the initial guess; 'opt_' is optimal (result of optimization)
     initial_state_in = MX.sym('initial_state_in', state_dim)
     reference_points_in = MX.sym('reference_points_in', 2, N+1)
     states_ig = MX.sym('states_ig', state_dim, N+1)
     states_except_initial_ig = states_ig[:, 1:]
     control_inputs_ig = MX.sym('control_inputs_ig', control_input_dim, N)
     w_k_in = MX.sym('w_k_in', 1, N+1)
-    ros2_params_in = MX.sym("ros2_params_in", ros2_params.size())
 
     init_guess = vertcat(reshape_to_n_columns(states_except_initial_ig, 1),
                          reshape_to_n_columns(control_inputs_ig, 1),)
     param_in = vertcat(initial_state_in,
                        reshape_to_n_columns(reference_points_in, 1),
-                       reshape_to_n_columns(w_k_in, 1),
-                       ros2_params_in)
+                       reshape_to_n_columns(w_k_in, 1))
     
     # sybolicly call the solver
     sym_result = solver(x0=init_guess, lbg=glb, ubg=gub, p=param_in)
@@ -258,27 +206,58 @@ def create_mpc_problem():
     # create initial guess for next cycle
     next_states_ig = horzcat(opt_states[:, 1:], opt_states[:, -1]) # shift result to get initial guess of next cycle
     next_control_inputs_ig = horzcat(opt_control_inputs[:, 1:], opt_control_inputs[:, -1])
+    # next_control_inputs_ig = horzcat(opt_control_inputs[:, 1:], MX.zeros(2,1)) # shift result to get initial guess of next cycle
+    # next_states_ig = horzcat(opt_states[:, 1:], discrete_ssm(opt_states[:, -1], MX.zeros(2,1), mpc_cycle_time))
     
     # create casadi function
     mpc_cycle_func = Function('mpc_cycle_func',
-                              [initial_state_in, reference_points_in, states_ig, control_inputs_ig, w_k_in, ros2_params_in],
+                              [initial_state_in, reference_points_in, states_ig, control_inputs_ig, w_k_in],
                               [opt_control_inputs, opt_states, next_states_ig, next_control_inputs_ig])
     
     # serialize casadi function
-    directory_of_this_file = os.path.dirname(__file__)
-    casadi_file_path = os.path.abspath(os.path.join(directory_of_this_file, "..", "config", "mpc_problem.casadi"))
-    mpc_cycle_func.save(casadi_file_path)
-    print(f"Saved casadi-file to {casadi_file_path}\n")
-    casadi_file_path_in_install = os.path.abspath(os.path.join(directory_of_this_file, "..", "..", "..", "..", "install", "iic_pure_pursuit", "share", "iic_pure_pursuit", "config")) # don't use 'get_package_share_directory()', because for that to work, you have to source the installation
-    if(os.path.isdir(casadi_file_path_in_install)):
-        mpc_cycle_func.save(os.path.join(casadi_file_path_in_install, "mpc_problem.casadi"))
-        print("Saved serialized MPC problem additionally into the install folder.")
-    else:
-        print(f"Couldn't save serialized MPC problem into install folder, since the package seems to be not compiled yet.")
+    mpc_cycle_func.save(os.path.join(get_package_share_directory("iic_pure_pursuit"), "mpc_problem.casadi"))
 
     return mpc_cycle_func
 
 
 
 
-create_mpc_problem()
+if __name__ == "__main__":
+
+    arg_parser = argparse.ArgumentParser()
+    arg_parser.add_argument("--mpc_cycle_time",           type=float)
+    arg_parser.add_argument("--use_rk4",                  action="store_true") # just type=bool doesn't work. It always returns True!
+    arg_parser.add_argument("--use_max_cpu_time",         action="store_true")
+    arg_parser.add_argument("--length_prediction_horizon",type=int)
+    arg_parser.add_argument("--state_const_tolerance",    type=float)
+    arg_parser.add_argument("--desired_velocity",         type=float)
+    arg_parser.add_argument("--max_linear_velocity",      type=float)
+    arg_parser.add_argument("--max_angular_velocity",     type=float)
+    arg_parser.add_argument("--max_linear_acceleration",  type=float)
+    arg_parser.add_argument("--max_angular_acceleration", type=float)
+    arg_parser.add_argument("--w_pos",                    type=float)
+    arg_parser.add_argument("--w_lin_vel",                type=float)
+    arg_parser.add_argument("--w_lin_acc",                type=float)
+    arg_parser.add_argument("--w_ang_acc",                type=float)
+    arg_parser.add_argument("--w_radius",                 type=float)
+    arg_parser.add_argument("--w_avoid_getting_stuck",    type=float)
+    args = arg_parser.parse_args()
+
+    create_mpc_problem(
+        mpc_cycle_time            = args.mpc_cycle_time,
+        use_rk4                   = args.use_rk4,
+        use_max_cpu_time          = args.use_max_cpu_time,
+        length_prediction_horizon = args.length_prediction_horizon,
+        state_const_tolerance     = args.state_const_tolerance,
+        desired_velocity          = args.desired_velocity,
+        max_linear_velocity       = args.max_linear_velocity,
+        max_angular_velocity      = args.max_angular_velocity,
+        max_linear_acceleration   = args.max_linear_acceleration,
+        max_angular_acceleration  = args.max_angular_acceleration,
+        w_pos                     = args.w_pos,
+        w_lin_vel                 = args.w_lin_vel,
+        w_lin_acc                 = args.w_lin_acc,
+        w_ang_acc                 = args.w_ang_acc,
+        w_radius                  = args.w_radius,
+        w_avoid_getting_stuck     = args.w_avoid_getting_stuck,
+    )

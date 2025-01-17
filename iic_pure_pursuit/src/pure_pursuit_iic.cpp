@@ -24,6 +24,8 @@ and Functions :
 #include "ament_index_cpp/get_package_share_directory.hpp"
 #include "nav2_iic_interfaces/srv/give_waypoints_to_mpc.hpp"
 #include <Eigen/Dense>
+#include <cstdlib>
+#include <sstream>
 /* 
 maybe switch to <cmath> according to:https://cplusplus.com/forum/general/102410/. 
 AFAIK .h is for C and not C++ counterpart (https://stackoverflow.com/questions/4404725/why-do-some-includes-need-the-h-and-others-not)
@@ -88,6 +90,12 @@ casadi::DM Vector2DM(std::vector<double>& in, int numRows, int numCol) { // numR
 	return myDM;
 }
 
+std::string num_2_str(double num){
+    std::ostringstream oss;
+    oss << num;
+    return oss.str();
+}
+
 
 namespace nav2_iic // grouping under `namespace`; just like chrono_literals to faiciltate namespace std::chrono_literals
 {
@@ -110,15 +118,19 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
     // general parameters
     declare_parameter_if_not_declared(node, "controller_frequency", rclcpp::ParameterValue(2.0));
     declare_parameter_if_not_declared(node, plugin_name_ + ".transform_tolerance", rclcpp::ParameterValue(0.1));
-    // declare_parameter_if_not_declared(node, plugin_name_ + ".length_prediction_horizon", rclcpp::ParameterValue(20));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".length_prediction_horizon", rclcpp::ParameterValue(15));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".use_rk4", rclcpp::ParameterValue(true));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".use_max_cpu_time", rclcpp::ParameterValue(true));
     declare_parameter_if_not_declared(node, plugin_name_ + ".compensate_computation_time", rclcpp::ParameterValue(true));
     declare_parameter_if_not_declared(node, plugin_name_ + ".expected_computation_time", rclcpp::ParameterValue(50e-3));
     node->get_parameter("controller_frequency", controller_frequency);
-    mpcCycleTime = 1.0 / controller_frequency;
+    mpc_cycle_time = 1.0 / controller_frequency;
     double transform_tolerance;
     node->get_parameter(plugin_name_ + ".transform_tolerance", transform_tolerance);
     transform_tolerance_ = rclcpp::Duration::from_seconds(transform_tolerance);
-    // node->get_parameter(plugin_name_ + ".length_prediction_horizon", length_prediction_horizon); // TODO: this is currently a parameter, but it is hardcoded in the python script for generating the mpc problem.
+    node->get_parameter(plugin_name_ + ".length_prediction_horizon", length_prediction_horizon); // TODO: this is currently a parameter, but it is hardcoded in the python script for generating the mpc problem.
+    node->get_parameter(plugin_name_ + ".use_rk4", use_rk4);
+    node->get_parameter(plugin_name_ + ".use_max_cpu_time", use_max_cpu_time);
     node->get_parameter(plugin_name_ + ".compensate_computation_time", compensate_computation_time);
     node->get_parameter(plugin_name_ + ".expected_computation_time", expected_computation_time);
 
@@ -147,28 +159,55 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
     node->get_parameter(plugin_name_ + ".w_ang_acc", w_ang_acc);
     node->get_parameter(plugin_name_ + ".w_radius", w_radius);
     node->get_parameter(plugin_name_ + ".w_avoid_getting_stuck", w_avoid_getting_stuck);
-    ros2_params = casadi::DM::zeros(13);
-    ros2_params(0)  = mpcCycleTime;
-    ros2_params(1)  = state_const_tolerance;
-    ros2_params(2)  = desired_velocity;
-    ros2_params(3)  = max_linear_velocity;
-    ros2_params(4)  = max_angular_velocity;
-    ros2_params(5)  = max_linear_acceleration;
-    ros2_params(6)  = max_angular_acceleration;
-    ros2_params(7)  = w_pos;
-    ros2_params(8)  = w_lin_vel;
-    ros2_params(9)  = w_lin_acc;
-    ros2_params(10) = w_ang_acc;
-    ros2_params(11) = w_radius;
-    ros2_params(12) = w_avoid_getting_stuck;
+    // ros2_params = casadi::DM::zeros(13);
+    // ros2_params(0)  = mpc_cycle_time;
+    // ros2_params(1)  = state_const_tolerance;
+    // ros2_params(2)  = desired_velocity;
+    // ros2_params(3)  = max_linear_velocity;
+    // ros2_params(4)  = max_angular_velocity;
+    // ros2_params(5)  = max_linear_acceleration;
+    // ros2_params(6)  = max_angular_acceleration;
+    // ros2_params(7)  = w_pos;
+    // ros2_params(8)  = w_lin_vel;
+    // ros2_params(9)  = w_lin_acc;
+    // ros2_params(10) = w_ang_acc;
+    // ros2_params(11) = w_radius;
+    // ros2_params(12) = w_avoid_getting_stuck;
+
+    // TODO: make maximum velocity (scalar) and reference velocity (vector with dimension N+1) cadadi-parameters. I want to set the max at runtime. Furthermore the reference should not be larger than max and become 0 for where we reach the goal pose.
+
+    // is it possible, that the current planner only plans until the next waypoint. In my thesis, the global plan continued through all waypoints.
 
 
-		//read file that includes the definition of the optimization problem
+		//generate and read file that includes the definition of the optimization problem
+    std::string iic_pure_pursuit_share = ament_index_cpp::get_package_share_directory("iic_pure_pursuit");
+    std::string python_script_path = iic_pure_pursuit_share + "/../../lib/iic_pure_pursuit/create_mpc_problem.py";
+    std::string python_args = "";
+    python_args += " --mpc_cycle_time " + num_2_str(mpc_cycle_time);
+    if(use_rk4)
+        python_args += " --use_rk4";
+    if(use_max_cpu_time)
+        python_args += " --use_max_cpu_time";
+    python_args += " --length_prediction_horizon " + num_2_str(length_prediction_horizon);
+    python_args += " --state_const_tolerance " + num_2_str(state_const_tolerance);
+    python_args += " --desired_velocity " + num_2_str(desired_velocity);
+    python_args += " --max_linear_velocity " + num_2_str(max_linear_velocity);
+    python_args += " --max_angular_velocity " + num_2_str(max_angular_velocity);
+    python_args += " --max_linear_acceleration " + num_2_str(max_linear_acceleration);
+    python_args += " --max_angular_acceleration " + num_2_str(max_angular_acceleration);
+    python_args += " --w_pos " + num_2_str(w_pos);
+    python_args += " --w_lin_vel " + num_2_str(w_lin_vel);
+    python_args += " --w_lin_acc " + num_2_str(w_lin_acc);
+    python_args += " --w_ang_acc " + num_2_str(w_ang_acc);
+    python_args += " --w_radius " + num_2_str(w_radius);
+    python_args += " --w_avoid_getting_stuck " + num_2_str(w_avoid_getting_stuck);
+    int returnCode = system(("python3 "+python_script_path+python_args).c_str());
+    if (returnCode != 0)
+        RCLCPP_FATAL(logger_, "Something went wrong while calling the Python script to generate the mpc problem using casadi.");
 		casadi::SX a = casadi::SX::sym("a");
 		casadi::Function loadFunc("loadFunc", {a}, {10*a}); //an arbitrary function just for loading another function
-    std::string package_share_directory = ament_index_cpp::get_package_share_directory("iic_pure_pursuit");
-		mpcSolver_ = loadFunc.load(package_share_directory+"/config/mpc_problem.casadi");
-		mpcSolver_old_ = loadFunc.load(package_share_directory+"/config/mpc_problem_original.casadi"); // TODO: only for debugging
+		mpcSolver_ = loadFunc.load(iic_pure_pursuit_share+"/mpc_problem.casadi");
+		mpcSolver_old_ = loadFunc.load(iic_pure_pursuit_share+"/config/mpc_problem_original.casadi"); // TODO: only for debugging
 
 
 
@@ -261,7 +300,7 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
 
 
     bool use_python = false;
-    bool use_original_mpc_problem = true;
+    bool use_original_mpc_problem = false;
     geometry_msgs::msg::TwistStamped cmd_vel;
     if(use_python){
 
@@ -312,7 +351,8 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
         next_states_ig = solver_outputs[4];
         next_control_inputs_ig = solver_outputs[5];
       }else{
-        solver_inputs = {initial_state, reference_points, states_ig, control_inputs_ig, w_k, ros2_params};
+        // solver_inputs = {initial_state, reference_points, states_ig, control_inputs_ig, w_k, ros2_params};
+        solver_inputs = {initial_state, reference_points, states_ig, control_inputs_ig, w_k};
         mpcSolver_.call(solver_inputs, solver_outputs);
         opt_control_inputs = solver_outputs[0];
         opt_states = solver_outputs[1]; // TODO: publish these positions as local plan (instead of what currently the python node publishes)
@@ -323,8 +363,6 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
       double opt_vel_angular_for_k_1 = (double)opt_states(4, 1);
       cmd_vel.twist.linear.x = opt_vel_linear_for_k_1;
       cmd_vel.twist.angular.z = opt_vel_angular_for_k_1;
-      // RCLCPP_INFO(logger_, "velocity: initial: %3.2lf; for k=1: %3.2lf", init_vel_linear, opt_vel_linear_for_k_1);
-      RCLCPP_INFO(logger_, "velocity: angular: %3.2lf; for k=1: %3.2lf", init_vel_angular, opt_vel_angular_for_k_1);
 
       // prepare for next cycle
       states_ig = next_states_ig;
@@ -423,7 +461,7 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
   //fill up referencePath with poses, so that the distance between them matches the desired distance
   referencePath.header.frame_id = "map";
   referencePath.poses.push_back(global_plan_.poses[indexClosest]); // reference position for k=0
-  double desired_distance = desired_velocity * mpcCycleTime;
+  double desired_distance = desired_velocity * mpc_cycle_time;
   double path_length = 0.0; // length in meter (not number of entries)
   int k = 1; // already found reference for k=0, so I start at k=1
   for(int i = indexClosest+1; ((i < planLength) & (k <= length_prediction_horizon)); i++){

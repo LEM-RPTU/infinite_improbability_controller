@@ -93,8 +93,10 @@ protected:
   rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr local_path_pub;
 
   double controller_frequency;
-  double mpcCycleTime;
+  double mpc_cycle_time;
   int length_prediction_horizon;
+  bool use_rk4;
+  bool use_max_cpu_time;
   bool compensate_computation_time;
   double expected_computation_time;
 
@@ -105,7 +107,7 @@ protected:
   nav_msgs::msg::Path waypoints;
 
   // Parameters, that we give to the casadi-solver
-  casadi::DM ros2_params;
+  // casadi::DM ros2_params;
   double state_const_tolerance;
   double desired_velocity;
   double max_linear_velocity;
