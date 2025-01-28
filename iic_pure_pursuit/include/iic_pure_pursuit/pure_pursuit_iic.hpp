@@ -122,7 +122,6 @@ protected:
   double w_avoid_getting_stuck;
 
   casadi::Function mpcSolver_;
-  casadi::Function mpcSolver_old_;
 };
 
 }  // namespace nav2_iic

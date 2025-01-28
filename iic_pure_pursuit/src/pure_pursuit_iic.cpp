@@ -159,27 +159,12 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
     node->get_parameter(plugin_name_ + ".w_ang_acc", w_ang_acc);
     node->get_parameter(plugin_name_ + ".w_radius", w_radius);
     node->get_parameter(plugin_name_ + ".w_avoid_getting_stuck", w_avoid_getting_stuck);
-    // ros2_params = casadi::DM::zeros(13);
-    // ros2_params(0)  = mpc_cycle_time;
-    // ros2_params(1)  = state_const_tolerance;
-    // ros2_params(2)  = desired_velocity;
-    // ros2_params(3)  = max_linear_velocity;
-    // ros2_params(4)  = max_angular_velocity;
-    // ros2_params(5)  = max_linear_acceleration;
-    // ros2_params(6)  = max_angular_acceleration;
-    // ros2_params(7)  = w_pos;
-    // ros2_params(8)  = w_lin_vel;
-    // ros2_params(9)  = w_lin_acc;
-    // ros2_params(10) = w_ang_acc;
-    // ros2_params(11) = w_radius;
-    // ros2_params(12) = w_avoid_getting_stuck;
 
     // TODO: make maximum velocity (scalar) and reference velocity (vector with dimension N+1) cadadi-parameters. I want to set the max at runtime. Furthermore the reference should not be larger than max and become 0 for where we reach the goal pose.
 
-    // is it possible, that the current planner only plans until the next waypoint. In my thesis, the global plan continued through all waypoints.
-
 
 		//generate and read file that includes the definition of the optimization problem
+    RCLCPP_INFO(logger_, "Calling python script to create MPC problem");
     std::string iic_pure_pursuit_share = ament_index_cpp::get_package_share_directory("iic_pure_pursuit");
     std::string python_script_path = iic_pure_pursuit_share + "/../../lib/iic_pure_pursuit/create_mpc_problem.py";
     std::string python_args = "";
@@ -203,33 +188,20 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
     python_args += " --w_avoid_getting_stuck " + num_2_str(w_avoid_getting_stuck);
     int returnCode = system(("python3 "+python_script_path+python_args).c_str());
     if (returnCode != 0)
-        RCLCPP_FATAL(logger_, "Something went wrong while calling the Python script to generate the mpc problem using casadi.");
+      RCLCPP_FATAL(logger_, "Something went wrong while calling the Python script to generate the mpc problem using casadi.");
+    else
+      RCLCPP_INFO(logger_, "Successfully called python script to create MPC problem");
 		casadi::SX a = casadi::SX::sym("a");
 		casadi::Function loadFunc("loadFunc", {a}, {10*a}); //an arbitrary function just for loading another function
 		mpcSolver_ = loadFunc.load(iic_pure_pursuit_share+"/mpc_problem.casadi");
-		mpcSolver_old_ = loadFunc.load(iic_pure_pursuit_share+"/config/mpc_problem_original.casadi"); // TODO: only for debugging
-
-
+    RCLCPP_INFO(logger_, "Successfully loaded MPC problem from serialized casadi object.");
 
     // Creating Publishers and Service
-
     global_pub_ = node->create_publisher<nav_msgs::msg::Path>("received_global_plan", 1);
     relevant_poses_of_global_plan_pub_ = node->create_publisher<nav_msgs::msg::Path>("relevant_poses_of_global_plan", 1);
     computation_time_pub_ = node->create_publisher<std_msgs::msg::Float64>("computation_time", 1);
-    // give_waypoints_to_mpc_srv = node->create_service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>("give_waypoints_to_mpc", std::bind(&PurePursuitIIC::store_waypoints, this, _1, _2));
+    give_waypoints_to_mpc_srv = node->create_service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>("give_waypoints_to_mpc", std::bind(&PurePursuitIIC::store_waypoints, this, _1, _2));
     local_path_pub = node->create_publisher<nav_msgs::msg::Path>("local_plan", 10);
-
-    // Creating Service Clients
-
-    mpcCalculationClient = node->create_client<nav2_iic_interfaces::srv::MpcCalculation>("mpc_calculation");
-    while (!mpcCalculationClient->wait_for_service(1s))
-    {
-      if (!rclcpp::ok())
-      {
-        RCLCPP_ERROR(logger_, "Interrupted while waiting for the service. Exiting.");
-      }
-      RCLCPP_INFO(logger_, "service not available, waiting again...");
-    }
 
     // initialize variables
     init_vel_linear = 0.0;
@@ -294,108 +266,66 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
     nav_msgs::msg::Path referencePath;
     getReferencePosesFromGlobalPlan(poseInMap, referencePath);
 
-
-
-
-
-
-    bool use_python = false;
-    bool use_original_mpc_problem = false;
-    geometry_msgs::msg::TwistStamped cmd_vel;
-    if(use_python){
-
-      // call service, that actually solves the mpc problem
-      auto mpc_request = std::make_shared<nav2_iic_interfaces::srv::MpcCalculation::Request>();
-      mpc_request->reference_path = referencePath;
-      mpc_request->current_pose = poseInMap.pose;
-      auto future = mpcCalculationClient->async_send_request(mpc_request);
-      future.wait(); // see second answere on https://answers.ros.org/question/343279/ros2-how-to-implement-a-sync-service-client-in-a-node/
-      cmd_vel = future.get()->cmd_vel;
-
-    } else{
-
-      // solving MPC problem
-      // TODO: increase weight on waypoints
-      // TODO: compensate for computation time. Therefore also export casadi-Function for time discrete state space model
-
-      double qz = poseInMap.pose.orientation.z;
-      double qw = poseInMap.pose.orientation.w;
-      double heading_angle = 0.0;
-      if(qz > 0.0)
-        heading_angle = 2.0 * acos(qw);
-      else
-        heading_angle = -2.0 * acos(qw);
-      std::vector<casadi::DM> solver_inputs = {};
-      std::vector<casadi::DM> solver_outputs = {};
-      casadi::DM initial_state = casadi::DM::zeros(5);
-      initial_state(0) = poseInMap.pose.position.x;
-      initial_state(1) = poseInMap.pose.position.y;
-      initial_state(2) = heading_angle;
-      initial_state(3) = init_vel_linear;
-      initial_state(4) = init_vel_angular;
-      casadi::DM reference_points = casadi::DM::ones(2, length_prediction_horizon + 1);
-      for(int k=0; k<(length_prediction_horizon+1); k++){
-        reference_points(0,k) = referencePath.poses[k].pose.position.x;
-        reference_points(1,k) = referencePath.poses[k].pose.position.y;
-      }
-      casadi::DM w_k = casadi::DM::ones(length_prediction_horizon + 1);
-      casadi::DM opt_control_inputs;
-      casadi::DM opt_states;
-      casadi::DM next_states_ig;
-      casadi::DM next_control_inputs_ig;
-      if(use_original_mpc_problem){
-        solver_inputs = {initial_state, reference_points, states_ig, control_inputs_ig, w_k, casadi::DM::zeros(2, 120)};
-        mpcSolver_old_.call(solver_inputs, solver_outputs);
-        opt_control_inputs = solver_outputs[0];
-        opt_states = solver_outputs[1];
-        next_states_ig = solver_outputs[4];
-        next_control_inputs_ig = solver_outputs[5];
-      }else{
-        // solver_inputs = {initial_state, reference_points, states_ig, control_inputs_ig, w_k, ros2_params};
-        solver_inputs = {initial_state, reference_points, states_ig, control_inputs_ig, w_k};
-        mpcSolver_.call(solver_inputs, solver_outputs);
-        opt_control_inputs = solver_outputs[0];
-        opt_states = solver_outputs[1]; // TODO: publish these positions as local plan (instead of what currently the python node publishes)
-        next_states_ig = solver_outputs[2];
-        next_control_inputs_ig = solver_outputs[3];
-      }
-      double opt_vel_linear_for_k_1  = (double)opt_states(3, 1);
-      double opt_vel_angular_for_k_1 = (double)opt_states(4, 1);
-      cmd_vel.twist.linear.x = opt_vel_linear_for_k_1;
-      cmd_vel.twist.angular.z = opt_vel_angular_for_k_1;
-
-      // prepare for next cycle
-      states_ig = next_states_ig;
-      control_inputs_ig = next_control_inputs_ig;
-      init_vel_linear = opt_vel_linear_for_k_1;
-      init_vel_angular = opt_vel_angular_for_k_1;
-
-      nav_msgs::msg::Path local_plan;
-      for(int k=0; k<(length_prediction_horizon+1); k++){
-        geometry_msgs::msg::PoseStamped pose;
-        pose.header.frame_id = "map";
-        pose.header.stamp = node_.lock()->get_clock()->now();
-        pose.pose.position.x = (double)opt_states(0,k);
-        pose.pose.position.y = (double)opt_states(1,k);
-        double heading_angle = (double)opt_states(3,k);
-        pose.pose.orientation.w = cos(heading_angle/2.0);
-        pose.pose.orientation.w = sin(heading_angle/2.0);
-        local_plan.poses.push_back(pose);
-      }
-      local_plan.header.frame_id = "map";
-      local_plan.header.stamp = node_.lock()->get_clock()->now();
-      local_path_pub->publish(local_plan);
+    // solving MPC problem
+    // TODO: increase weight on waypoints
+    // TODO: compensate for computation time. Therefore also export casadi-Function for time discrete state space model
+    double qz = poseInMap.pose.orientation.z;
+    double qw = poseInMap.pose.orientation.w;
+    double heading_angle = 0.0;
+    if(qz > 0.0)
+      heading_angle = 2.0 * acos(qw);
+    else
+      heading_angle = -2.0 * acos(qw);
+    std::vector<casadi::DM> solver_inputs = {};
+    std::vector<casadi::DM> solver_outputs = {};
+    casadi::DM initial_state = casadi::DM::zeros(5);
+    initial_state(0) = poseInMap.pose.position.x;
+    initial_state(1) = poseInMap.pose.position.y;
+    initial_state(2) = heading_angle;
+    initial_state(3) = init_vel_linear;
+    initial_state(4) = init_vel_angular;
+    casadi::DM reference_points = casadi::DM::ones(2, length_prediction_horizon + 1);
+    for(int k=0; k<(length_prediction_horizon+1); k++){
+      reference_points(0,k) = referencePath.poses[k].pose.position.x;
+      reference_points(1,k) = referencePath.poses[k].pose.position.y;
     }
+    casadi::DM w_k = casadi::DM::ones(length_prediction_horizon + 1);
+    solver_inputs = {initial_state, reference_points, states_ig, control_inputs_ig, w_k};
+    mpcSolver_.call(solver_inputs, solver_outputs);
+    casadi::DM opt_control_inputs = solver_outputs[0];
+    casadi::DM opt_states = solver_outputs[1];
+    casadi::DM next_states_ig = solver_outputs[2];
+    casadi::DM next_control_inputs_ig = solver_outputs[3];
+    double opt_vel_linear_for_k_1  = (double)opt_states(3, 1);
+    double opt_vel_angular_for_k_1 = (double)opt_states(4, 1);
+    geometry_msgs::msg::TwistStamped cmd_vel;
+    cmd_vel.twist.linear.x = opt_vel_linear_for_k_1;
+    cmd_vel.twist.angular.z = opt_vel_angular_for_k_1;
 
+    // prepare for next cycle
+    states_ig = next_states_ig;
+    control_inputs_ig = next_control_inputs_ig;
+    init_vel_linear = opt_vel_linear_for_k_1;
+    init_vel_angular = opt_vel_angular_for_k_1;
 
+    // convert and publish local plan
+    nav_msgs::msg::Path local_plan;
+    for(int k=0; k<(length_prediction_horizon+1); k++){
+      geometry_msgs::msg::PoseStamped pose;
+      pose.header.frame_id = "map";
+      pose.header.stamp = node_.lock()->get_clock()->now();
+      pose.pose.position.x = (double)opt_states(0,k);
+      pose.pose.position.y = (double)opt_states(1,k);
+      double heading_angle = (double)opt_states(3,k);
+      pose.pose.orientation.w = cos(heading_angle/2.0);
+      pose.pose.orientation.w = sin(heading_angle/2.0);
+      local_plan.poses.push_back(pose);
+    }
+    local_plan.header.frame_id = "map";
+    local_plan.header.stamp = node_.lock()->get_clock()->now();
+    local_path_pub->publish(local_plan);
 
-
-
-
-
-
-
-    // output computation time
+    // publish and log computation time
     std::chrono::steady_clock::time_point end_cycle = std::chrono::steady_clock::now();
     auto computation_time = std::chrono::duration_cast<std::chrono::microseconds>(end_cycle - begin_cycle).count();
     RCLCPP_INFO(logger_, "computation time of whole MPC cycle: %3.1f ms", int(computation_time) * 1e-3);
@@ -430,7 +360,7 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
   void PurePursuitIIC::store_waypoints(const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Request::SharedPtr request, const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Response::SharedPtr response)
   {
     waypoints = request->waypoints;
-    RCLCPP_INFO(logger_, "Got waypoints!!!");
+    // RCLCPP_INFO(logger_, "Got waypoints!!!");
   }
 
   void PurePursuitIIC::getReferencePosesFromGlobalPlan(
