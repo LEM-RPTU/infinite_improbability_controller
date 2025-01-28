@@ -265,8 +265,8 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
     // RCLCPP_INFO(logger_, "poseInMap frame_id: %s", poseInMap.header.frame_id.c_str());
 
     // get reference poses
-    nav_msgs::msg::Path referencePath;
-    getReferencePosesFromGlobalPlan(poseInMap, referencePath);
+    nav_msgs::msg::Path referencePoses;
+    getReferencePosesFromGlobalPlan(poseInMap, referencePoses);
 
     // determine weights depending on waypoints.
     casadi::DM w_k = casadi::DM::ones(length_prediction_horizon + 1);
@@ -279,7 +279,7 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
         int index_closest = 0;
         double smallest_distance = 1e9;
         for(int i=search_start; i<=(length_prediction_horizon+1); i++){
-          double distance = euclidean_distance(wp.pose, referencePath.poses[i].pose);
+          double distance = euclidean_distance(wp.pose, referencePoses.poses[i].pose);
           if(distance < smallest_distance){
             index_closest = i;
             smallest_distance = distance;
@@ -315,8 +315,8 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
     initial_state(4) = init_vel_angular;
     casadi::DM reference_points = casadi::DM::ones(2, length_prediction_horizon + 1);
     for(int k=0; k<(length_prediction_horizon+1); k++){
-      reference_points(0,k) = referencePath.poses[k].pose.position.x;
-      reference_points(1,k) = referencePath.poses[k].pose.position.y;
+      reference_points(0,k) = referencePoses.poses[k].pose.position.x;
+      reference_points(1,k) = referencePoses.poses[k].pose.position.y;
     }
     solver_inputs = {initial_state, reference_points, states_ig, control_inputs_ig, w_k};
     mpcSolver_.call(solver_inputs, solver_outputs);
@@ -393,7 +393,7 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
 
   void PurePursuitIIC::getReferencePosesFromGlobalPlan(
       const geometry_msgs::msg::PoseStamped &poseInMap,
-      nav_msgs::msg::Path &referencePath) const
+      nav_msgs::msg::Path &referencePoses) const
   {
     // get relevant poses of global_plan_ corresponding to the steps of the prediction horizon, that would lead to the desired_velocity
     int planLength = global_plan_.poses.size();
@@ -416,24 +416,24 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
       stop = true;
   }
 
-  //fill up referencePath with poses, so that the distance between them matches the desired distance
-  referencePath.header.frame_id = "map";
-  referencePath.poses.push_back(global_plan_.poses[indexClosest]); // reference position for k=0
+  //fill up referencePoses with poses, so that the distance between them matches the desired distance
+  referencePoses.header.frame_id = "map";
+  referencePoses.poses.push_back(global_plan_.poses[indexClosest]); // reference position for k=0
   double desired_distance = desired_velocity * mpc_cycle_time;
   double path_length = 0.0; // length in meter (not number of entries)
   int k = 1; // already found reference for k=0, so I start at k=1
   for(int i = indexClosest+1; ((i < planLength) & (k <= length_prediction_horizon)); i++){
     path_length += euclidean_distance(global_plan_.poses[i], global_plan_.poses[i-1]);
     if(path_length > k * desired_distance){
-      referencePath.poses.push_back(global_plan_.poses[i]);
+      referencePoses.poses.push_back(global_plan_.poses[i]);
       k++;
     }
   }
-  while(referencePath.poses.size() < (unsigned long int)length_prediction_horizon + 1){ // if global_plan_ is too short, fill up until we have N+1 reference points
-    referencePath.poses.push_back(global_plan_.poses[planLength-1]);
+  while(referencePoses.poses.size() < (unsigned long int)length_prediction_horizon + 1){ // if global_plan_ is too short, fill up until we have N+1 reference points
+    referencePoses.poses.push_back(global_plan_.poses[planLength-1]);
   }
   
-  relevant_poses_of_global_plan_pub_->publish(referencePath);
+  relevant_poses_of_global_plan_pub_->publish(referencePoses);
 }
 
 

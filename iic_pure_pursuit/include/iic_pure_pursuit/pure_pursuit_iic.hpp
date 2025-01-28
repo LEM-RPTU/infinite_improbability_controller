@@ -62,7 +62,7 @@ public:
 protected:
 
   // Method 8: GetReferencePosesFromGlobalPlan : Processes the global plan to extract reference poses.
-  void getReferencePosesFromGlobalPlan(const geometry_msgs::msg::PoseStamped & poseInMap, nav_msgs::msg::Path & referencePath) const; // keyword `const` measn you cannot change the data members inside the function
+  void getReferencePosesFromGlobalPlan(const geometry_msgs::msg::PoseStamped & poseInMap, nav_msgs::msg::Path & referencePoses) const; // keyword `const` measn you cannot change the data members inside the function
 
   // Method 9: TransformPose : Transforms a pose to a specific reference frame.
   bool transformPose(const std::shared_ptr<tf2_ros::Buffer> tf, const std::string frame, const geometry_msgs::msg::PoseStamped & in_pose, geometry_msgs::msg::PoseStamped & out_pose, const rclcpp::Duration & transform_tolerance) const;
