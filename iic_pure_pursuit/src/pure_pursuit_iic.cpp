@@ -147,6 +147,7 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
     declare_parameter_if_not_declared(node, plugin_name_ + ".w_ang_acc", rclcpp::ParameterValue(500.0));
     declare_parameter_if_not_declared(node, plugin_name_ + ".w_radius", rclcpp::ParameterValue(0.0));
     declare_parameter_if_not_declared(node, plugin_name_ + ".w_avoid_getting_stuck", rclcpp::ParameterValue(10.0));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".w_k_at_waypoints", rclcpp::ParameterValue(300.0));
     node->get_parameter(plugin_name_ + ".state_const_tolerance", state_const_tolerance);
     node->get_parameter(plugin_name_ + ".desired_velocity", desired_velocity);
     node->get_parameter(plugin_name_ + ".max_linear_velocity", max_linear_velocity);
@@ -159,6 +160,7 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
     node->get_parameter(plugin_name_ + ".w_ang_acc", w_ang_acc);
     node->get_parameter(plugin_name_ + ".w_radius", w_radius);
     node->get_parameter(plugin_name_ + ".w_avoid_getting_stuck", w_avoid_getting_stuck);
+    node->get_parameter(plugin_name_ + ".w_k_at_waypoints", w_k_at_waypoints);
 
     // TODO: make maximum velocity (scalar) and reference velocity (vector with dimension N+1) cadadi-parameters. I want to set the max at runtime. Furthermore the reference should not be larger than max and become 0 for where we reach the goal pose.
 
@@ -266,6 +268,33 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
     nav_msgs::msg::Path referencePath;
     getReferencePosesFromGlobalPlan(poseInMap, referencePath);
 
+    // determine weights depending on waypoints.
+    casadi::DM w_k = casadi::DM::ones(length_prediction_horizon + 1);
+    bool navigating_through_waypoints = waypoints.poses.size() > 0;
+    if(navigating_through_waypoints){
+      std::vector<int> chosen_indices;
+      int search_start = 0;
+      for(const auto &wp : waypoints.poses){
+        // searching for the reference pose, that is closest to the waypoint wp:
+        int index_closest = 0;
+        double smallest_distance = 1e9;
+        for(int i=search_start; i<=(length_prediction_horizon+1); i++){
+          double distance = euclidean_distance(wp.pose, referencePath.poses[i].pose);
+          if(distance < smallest_distance){
+            index_closest = i;
+            smallest_distance = distance;
+          }
+        }
+        double distance_between_reference_poses = desired_velocity * mpc_cycle_time;
+        bool waypoint_is_outside_of_prediction_horizon = smallest_distance > distance_between_reference_poses; // every waypoint is part of the global plan and every point of the global plan (that is supposed to be reached within the prediction horizon) is at most 0.5*distance_between_reference_poses away from one of the reference poses
+        if(waypoint_is_outside_of_prediction_horizon)
+          break;
+        w_k(index_closest) = w_k_at_waypoints;
+        chosen_indices.push_back(index_closest);
+        search_start = index_closest;
+      }
+    }
+
     // solving MPC problem
     // TODO: increase weight on waypoints
     // TODO: compensate for computation time. Therefore also export casadi-Function for time discrete state space model
@@ -289,7 +318,6 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
       reference_points(0,k) = referencePath.poses[k].pose.position.x;
       reference_points(1,k) = referencePath.poses[k].pose.position.y;
     }
-    casadi::DM w_k = casadi::DM::ones(length_prediction_horizon + 1);
     solver_inputs = {initial_state, reference_points, states_ig, control_inputs_ig, w_k};
     mpcSolver_.call(solver_inputs, solver_outputs);
     casadi::DM opt_control_inputs = solver_outputs[0];
@@ -360,7 +388,7 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
   void PurePursuitIIC::store_waypoints(const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Request::SharedPtr request, const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Response::SharedPtr response)
   {
     waypoints = request->waypoints;
-    // RCLCPP_INFO(logger_, "Got waypoints!!!");
+    // RCLCPP_INFO(logger_, "Got a list of waypoints of length %i", (int)waypoints.poses.size());
   }
 
   void PurePursuitIIC::getReferencePosesFromGlobalPlan(

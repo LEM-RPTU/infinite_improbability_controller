@@ -120,6 +120,7 @@ protected:
   double w_ang_acc;
   double w_radius;
   double w_avoid_getting_stuck;
+  double w_k_at_waypoints;
 
   casadi::Function mpcSolver_;
 };
