@@ -78,19 +78,21 @@ Source for that is [here](https://github.com/zehuilu/Tutorial-on-CasADi-with-CPP
 ## TODO / Roadmap:
 
 nächsten TODOs von mir:
-- python in c++ aufrufen um casadi-Datei zu erstellen
-- alte Struktur mit Python-Node loswerden
-- w_k abhängig von Wegpunkten anpassen
-- path planner muss (wie in meiner Thesis) durch Wegpunkte hindurch planen und nicht nur bis zum nächsten
 - setSpeedLimit() implementieren
 - Berechnungszeit kompensieren
 
 Hi, paar Gedanken bzgl. MPC-Problem:
-- Wir machen ja das Einstellen der ganzen Parameter zur Laufzeit wieder rückgängig. Ich glaub auf Dauer würde ich gerne die Maximal- und Soll-Geschwindigkeit als casadi-Parameter lassen. Grund: ein controller-plugin soll auch die Function setSpeedLimit() haben (siehe hier).
+- Wir machen ja das Einstellen der ganzen Parameter zur Laufzeit wieder rückgängig. Ich glaub auf Dauer würde ich gerne die Maximal- und Soll-Geschwindigkeit als casadi-Parameter lassen. Grund: ein controller-plugin soll auch die Function setSpeedLimit() haben (siehe [hier](https://github.com/ros-navigation/navigation2/blob/main/nav2_core/include/nav2_core/controller.hpp)).
+    - Die Variable `glb` und `gub` wird erst beim symbolischen Aufrufen vom solver verwendet. An der Stelle sollten `glb` und `gub` als MX-Variablen erlaubt sein. Also könnte ich `max_linear_velocity` als input von `mpc_cycle_func` definieren (und nicht als Parameter vom Optimierungsproblem), was das Aufsplitten der constraint `-max_linear_velocity < linear_velocities[k] < max_linear_velocity` vermeidet.
+    - Vorher-/Nachher-Vergleich der computation time!
+- Außerdem soll die Soll-Geschwindigkeit =0 sein, für die Zeit nachdem das Ende vom Referenzpfad erreicht ist.
+    - Zeitpunkt, ab wann das Ende erreicht ist, kann leicht in `getReferencePosesFromGlobalPlan()` nebenbei mitbestimmt werden.
+    - Vorher-/Nachher-Vergleich der computation time!
 
 Optimierung (ich weiß, eher am Ende):
 - Momentan läuft der solver für z.B. für 100ms und dann macht der MPC garnichts mehr für 400ms bis der nächste Zklus anfängt. Wir könnten in der Zwischenzeit in einem weiteren thread schonmal das Problem so lösen wie es voraussichtlich aussehen wird im nächsten Zyklus und das Ergebnis in nächsten Zyklus als besseren initial guess nehmen.
 - Wie schon erwähnt, würde ich gerne das Kompensieren der Berechnungszeit (wie schon in Python) auch in C++ übernehmen. Würde eigentlich auch gerne die zu erwartende Berechnungszeit zur Laufzeit updaten
+- Funktioniert `mpc_cycle_func` auch mit SX anstatt MX?
 
 
 
