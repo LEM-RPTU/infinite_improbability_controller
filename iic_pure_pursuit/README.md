@@ -78,16 +78,23 @@ Source for that is [here](https://github.com/zehuilu/Tutorial-on-CasADi-with-CPP
 ## TODO / Roadmap:
 
 nächsten TODOs von mir:
+- testen ob Aussuchen der Wegpunkte so funktioniert wie es soll
 - setSpeedLimit() implementieren
 - Berechnungszeit kompensieren
 
 Hi, paar Gedanken bzgl. MPC-Problem:
 - Wir machen ja das Einstellen der ganzen Parameter zur Laufzeit wieder rückgängig. Ich glaub auf Dauer würde ich gerne die Maximal- und Soll-Geschwindigkeit als casadi-Parameter lassen. Grund: ein controller-plugin soll auch die Function setSpeedLimit() haben (siehe [hier](https://github.com/ros-navigation/navigation2/blob/main/nav2_core/include/nav2_core/controller.hpp)).
     - Die Variable `glb` und `gub` wird erst beim symbolischen Aufrufen vom solver verwendet. An der Stelle sollten `glb` und `gub` als MX-Variablen erlaubt sein. Also könnte ich `max_linear_velocity` als input von `mpc_cycle_func` definieren (und nicht als Parameter vom Optimierungsproblem), was das Aufsplitten der constraint `-max_linear_velocity < linear_velocities[k] < max_linear_velocity` vermeidet.
+    - Vergleiche andere Implementierungen wie [hier in Zeile 468](https://github.com/ros-navigation/navigation2/blob/main/nav2_regulated_pure_pursuit_controller/src/regulated_pure_pursuit_controller.cpp)
     - Vorher-/Nachher-Vergleich der computation time!
 - Außerdem soll die Soll-Geschwindigkeit =0 sein, für die Zeit nachdem das Ende vom Referenzpfad erreicht ist.
     - Zeitpunkt, ab wann das Ende erreicht ist, kann leicht in `getReferencePosesFromGlobalPlan()` nebenbei mitbestimmt werden.
     - Vorher-/Nachher-Vergleich der computation time!
+- Gewichtung auf heading, damit besser vorwärts als Rückwärts.
+    - Problem: Bedingt durch state equation, kann heading auch als 1.5*pi etstehen, obwohl reference heading auf -0.5*pi steht. Das ist der gleiche Winkel, also muss ich die Kostenfunktion da auf 0 kommen
+    - Ansatz 1: Brauche Kostenfunktion, die um 2pi periodisch ist. Bsp.: sin(0.5*(heading-referenceHeading))^2
+    - (Ansatz 1 lässt sich auch über Quaternion begründen)
+    - Ansatz 2: modulo verwenden. Bsp.: (mod(heading-referenceHeading-π, 2π)-π)^(2)
 
 Optimierung (ich weiß, eher am Ende):
 - Momentan läuft der solver für z.B. für 100ms und dann macht der MPC garnichts mehr für 400ms bis der nächste Zklus anfängt. Wir könnten in der Zwischenzeit in einem weiteren thread schonmal das Problem so lösen wie es voraussichtlich aussehen wird im nächsten Zyklus und das Ergebnis in nächsten Zyklus als besseren initial guess nehmen.
