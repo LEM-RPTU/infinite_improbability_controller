@@ -59,6 +59,68 @@ ros2 run cpp_python_package py_subscriber.py
 ```
 You should see that the Python subscriber receives the values published from the C++ publisher.
 
+
+
+
+build with
+```bash
+colcon build  --cmake-args -DWITH_IPOPT=ON -DWITH_OPENMP=ON -DWITH_THREAD=ON
+```
+after installing
+```bash
+sudo apt install coinor-libipopt-dev
+```
+Source for that is [here](https://github.com/zehuilu/Tutorial-on-CasADi-with-CPP).
+
+
+
+
+## TODO / Roadmap:
+
+nächsten TODOs von mir:
+- testen ob Aussuchen der Wegpunkte so funktioniert wie es soll
+- setSpeedLimit() implementieren
+- Berechnungszeit kompensieren
+
+Hi, paar Gedanken bzgl. MPC-Problem:
+- Wir machen ja das Einstellen der ganzen Parameter zur Laufzeit wieder rückgängig. Ich glaub auf Dauer würde ich gerne die Maximal- und Soll-Geschwindigkeit als casadi-Parameter lassen. Grund: ein controller-plugin soll auch die Function setSpeedLimit() haben (siehe [hier](https://github.com/ros-navigation/navigation2/blob/main/nav2_core/include/nav2_core/controller.hpp)).
+    - Die Variable `glb` und `gub` wird erst beim symbolischen Aufrufen vom solver verwendet. An der Stelle sollten `glb` und `gub` als MX-Variablen erlaubt sein. Also könnte ich `max_linear_velocity` als input von `mpc_cycle_func` definieren (und nicht als Parameter vom Optimierungsproblem), was das Aufsplitten der constraint `-max_linear_velocity < linear_velocities[k] < max_linear_velocity` vermeidet.
+    - Vergleiche andere Implementierungen wie [hier in Zeile 468](https://github.com/ros-navigation/navigation2/blob/main/nav2_regulated_pure_pursuit_controller/src/regulated_pure_pursuit_controller.cpp)
+    - Vorher-/Nachher-Vergleich der computation time!
+- Außerdem soll die Soll-Geschwindigkeit =0 sein, für die Zeit nachdem das Ende vom Referenzpfad erreicht ist.
+    - Zeitpunkt, ab wann das Ende erreicht ist, kann leicht in `getReferencePosesFromGlobalPlan()` nebenbei mitbestimmt werden.
+    - Vorher-/Nachher-Vergleich der computation time!
+- Gewichtung auf heading, damit besser vorwärts als Rückwärts.
+    - Problem: Bedingt durch state equation, kann heading auch als 1.5*pi etstehen, obwohl reference heading auf -0.5*pi steht. Das ist der gleiche Winkel, also muss ich die Kostenfunktion da auf 0 kommen
+    - Ansatz 1: Brauche Kostenfunktion, die um 2pi periodisch ist. Bsp.: sin(0.5*(heading-referenceHeading))^2
+    - (Ansatz 1 lässt sich auch über Quaternion begründen)
+    - Ansatz 2: modulo verwenden. Bsp.: (mod(heading-referenceHeading-π, 2π)-π)^(2)
+
+Optimierung (ich weiß, eher am Ende):
+- Momentan läuft der solver für z.B. für 100ms und dann macht der MPC garnichts mehr für 400ms bis der nächste Zklus anfängt. Wir könnten in der Zwischenzeit in einem weiteren thread schonmal das Problem so lösen wie es voraussichtlich aussehen wird im nächsten Zyklus und das Ergebnis in nächsten Zyklus als besseren initial guess nehmen.
+- Wie schon erwähnt, würde ich gerne das Kompensieren der Berechnungszeit (wie schon in Python) auch in C++ übernehmen (Therefore also export casadi-Function for time discrete state space model). Würde eigentlich auch gerne die zu erwartende Berechnungszeit zur Laufzeit updaten
+- Funktioniert `mpc_cycle_func` auch mit SX anstatt MX?
+
+- see `pure_pursuit_iic.hpp` use `LifecyclePublisher` instead of regular `Publisher`? If so, why? wtf?
+```cpp
+# pure_pursuit_iic.hpp
+  nav_msgs::msg::Path global_plan_;
+  std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<nav_msgs::msg::Path>> global_pub_;
+  std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<nav_msgs::msg::Path>> relevant_poses_of_global_plan_pub_;
+  std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<std_msgs::msg::Float64>> computation_time_pub_;
+
+  rclcpp::Client<nav2_iic_interfaces::srv::MpcCalculation>::SharedPtr mpcCalculationClient;
+  rclcpp::Service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>::SharedPtr give_waypoints_to_mpc_srv;
+  rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr local_path_pub;
+
+```
+
+- in `create_mpc_problem.py` die neue Variante von initial guess ausprobieren (steht auskommentiert schon da). Performance vergleichen!
+- `pure_pursuit_iic.cpp` take the indices from `chosen_indices.push_back(index_closest);` find the poses with indices and publish them for debugging
+
+- save in python and load in c++ skippen und Ausgabe von Python direkt in C++ laden?
+- different kinematics (Ackermann?) 
+
 ## Steps to create a new combined package from scratch
 -   Create a C++ package:
     ```bash

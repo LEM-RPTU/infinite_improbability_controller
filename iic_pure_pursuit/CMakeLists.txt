@@ -96,6 +96,7 @@ ament_python_install_package(${PROJECT_NAME})
 # Install Python executables
 install(PROGRAMS
   iic_pure_pursuit/mpc_calculation_node.py
+  iic_pure_pursuit/create_mpc_problem.py
   DESTINATION lib/${PROJECT_NAME}
 )
 

@@ -21,6 +21,11 @@ and Functions :
 
 #include <math.h> 
 #include <casadi/casadi.hpp>
+#include "ament_index_cpp/get_package_share_directory.hpp"
+#include "nav2_iic_interfaces/srv/give_waypoints_to_mpc.hpp"
+#include <Eigen/Dense>
+#include <cstdlib>
+#include <sstream>
 /* 
 maybe switch to <cmath> according to:https://cplusplus.com/forum/general/102410/. 
 AFAIK .h is for C and not C++ counterpart (https://stackoverflow.com/questions/4404725/why-do-some-includes-need-the-h-and-others-not)
@@ -60,6 +65,37 @@ using std::max;
 using std::abs;
 using nav2_util::declare_parameter_if_not_declared; // is like `from nav2_util/node_utils import declare_parameter_if_not_declared` 
 using nav2_util::geometry_utils::euclidean_distance;
+using std::placeholders::_1;
+using std::placeholders::_2;
+
+// casting of DM-matrix: https://github.com/casadi/casadi/issues/2563
+
+void DM2MatrixXd(casadi::DM& in, Eigen::MatrixXd& out, int numRows, int numCol) {
+	out.resize(numRows, numCol);
+	std::vector<double> inVec = static_cast<std::vector<double>>(in);
+	std::copy(inVec.data(), inVec.data() + inVec.size(), out.data());
+	if(((int)inVec.size()) != numRows * numCol) std::cout << "Error in DM2MatrixXd: not matching dimensions" << std::endl;
+	return;
+}
+
+casadi::DM MatrixXd2DM(Eigen::MatrixXd& in, int numRows, int numCol) {
+	casadi::DM myDM(casadi::Sparsity::dense(numRows,numCol));
+	std::copy(in.data(), in.data() + in.size(), myDM.ptr());
+	return myDM;
+}
+
+casadi::DM Vector2DM(std::vector<double>& in, int numRows, int numCol) { // numRows or numCol should be 1 (depending whether the output is a row or column vector)
+	casadi::DM myDM(casadi::Sparsity::dense(numRows,numCol));
+	std::copy(in.data(), in.data() + in.size(), myDM.ptr());
+	return myDM;
+}
+
+std::string num_2_str(double num){
+    std::ostringstream oss;
+    oss << num;
+    return oss.str();
+}
+
 
 namespace nav2_iic // grouping under `namespace`; just like chrono_literals to faiciltate namespace std::chrono_literals
 {
@@ -67,32 +103,8 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
   // Fucntion (Nethod) Implementation
   void PurePursuitIIC::configure(
       const rclcpp_lifecycle::LifecycleNode::WeakPtr &parent, std::string name, std::shared_ptr<tf2_ros::Buffer> tf, std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros)
-  /**
-    * @arg `const` means that the value of the parameter will not change inside the method, once it is set
-    * 
-    * @arg `reference` is an alias to the variable it is assigned to.
-    *  *  In @example method_name(int& variable_name) => updates the value of the variable_name in the fucntion calling scope, if it is changed inside the method.
-    *  *  IMO it kinda helps to create methods without using a reurn value and an cath variable to hold it. 
-    * 
-    * @arg `pointer` stores the address of the variable it is "pointing to". the output of cout<<pointer; => hexadecimal_address_value
-    * 
-    * @arg `*` is used to "derefernce" the variable (pointer), to access the value stored in the "varaible_address" it is storing 
-    * 
-    * @arg `&` is used as "address of" operator to fetch the memory address of that variable. not applicable in `reference`
-    * 
-    * @arg `smart pointer` dynamically manages the memory for the variable and destroys it when needed
-    * 
-    * @arg `std::shared_ptr` multiple instance (pointers) points to the same resource (variable) 
-    * 
-    * @arg `std::shared<tf2_ros::Buffer>` the <> includes the type of the shared pointer (here is an instance of class Buffer).  
-    * 
-    * @arg `std::weak_ptr` and `..::WeakPtr` creates instances that does not own that object. If it exists it will "point to" it. 
-    *       If you own the resource,the lifecycle of the object depends on the pointer (like in shared_ptr) 
-
-      */
   {
     node_ = parent; // is a reference to parent lifecycle node (a weak ptr) in @class PurePursuitIIC varaible (also a weak ptr) 
-    casadi::SX q = casadi::SX::sym("q", 7);
 
     auto node = node_.lock(); // `auto` specifies the type of variable at run time
                               // `.lock()` converts weak ptr to shared 
@@ -103,61 +115,103 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
     logger_ = node->get_logger(); //its calling the logger method from the parent LCnode or class in .hpp file 
     clock_ = node->get_clock();   // -> is used to access through a pointer, instead it would be node.get_logger 
 
-    declare_parameter_if_not_declared(
-        node, plugin_name_ + ".desired_linear_vel", rclcpp::ParameterValue(0.2));
-    declare_parameter_if_not_declared(
-        node, plugin_name_ + ".lookahead_dist",
-        rclcpp::ParameterValue(0.4));
-    declare_parameter_if_not_declared(
-        node, plugin_name_ + ".max_angular_vel", rclcpp::ParameterValue(1.0));
-    declare_parameter_if_not_declared(
-        node, plugin_name_ + ".transform_tolerance", rclcpp::ParameterValue(0.1));
-
-    declare_parameter_if_not_declared(
-        node, plugin_name_ + ".length_prediction_horizon", rclcpp::ParameterValue(20));
-    declare_parameter_if_not_declared(
-        node, plugin_name_ + ".desired_velocity", rclcpp::ParameterValue(0.5));
-    declare_parameter_if_not_declared(
-        node, plugin_name_ + ".compensate_computation_time", rclcpp::ParameterValue(false));
-    declare_parameter_if_not_declared(
-        node, plugin_name_ + ".expected_computation_time", rclcpp::ParameterValue(0.0));
-
-
-    // Fetching parameter from the ROS parameter server under the namespace of nav2_iic
-
-    node->get_parameter(plugin_name_ + ".desired_linear_vel", desired_linear_vel_);
-    node->get_parameter(plugin_name_ + ".lookahead_dist", lookahead_dist_);
-    node->get_parameter(plugin_name_ + ".max_angular_vel", max_angular_vel_); // TODO: which of these parameters are even still given and used?
+    // general parameters
+    declare_parameter_if_not_declared(node, "controller_frequency", rclcpp::ParameterValue(2.0));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".transform_tolerance", rclcpp::ParameterValue(0.1));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".length_prediction_horizon", rclcpp::ParameterValue(15));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".use_rk4", rclcpp::ParameterValue(true));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".use_max_cpu_time", rclcpp::ParameterValue(true));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".compensate_computation_time", rclcpp::ParameterValue(true));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".expected_computation_time", rclcpp::ParameterValue(50e-3));
+    node->get_parameter("controller_frequency", controller_frequency);
+    mpc_cycle_time = 1.0 / controller_frequency;
     double transform_tolerance;
     node->get_parameter(plugin_name_ + ".transform_tolerance", transform_tolerance);
     transform_tolerance_ = rclcpp::Duration::from_seconds(transform_tolerance);
-
-    node->get_parameter("controller_frequency", controller_frequency);
-    mpcCycleTime = 1.0 / controller_frequency;
-    node->get_parameter(plugin_name_ + ".length_prediction_horizon", length_prediction_horizon);
-    node->get_parameter(plugin_name_ + ".desired_velocity", desired_velocity);
+    node->get_parameter(plugin_name_ + ".length_prediction_horizon", length_prediction_horizon); // TODO: this is currently a parameter, but it is hardcoded in the python script for generating the mpc problem.
+    node->get_parameter(plugin_name_ + ".use_rk4", use_rk4);
+    node->get_parameter(plugin_name_ + ".use_max_cpu_time", use_max_cpu_time);
     node->get_parameter(plugin_name_ + ".compensate_computation_time", compensate_computation_time);
     node->get_parameter(plugin_name_ + ".expected_computation_time", expected_computation_time);
-    // TODO: check what happens in case, that these parameters are not given. In this case I sould read the parameters from default_params.yaml. -> I should read the default values and use them as such inside the declare_parameter_if_not_declared() above
+
+  // Parameters, that we give to the casadi-solver
+    declare_parameter_if_not_declared(node, plugin_name_ + ".state_const_tolerance", rclcpp::ParameterValue(1.0e-9));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".desired_velocity", rclcpp::ParameterValue(0.5));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".max_linear_velocity", rclcpp::ParameterValue(0.7));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".max_angular_velocity", rclcpp::ParameterValue(0.3));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".max_linear_acceleration", rclcpp::ParameterValue(0.7));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".max_angular_acceleration", rclcpp::ParameterValue(0.1));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".w_pos", rclcpp::ParameterValue(100.0));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".w_lin_vel", rclcpp::ParameterValue(10.0));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".w_lin_acc", rclcpp::ParameterValue(1.0e+4));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".w_ang_acc", rclcpp::ParameterValue(500.0));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".w_radius", rclcpp::ParameterValue(0.0));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".w_avoid_getting_stuck", rclcpp::ParameterValue(10.0));
+    declare_parameter_if_not_declared(node, plugin_name_ + ".w_k_at_waypoints", rclcpp::ParameterValue(300.0));
+    node->get_parameter(plugin_name_ + ".state_const_tolerance", state_const_tolerance);
+    node->get_parameter(plugin_name_ + ".desired_velocity", desired_velocity);
+    node->get_parameter(plugin_name_ + ".max_linear_velocity", max_linear_velocity);
+    node->get_parameter(plugin_name_ + ".max_angular_velocity", max_angular_velocity);
+    node->get_parameter(plugin_name_ + ".max_linear_acceleration", max_linear_acceleration);
+    node->get_parameter(plugin_name_ + ".max_angular_acceleration", max_angular_acceleration);
+    node->get_parameter(plugin_name_ + ".w_pos", w_pos);
+    node->get_parameter(plugin_name_ + ".w_lin_vel", w_lin_vel);
+    node->get_parameter(plugin_name_ + ".w_lin_acc", w_lin_acc);
+    node->get_parameter(plugin_name_ + ".w_ang_acc", w_ang_acc);
+    node->get_parameter(plugin_name_ + ".w_radius", w_radius);
+    node->get_parameter(plugin_name_ + ".w_avoid_getting_stuck", w_avoid_getting_stuck);
+    node->get_parameter(plugin_name_ + ".w_k_at_waypoints", w_k_at_waypoints);
+
+    // TODO: make maximum velocity (scalar) and reference velocity (vector with dimension N+1) cadadi-parameters. I want to set the max at runtime. Furthermore the reference should not be larger than max and become 0 for where we reach the goal pose.
 
 
-    // Creating Publishers 
+		//generate and read file that includes the definition of the optimization problem
+    RCLCPP_INFO(logger_, "Calling python script to create MPC problem");
+    std::string iic_pure_pursuit_share = ament_index_cpp::get_package_share_directory("iic_pure_pursuit");
+    std::string python_script_path = iic_pure_pursuit_share + "/../../lib/iic_pure_pursuit/create_mpc_problem.py";
+    std::string python_args = "";
+    python_args += " --mpc_cycle_time " + num_2_str(mpc_cycle_time);
+    if(use_rk4)
+        python_args += " --use_rk4";
+    if(use_max_cpu_time)
+        python_args += " --use_max_cpu_time";
+    python_args += " --length_prediction_horizon " + num_2_str(length_prediction_horizon);
+    python_args += " --state_const_tolerance " + num_2_str(state_const_tolerance);
+    python_args += " --desired_velocity " + num_2_str(desired_velocity);
+    python_args += " --max_linear_velocity " + num_2_str(max_linear_velocity);
+    python_args += " --max_angular_velocity " + num_2_str(max_angular_velocity);
+    python_args += " --max_linear_acceleration " + num_2_str(max_linear_acceleration);
+    python_args += " --max_angular_acceleration " + num_2_str(max_angular_acceleration);
+    python_args += " --w_pos " + num_2_str(w_pos);
+    python_args += " --w_lin_vel " + num_2_str(w_lin_vel);
+    python_args += " --w_lin_acc " + num_2_str(w_lin_acc);
+    python_args += " --w_ang_acc " + num_2_str(w_ang_acc);
+    python_args += " --w_radius " + num_2_str(w_radius);
+    python_args += " --w_avoid_getting_stuck " + num_2_str(w_avoid_getting_stuck);
+    int returnCode = system(("python3 "+python_script_path+python_args).c_str());
+    if (returnCode != 0)
+      RCLCPP_FATAL(logger_, "Something went wrong while calling the Python script to generate the mpc problem using casadi.");
+    else
+      RCLCPP_INFO(logger_, "Successfully called python script to create MPC problem");
+		casadi::SX a = casadi::SX::sym("a");
+		casadi::Function loadFunc("loadFunc", {a}, {10*a}); //an arbitrary function just for loading another function
+		mpcSolver_ = loadFunc.load(iic_pure_pursuit_share+"/mpc_problem.casadi");
+    RCLCPP_INFO(logger_, "Successfully loaded MPC problem from serialized casadi object.");
 
+    // Creating Publishers and Service
     global_pub_ = node->create_publisher<nav_msgs::msg::Path>("received_global_plan", 1);
     relevant_poses_of_global_plan_pub_ = node->create_publisher<nav_msgs::msg::Path>("relevant_poses_of_global_plan", 1);
     computation_time_pub_ = node->create_publisher<std_msgs::msg::Float64>("computation_time", 1);
+    give_waypoints_to_mpc_srv = node->create_service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>("give_waypoints_to_mpc", std::bind(&PurePursuitIIC::store_waypoints, this, _1, _2));
+    local_path_pub = node->create_publisher<nav_msgs::msg::Path>("local_plan", 10);
 
-    // Creating Service Clients
-
-    mpcCalculationClient = node->create_client<nav2_iic_interfaces::srv::MpcCalculation>("mpc_calculation");
-    while (!mpcCalculationClient->wait_for_service(1s))
-    {
-      if (!rclcpp::ok())
-      {
-        RCLCPP_ERROR(logger_, "Interrupted while waiting for the service. Exiting.");
-      }
-      RCLCPP_INFO(logger_, "service not available, waiting again...");
-    }
+    // initialize variables
+    init_vel_linear = 0.0;
+    init_vel_angular = 0.0;
+    waypoints = nav_msgs::msg::Path();
+    length_prediction_horizon = 15; // TODO: python script has to export this to a yaml, that is read here
+    states_ig = casadi::DM::zeros(5, length_prediction_horizon+1);
+    control_inputs_ig = casadi::DM::zeros(2, length_prediction_horizon);
   }
 
   void PurePursuitIIC::cleanup()
@@ -211,18 +265,93 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
     // RCLCPP_INFO(logger_, "poseInMap frame_id: %s", poseInMap.header.frame_id.c_str());
 
     // get reference poses
-    nav_msgs::msg::Path referencePath;
-    getReferencePosesFromGlobalPlan(poseInMap, referencePath);
+    nav_msgs::msg::Path referencePoses;
+    getReferencePosesFromGlobalPlan(poseInMap, referencePoses);
 
-    // call service, that actually solves the mpc problem
-    auto mpc_request = std::make_shared<nav2_iic_interfaces::srv::MpcCalculation::Request>();
-    mpc_request->reference_path = referencePath;
-    mpc_request->current_pose = poseInMap.pose;
-    auto future = mpcCalculationClient->async_send_request(mpc_request);
-    future.wait(); // see second answere on https://answers.ros.org/question/343279/ros2-how-to-implement-a-sync-service-client-in-a-node/
-    geometry_msgs::msg::TwistStamped cmd_vel = future.get()->cmd_vel;
+    // determine weights depending on waypoints.
+    casadi::DM w_k = casadi::DM::ones(length_prediction_horizon + 1);
+    bool navigating_through_waypoints = waypoints.poses.size() > 0;
+    if(navigating_through_waypoints){
+      std::vector<int> chosen_indices; //debug value only
+      int search_start = 1;
+      for(const auto &wp : waypoints.poses){
+        // searching for the reference pose, that is closest to the waypoint wp:
+        int index_closest = 0;
+        double smallest_distance = euclidean_distance(wp.pose, referencePoses.poses[0].pose);
+        for(int i=search_start; i<=(length_prediction_horizon+1); i++){
+          double distance = euclidean_distance(wp.pose, referencePoses.poses[i].pose);
+          if(distance < smallest_distance){
+            index_closest = i;
+            smallest_distance = distance;
+          }
+        }
+        double distance_between_reference_poses = desired_velocity * mpc_cycle_time;
+        bool waypoint_is_outside_of_prediction_horizon = smallest_distance > distance_between_reference_poses; // every waypoint is part of the global plan and every point of the global plan (that is supposed to be reached within the prediction horizon) is at most 0.5*distance_between_reference_poses away from one of the reference poses
+        if(waypoint_is_outside_of_prediction_horizon)
+          break;
+        w_k(index_closest) = w_k_at_waypoints;
+        chosen_indices.push_back(index_closest); //debug value only
+        search_start = index_closest;
+      }
+    }
 
-    // output computation time
+    // solving MPC problem
+    double qz = poseInMap.pose.orientation.z;
+    double qw = poseInMap.pose.orientation.w;
+    double heading_angle = 0.0;
+    if(qz > 0.0)
+      heading_angle = 2.0 * acos(qw);
+    else
+      heading_angle = -2.0 * acos(qw);
+    std::vector<casadi::DM> solver_inputs = {};
+    std::vector<casadi::DM> solver_outputs = {};
+    casadi::DM initial_state = casadi::DM::zeros(5);
+    initial_state(0) = poseInMap.pose.position.x;
+    initial_state(1) = poseInMap.pose.position.y;
+    initial_state(2) = heading_angle;
+    initial_state(3) = init_vel_linear;
+    initial_state(4) = init_vel_angular;
+    casadi::DM reference_points = casadi::DM::ones(2, length_prediction_horizon + 1);
+    for(int k=0; k<(length_prediction_horizon+1); k++){
+      reference_points(0,k) = referencePoses.poses[k].pose.position.x;
+      reference_points(1,k) = referencePoses.poses[k].pose.position.y;
+    }
+    solver_inputs = {initial_state, reference_points, states_ig, control_inputs_ig, w_k};
+    mpcSolver_.call(solver_inputs, solver_outputs);
+    casadi::DM opt_control_inputs = solver_outputs[0];
+    casadi::DM opt_states = solver_outputs[1];
+    casadi::DM next_states_ig = solver_outputs[2];
+    casadi::DM next_control_inputs_ig = solver_outputs[3];
+    double opt_vel_linear_for_k_1  = (double)opt_states(3, 1);
+    double opt_vel_angular_for_k_1 = (double)opt_states(4, 1);
+    geometry_msgs::msg::TwistStamped cmd_vel;
+    cmd_vel.twist.linear.x = opt_vel_linear_for_k_1;
+    cmd_vel.twist.angular.z = opt_vel_angular_for_k_1;
+
+    // prepare for next cycle
+    states_ig = next_states_ig;
+    control_inputs_ig = next_control_inputs_ig;
+    init_vel_linear = opt_vel_linear_for_k_1;
+    init_vel_angular = opt_vel_angular_for_k_1;
+
+    // convert and publish local plan
+    nav_msgs::msg::Path local_plan;
+    for(int k=0; k<(length_prediction_horizon+1); k++){
+      geometry_msgs::msg::PoseStamped pose;
+      pose.header.frame_id = "map";
+      pose.header.stamp = node_.lock()->get_clock()->now();
+      pose.pose.position.x = (double)opt_states(0,k);
+      pose.pose.position.y = (double)opt_states(1,k);
+      double heading_angle = (double)opt_states(3,k);
+      pose.pose.orientation.w = cos(heading_angle/2.0);
+      pose.pose.orientation.w = sin(heading_angle/2.0);
+      local_plan.poses.push_back(pose);
+    }
+    local_plan.header.frame_id = "map";
+    local_plan.header.stamp = node_.lock()->get_clock()->now();
+    local_path_pub->publish(local_plan);
+
+    // publish and log computation time
     std::chrono::steady_clock::time_point end_cycle = std::chrono::steady_clock::now();
     auto computation_time = std::chrono::duration_cast<std::chrono::microseconds>(end_cycle - begin_cycle).count();
     RCLCPP_INFO(logger_, "computation time of whole MPC cycle: %3.1f ms", int(computation_time) * 1e-3);
@@ -254,9 +383,15 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
         "Method setSpeedLimit() is not yet implemented for nav2-controller-plugin of type nav2_iic::PurePursuitIIC");
   }
 
+  void PurePursuitIIC::store_waypoints(const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Request::SharedPtr request, const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Response::SharedPtr response)
+  {
+    waypoints = request->waypoints;
+    // RCLCPP_INFO(logger_, "Got a list of waypoints of length %i", (int)waypoints.poses.size());
+  }
+
   void PurePursuitIIC::getReferencePosesFromGlobalPlan(
       const geometry_msgs::msg::PoseStamped &poseInMap,
-      nav_msgs::msg::Path &referencePath) const
+      nav_msgs::msg::Path &referencePoses) const
   {
     // get relevant poses of global_plan_ corresponding to the steps of the prediction horizon, that would lead to the desired_velocity
     int planLength = global_plan_.poses.size();
@@ -279,24 +414,24 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
       stop = true;
   }
 
-  //fill up referencePath with poses, so that the distance between them matches the desired distance
-  referencePath.header.frame_id = "map";
-  referencePath.poses.push_back(global_plan_.poses[indexClosest]); // reference position for k=0
-  double desired_distance = desired_velocity * mpcCycleTime;
+  //fill up referencePoses with poses, so that the distance between them matches the desired distance
+  referencePoses.header.frame_id = "map";
+  referencePoses.poses.push_back(global_plan_.poses[indexClosest]); // reference position for k=0
+  double desired_distance = desired_velocity * mpc_cycle_time;
   double path_length = 0.0; // length in meter (not number of entries)
   int k = 1; // already found reference for k=0, so I start at k=1
   for(int i = indexClosest+1; ((i < planLength) & (k <= length_prediction_horizon)); i++){
     path_length += euclidean_distance(global_plan_.poses[i], global_plan_.poses[i-1]);
     if(path_length > k * desired_distance){
-      referencePath.poses.push_back(global_plan_.poses[i]);
+      referencePoses.poses.push_back(global_plan_.poses[i]);
       k++;
     }
   }
-  while(referencePath.poses.size() < (unsigned long int)length_prediction_horizon + 1){ // if global_plan_ is too short, fill up until we have N+1 reference points
-    referencePath.poses.push_back(global_plan_.poses[planLength-1]);
+  while(referencePoses.poses.size() < (unsigned long int)length_prediction_horizon + 1){ // if global_plan_ is too short, fill up until we have N+1 reference points
+    referencePoses.poses.push_back(global_plan_.poses[planLength-1]);
   }
   
-  relevant_poses_of_global_plan_pub_->publish(referencePath);
+  relevant_poses_of_global_plan_pub_->publish(referencePoses);
 }
 
 

@@ -15,11 +15,15 @@
 #include "var_predictor_interfaces/msg/path_with_cov_array.hpp"
 #include "nav2_iic_interfaces/srv/mpc_calculation.hpp"
 #include "std_msgs/msg/float64.hpp"
+#include "nav2_iic_interfaces/srv/give_waypoints_to_mpc.hpp"
+#include "nav_msgs/msg/path.hpp"
 
 #include "nav2_core/controller.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "pluginlib/class_loader.hpp"
 #include "pluginlib/class_list_macros.hpp"
+
+#include <casadi/casadi.hpp>
 
 namespace nav2_iic
 {
@@ -52,11 +56,13 @@ public:
 
   // Method 7: SetSpeedLimit : Sets a speed limit.
   void setSpeedLimit(const double & speed_limit, const bool & percentage) override;
+  
+  void store_waypoints(const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Request::SharedPtr request, const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Response::SharedPtr response);
 
 protected:
 
   // Method 8: GetReferencePosesFromGlobalPlan : Processes the global plan to extract reference poses.
-  void getReferencePosesFromGlobalPlan(const geometry_msgs::msg::PoseStamped & poseInMap, nav_msgs::msg::Path & referencePath) const; // keyword `const` measn you cannot change the data members inside the function
+  void getReferencePosesFromGlobalPlan(const geometry_msgs::msg::PoseStamped & poseInMap, nav_msgs::msg::Path & referencePoses) const; // keyword `const` measn you cannot change the data members inside the function
 
   // Method 9: TransformPose : Transforms a pose to a specific reference frame.
   bool transformPose(const std::shared_ptr<tf2_ros::Buffer> tf, const std::string frame, const geometry_msgs::msg::PoseStamped & in_pose, geometry_msgs::msg::PoseStamped & out_pose, const rclcpp::Duration & transform_tolerance) const;
@@ -83,13 +89,40 @@ protected:
   std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<std_msgs::msg::Float64>> computation_time_pub_;
 
   rclcpp::Client<nav2_iic_interfaces::srv::MpcCalculation>::SharedPtr mpcCalculationClient;
+  rclcpp::Service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>::SharedPtr give_waypoints_to_mpc_srv;
+  rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr local_path_pub;
 
   double controller_frequency;
-  double mpcCycleTime;
+  double mpc_cycle_time;
   int length_prediction_horizon;
-  double desired_velocity;
+  bool use_rk4;
+  bool use_max_cpu_time;
   bool compensate_computation_time;
   double expected_computation_time;
+
+  double init_vel_linear;
+  double init_vel_angular;
+  casadi::DM states_ig;
+  casadi::DM control_inputs_ig;
+  nav_msgs::msg::Path waypoints;
+
+  // Parameters, that we give to the casadi-solver
+  // casadi::DM ros2_params;
+  double state_const_tolerance;
+  double desired_velocity;
+  double max_linear_velocity;
+  double max_angular_velocity;
+  double max_linear_acceleration;
+  double max_angular_acceleration;
+  double w_pos;
+  double w_lin_vel;
+  double w_lin_acc;
+  double w_ang_acc;
+  double w_radius;
+  double w_avoid_getting_stuck;
+  double w_k_at_waypoints;
+
+  casadi::Function mpcSolver_;
 };
 
 }  // namespace nav2_iic
