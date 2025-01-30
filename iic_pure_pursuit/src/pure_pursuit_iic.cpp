@@ -272,12 +272,12 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
     casadi::DM w_k = casadi::DM::ones(length_prediction_horizon + 1);
     bool navigating_through_waypoints = waypoints.poses.size() > 0;
     if(navigating_through_waypoints){
-      std::vector<int> chosen_indices;
-      int search_start = 0;
+      std::vector<int> chosen_indices; //debug value only
+      int search_start = 1;
       for(const auto &wp : waypoints.poses){
         // searching for the reference pose, that is closest to the waypoint wp:
         int index_closest = 0;
-        double smallest_distance = 1e9;
+        double smallest_distance = euclidean_distance(wp.pose, referencePoses.poses[0].pose);
         for(int i=search_start; i<=(length_prediction_horizon+1); i++){
           double distance = euclidean_distance(wp.pose, referencePoses.poses[i].pose);
           if(distance < smallest_distance){
@@ -290,14 +290,12 @@ namespace nav2_iic // grouping under `namespace`; just like chrono_literals to f
         if(waypoint_is_outside_of_prediction_horizon)
           break;
         w_k(index_closest) = w_k_at_waypoints;
-        chosen_indices.push_back(index_closest);
+        chosen_indices.push_back(index_closest); //debug value only
         search_start = index_closest;
       }
     }
 
     // solving MPC problem
-    // TODO: increase weight on waypoints
-    // TODO: compensate for computation time. Therefore also export casadi-Function for time discrete state space model
     double qz = poseInMap.pose.orientation.z;
     double qw = poseInMap.pose.orientation.w;
     double heading_angle = 0.0;

@@ -98,10 +98,28 @@ Hi, paar Gedanken bzgl. MPC-Problem:
 
 Optimierung (ich weiß, eher am Ende):
 - Momentan läuft der solver für z.B. für 100ms und dann macht der MPC garnichts mehr für 400ms bis der nächste Zklus anfängt. Wir könnten in der Zwischenzeit in einem weiteren thread schonmal das Problem so lösen wie es voraussichtlich aussehen wird im nächsten Zyklus und das Ergebnis in nächsten Zyklus als besseren initial guess nehmen.
-- Wie schon erwähnt, würde ich gerne das Kompensieren der Berechnungszeit (wie schon in Python) auch in C++ übernehmen. Würde eigentlich auch gerne die zu erwartende Berechnungszeit zur Laufzeit updaten
+- Wie schon erwähnt, würde ich gerne das Kompensieren der Berechnungszeit (wie schon in Python) auch in C++ übernehmen (Therefore also export casadi-Function for time discrete state space model). Würde eigentlich auch gerne die zu erwartende Berechnungszeit zur Laufzeit updaten
 - Funktioniert `mpc_cycle_func` auch mit SX anstatt MX?
 
+- see `pure_pursuit_iic.hpp` use `LifecyclePublisher` instead of regular `Publisher`? If so, why? wtf?
+```cpp
+# pure_pursuit_iic.hpp
+  nav_msgs::msg::Path global_plan_;
+  std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<nav_msgs::msg::Path>> global_pub_;
+  std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<nav_msgs::msg::Path>> relevant_poses_of_global_plan_pub_;
+  std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<std_msgs::msg::Float64>> computation_time_pub_;
 
+  rclcpp::Client<nav2_iic_interfaces::srv::MpcCalculation>::SharedPtr mpcCalculationClient;
+  rclcpp::Service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>::SharedPtr give_waypoints_to_mpc_srv;
+  rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr local_path_pub;
+
+```
+
+- in `create_mpc_problem.py` die neue Variante von initial guess ausprobieren (steht auskommentiert schon da). Performance vergleichen!
+- `pure_pursuit_iic.cpp` take the indices from `chosen_indices.push_back(index_closest);` find the poses with indices and publish them for debugging
+
+- save in python and load in c++ skippen und Ausgabe von Python direkt in C++ laden?
+- different kinematics (Ackermann?) 
 
 ## Steps to create a new combined package from scratch
 -   Create a C++ package:

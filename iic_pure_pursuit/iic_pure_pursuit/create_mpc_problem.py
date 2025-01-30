@@ -207,7 +207,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     next_states_ig = horzcat(opt_states[:, 1:], opt_states[:, -1]) # shift result to get initial guess of next cycle
     next_control_inputs_ig = horzcat(opt_control_inputs[:, 1:], opt_control_inputs[:, -1])
     # next_control_inputs_ig = horzcat(opt_control_inputs[:, 1:], MX.zeros(2,1)) # shift result to get initial guess of next cycle
-    # next_states_ig = horzcat(opt_states[:, 1:], discrete_ssm(opt_states[:, -1], MX.zeros(2,1), mpc_cycle_time))
+    # next_states_ig = horzcat(opt_states[:, 1:], discrete_ssm(opt_states[:, -1], MX.zeros(2,1)))
     
     # create casadi function
     mpc_cycle_func = Function('mpc_cycle_func',
