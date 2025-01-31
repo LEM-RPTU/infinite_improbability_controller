@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 #include <memory>
+#include <algorithm>  
 
 #include "var_predictor_interfaces/msg/path_with_cov_array.hpp"
 #include "nav2_iic_interfaces/srv/mpc_calculation.hpp"
