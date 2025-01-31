@@ -2,7 +2,6 @@
 
 //using namespace std::chrono_literals;  
 using nav2_util::declare_parameter_if_not_declared; 
-using nav2_util::geometry_utils::euclidean_distance;
 
 // casting of DM-matrix: https://github.com/casadi/casadi/issues/2563
 void DM2MatrixXd(casadi::DM& in, Eigen::MatrixXd& out, int numRows, int numCol) {
@@ -210,9 +209,9 @@ namespace nav2_iic{
       for(const auto &wp : waypoints.poses){
         // searching for the reference pose, that is closest to the waypoint wp:
         int index_closest = 0;
-        double smallest_distance = euclidean_distance(wp.pose, referencePoses.poses[0].pose);
+        double smallest_distance = nav2_util::geometry_utils::euclidean_distance(wp.pose, referencePoses.poses[0].pose);
         for(int i=search_start; i<=(length_prediction_horizon+1); i++){
-          double distance = euclidean_distance(wp.pose, referencePoses.poses[i].pose);
+          double distance = nav2_util::geometry_utils::euclidean_distance(wp.pose, referencePoses.poses[i].pose);
           if(distance < smallest_distance){
             index_closest = i;
             smallest_distance = distance;
@@ -337,7 +336,7 @@ namespace nav2_iic{
     bool stop = false;
     for (int i = 0; ((i < planLength) & (!stop)); i++)
     {
-      double dist = euclidean_distance(global_plan_.poses[i].pose, poseInMap.pose);
+      double dist = nav2_util::geometry_utils::euclidean_distance(global_plan_.poses[i].pose, poseInMap.pose);
       if (dist < smallestDist)
       {
         indexClosest = i;
@@ -354,7 +353,7 @@ namespace nav2_iic{
   double path_length = 0.0; // length in meter (not number of entries)
   int k = 1; // already found reference for k=0, so I start at k=1
   for(int i = indexClosest+1; ((i < planLength) & (k <= length_prediction_horizon)); i++){
-    path_length += euclidean_distance(global_plan_.poses[i], global_plan_.poses[i-1]);
+    path_length += nav2_util::geometry_utils::euclidean_distance(global_plan_.poses[i], global_plan_.poses[i-1]);
     if(path_length > k * desired_distance){
       referencePoses.poses.push_back(global_plan_.poses[i]);
       k++;
