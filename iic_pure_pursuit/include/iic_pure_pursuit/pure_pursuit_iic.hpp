@@ -1,23 +1,37 @@
 #ifndef PURE_PURSUIT_IIC_HPP_
 #define PURE_PURSUIT_IIC_HPP_
 
+// installed libraries
 #include <string>
 #include <vector>
-#include <memory>
 #include <algorithm>  
+#include <memory>  
+#include <math.h> 
+#include <Eigen/Dense>
+#include <cstdlib>
+#include <sstream>
+#include <chrono>
 
-#include "var_predictor_interfaces/msg/path_with_cov_array.hpp"
-#include "nav2_iic_interfaces/srv/mpc_calculation.hpp"
+// git submodule, built from source
+#include <casadi/casadi.hpp>
+
+// ROS2 libraries
+// standard ROS2 stuff
+#include "rclcpp/rclcpp.hpp"
+#include "nav2_util/node_utils.hpp"
+#include "nav2_util/geometry_utils.hpp"
+#include "nav2_core/exceptions.hpp"
+#include "ament_index_cpp/get_package_share_directory.hpp"
+// interfaces, messages ...
 #include "std_msgs/msg/float64.hpp"
 #include "nav2_iic_interfaces/srv/give_waypoints_to_mpc.hpp"
 #include "nav_msgs/msg/path.hpp"
-
+#include "var_predictor_interfaces/msg/path_with_cov_array.hpp" 
+#include "nav2_iic_interfaces/srv/mpc_calculation.hpp"
+// Controller Specifics
 #include "nav2_core/controller.hpp"
-#include "rclcpp/rclcpp.hpp"
 #include "pluginlib/class_loader.hpp"
 #include "pluginlib/class_list_macros.hpp"
-
-#include <casadi/casadi.hpp>
 
 namespace nav2_iic
 {

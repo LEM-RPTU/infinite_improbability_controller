@@ -1,34 +1,10 @@
-#define _USE_MATH_DEFINES 
-            
-
-   
-#include <string>
-#include <memory>  
-
-#include <math.h> 
-#include <casadi/casadi.hpp>
-#include "ament_index_cpp/get_package_share_directory.hpp"
-#include "nav2_iic_interfaces/srv/give_waypoints_to_mpc.hpp"
-#include <Eigen/Dense>
-#include <cstdlib>
-#include <sstream>
-#include <chrono>
-using namespace std::chrono_literals;  
-
-
-#include "var_predictor_interfaces/msg/path_with_cov_array.hpp" 
-#include "nav2_iic_interfaces/srv/mpc_calculation.hpp"
-#include "std_msgs/msg/float64.hpp"
-
-#include "nav2_core/exceptions.hpp"
-#include "nav2_util/node_utils.hpp"
 #include "iic_pure_pursuit/pure_pursuit_iic.hpp" 
-#include "nav2_util/geometry_utils.hpp"
 
+using namespace std::chrono_literals;  
 using std::hypot; 
 using std::min;   
 using std::max;
-using std::abs;
+using std::abs; 
 using nav2_util::declare_parameter_if_not_declared; 
 using nav2_util::geometry_utils::euclidean_distance;
 using std::placeholders::_1;
