@@ -80,7 +80,6 @@ install(DIRECTORY include/
 # Install required directories (e.g. launch, config)
 install(DIRECTORY 
   config
-  launch
   DESTINATION share/${PROJECT_NAME}
 )
 
