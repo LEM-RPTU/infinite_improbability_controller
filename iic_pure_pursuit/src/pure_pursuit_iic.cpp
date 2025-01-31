@@ -1,6 +1,6 @@
 #include "iic_pure_pursuit/pure_pursuit_iic.hpp" 
 
-using namespace std::chrono_literals;  
+//using namespace std::chrono_literals;  
 using nav2_util::declare_parameter_if_not_declared; 
 using nav2_util::geometry_utils::euclidean_distance;
 
@@ -39,8 +39,7 @@ namespace nav2_iic{
   void PurePursuitIIC::configure(
     const rclcpp_lifecycle::LifecycleNode::WeakPtr &parent, std::string name, std::shared_ptr<tf2_ros::Buffer> tf, std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros){
       node_ = parent; 
-
-      auto node = node_.lock(); 
+      auto node = node_.lock();
 
       costmap_ros_ = costmap_ros;  // Assigning the Class varaibles a value
       tf_ = tf;                    // tf and costmap_ros are parameters passed into the class variable (with a trailing _)

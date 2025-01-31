@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <sstream>
 #include <chrono>
+#include <cstring>
 
 // git submodule, built from source
 #include <casadi/casadi.hpp>
@@ -41,8 +42,6 @@ class PurePursuitIIC : public nav2_core::Controller
 public:
   PurePursuitIIC() = default;            // Contructor
   ~PurePursuitIIC() override = default;  // Destructor
-
-  // Only fucntion (method) prototypes in the .hpp  that is used by .cpp class when the method is invoked using `ClassName::MethodName`
   
   // Method 1: Configure : Initializes the controller with specific parameters.
   void configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr & parent, std::string name, std::shared_ptr<tf2_ros::Buffer> tf, std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros) override;
