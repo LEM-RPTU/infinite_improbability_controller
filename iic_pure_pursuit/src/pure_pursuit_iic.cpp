@@ -1,7 +1,7 @@
 #include "iic_pure_pursuit/pure_pursuit_iic.hpp" 
 
 //using namespace std::chrono_literals;  
-using nav2_util::declare_parameter_if_not_declared; 
+//using nav2_util::nav2_util::declare_parameter_if_not_declared; 
 
 // casting of DM-matrix: https://github.com/casadi/casadi/issues/2563
 void DM2MatrixXd(casadi::DM& in, Eigen::MatrixXd& out, int numRows, int numCol) {
@@ -47,13 +47,13 @@ namespace nav2_iic{
       clock_ = node->get_clock();   // -> is used to access through a pointer, instead it would be node.get_logger 
 
       // general parameters
-      declare_parameter_if_not_declared(node, "controller_frequency", rclcpp::ParameterValue(2.0));
-      declare_parameter_if_not_declared(node, plugin_name_ + ".transform_tolerance", rclcpp::ParameterValue(0.1));
-      declare_parameter_if_not_declared(node, plugin_name_ + ".length_prediction_horizon", rclcpp::ParameterValue(15));
-      declare_parameter_if_not_declared(node, plugin_name_ + ".use_rk4", rclcpp::ParameterValue(true));
-      declare_parameter_if_not_declared(node, plugin_name_ + ".use_max_cpu_time", rclcpp::ParameterValue(true));
-      declare_parameter_if_not_declared(node, plugin_name_ + ".compensate_computation_time", rclcpp::ParameterValue(true));
-      declare_parameter_if_not_declared(node, plugin_name_ + ".expected_computation_time", rclcpp::ParameterValue(50e-3));
+      nav2_util::declare_parameter_if_not_declared(node, "controller_frequency", rclcpp::ParameterValue(2.0));
+      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".transform_tolerance", rclcpp::ParameterValue(0.1));
+      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".length_prediction_horizon", rclcpp::ParameterValue(15));
+      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".use_rk4", rclcpp::ParameterValue(true));
+      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".use_max_cpu_time", rclcpp::ParameterValue(true));
+      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".compensate_computation_time", rclcpp::ParameterValue(true));
+      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".expected_computation_time", rclcpp::ParameterValue(50e-3));
       node->get_parameter("controller_frequency", controller_frequency);
       mpc_cycle_time = 1.0 / controller_frequency;
       double transform_tolerance;
@@ -66,19 +66,19 @@ namespace nav2_iic{
       node->get_parameter(plugin_name_ + ".expected_computation_time", expected_computation_time);
 
       // Parameters, that we give to the casadi-solver
-      declare_parameter_if_not_declared(node, plugin_name_ + ".state_const_tolerance", rclcpp::ParameterValue(1.0e-9));
-      declare_parameter_if_not_declared(node, plugin_name_ + ".desired_velocity", rclcpp::ParameterValue(0.5));
-      declare_parameter_if_not_declared(node, plugin_name_ + ".max_linear_velocity", rclcpp::ParameterValue(0.7));
-      declare_parameter_if_not_declared(node, plugin_name_ + ".max_angular_velocity", rclcpp::ParameterValue(0.3));
-      declare_parameter_if_not_declared(node, plugin_name_ + ".max_linear_acceleration", rclcpp::ParameterValue(0.7));
-      declare_parameter_if_not_declared(node, plugin_name_ + ".max_angular_acceleration", rclcpp::ParameterValue(0.1));
-      declare_parameter_if_not_declared(node, plugin_name_ + ".w_pos", rclcpp::ParameterValue(100.0));
-      declare_parameter_if_not_declared(node, plugin_name_ + ".w_lin_vel", rclcpp::ParameterValue(10.0));
-      declare_parameter_if_not_declared(node, plugin_name_ + ".w_lin_acc", rclcpp::ParameterValue(1.0e+4));
-      declare_parameter_if_not_declared(node, plugin_name_ + ".w_ang_acc", rclcpp::ParameterValue(500.0));
-      declare_parameter_if_not_declared(node, plugin_name_ + ".w_radius", rclcpp::ParameterValue(0.0));
-      declare_parameter_if_not_declared(node, plugin_name_ + ".w_avoid_getting_stuck", rclcpp::ParameterValue(10.0));
-      declare_parameter_if_not_declared(node, plugin_name_ + ".w_k_at_waypoints", rclcpp::ParameterValue(300.0));
+      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".state_const_tolerance", rclcpp::ParameterValue(1.0e-9));
+      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".desired_velocity", rclcpp::ParameterValue(0.5));
+      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".max_linear_velocity", rclcpp::ParameterValue(0.7));
+      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".max_angular_velocity", rclcpp::ParameterValue(0.3));
+      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".max_linear_acceleration", rclcpp::ParameterValue(0.7));
+      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".max_angular_acceleration", rclcpp::ParameterValue(0.1));
+      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".w_pos", rclcpp::ParameterValue(100.0));
+      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".w_lin_vel", rclcpp::ParameterValue(10.0));
+      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".w_lin_acc", rclcpp::ParameterValue(1.0e+4));
+      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".w_ang_acc", rclcpp::ParameterValue(500.0));
+      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".w_radius", rclcpp::ParameterValue(0.0));
+      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".w_avoid_getting_stuck", rclcpp::ParameterValue(10.0));
+      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".w_k_at_waypoints", rclcpp::ParameterValue(300.0));
       node->get_parameter(plugin_name_ + ".state_const_tolerance", state_const_tolerance);
       node->get_parameter(plugin_name_ + ".desired_velocity", desired_velocity);
       node->get_parameter(plugin_name_ + ".max_linear_velocity", max_linear_velocity);
