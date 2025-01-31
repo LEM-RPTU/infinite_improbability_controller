@@ -35,6 +35,8 @@ include_directories(include)
 
 add_library(iic_pure_pursuit SHARED)
 target_sources(iic_pure_pursuit PRIVATE
+            src/string_utility.cpp 
+            src/matrix_conversions.cpp 
             src/pure_pursuit_iic.cpp)
 
 # prevent pluginlib from using boost

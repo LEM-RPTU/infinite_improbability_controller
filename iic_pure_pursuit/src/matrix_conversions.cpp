@@ -1,4 +1,4 @@
-#include "matrix_conversions.hpp"
+#include "iic_pure_pursuit/matrix_conversions.hpp"
 
 void DM2MatrixXd(casadi::DM& in, Eigen::MatrixXd& out, int numRows, int numCol) {
     out.resize(numRows, numCol);
