@@ -1,10 +1,3 @@
-/*
- * SPDX-License-Identifier: BSD-3-Clause
- *
- *  Author(s): Shrijit Singh <shrijitsingh99@gmail.com>
- *
- */
-
 #define _USE_MATH_DEFINES 
 /* 
 pre-processor directives -> tells to load this code (using MACRO) before compilation

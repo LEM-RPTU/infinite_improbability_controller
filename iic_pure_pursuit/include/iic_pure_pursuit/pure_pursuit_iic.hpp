@@ -1,10 +1,3 @@
-/*
- * SPDX-License-Identifier: BSD-3-Clause
- *
- *  Author(s): Shrijit Singh <shrijitsingh99@gmail.com>
- *
- */
-
 #ifndef PURE_PURSUIT_IIC_HPP_
 #define PURE_PURSUIT_IIC_HPP_
 
