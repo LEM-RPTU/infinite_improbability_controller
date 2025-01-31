@@ -34,6 +34,10 @@
 #include "pluginlib/class_loader.hpp"
 #include "pluginlib/class_list_macros.hpp"
 
+// local headers
+#include "matrix_conversions.hpp"
+#include "string_utility.hpp"
+
 namespace nav2_iic
 {
 

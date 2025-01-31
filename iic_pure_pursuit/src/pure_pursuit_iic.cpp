@@ -1,37 +1,5 @@
 #include "iic_pure_pursuit/pure_pursuit_iic.hpp" 
 
-//using namespace std::chrono_literals;  
-//using nav2_util::nav2_util::declare_parameter_if_not_declared; 
-
-// casting of DM-matrix: https://github.com/casadi/casadi/issues/2563
-void DM2MatrixXd(casadi::DM& in, Eigen::MatrixXd& out, int numRows, int numCol) {
-	out.resize(numRows, numCol);
-	std::vector<double> inVec = static_cast<std::vector<double>>(in);
-	std::copy(inVec.data(), inVec.data() + inVec.size(), out.data());
-	if(((int)inVec.size()) != numRows * numCol) std::cout << "Error in DM2MatrixXd: not matching dimensions" << std::endl;
-	return;
-}
-
-casadi::DM MatrixXd2DM(Eigen::MatrixXd& in, int numRows, int numCol) {
-	casadi::DM myDM(casadi::Sparsity::dense(numRows,numCol));
-	std::copy(in.data(), in.data() + in.size(), myDM.ptr());
-	return myDM;
-}
-
-// numRows or numCol should be 1 (depending whether the output is a row or column vector)
-casadi::DM Vector2DM(std::vector<double>& in, int numRows, int numCol) { 
-	casadi::DM myDM(casadi::Sparsity::dense(numRows,numCol));
-	std::copy(in.data(), in.data() + in.size(), myDM.ptr());
-	return myDM;
-}
-
-std::string num_2_str(double num){
-    std::ostringstream oss;
-    oss << num;
-    return oss.str();
-}
-
-
 namespace nav2_iic{
 
   // Fucntion (Nethod) Implementation
