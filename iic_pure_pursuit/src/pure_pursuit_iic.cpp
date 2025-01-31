@@ -1,14 +1,8 @@
 #include "iic_pure_pursuit/pure_pursuit_iic.hpp" 
 
 using namespace std::chrono_literals;  
-using std::hypot; 
-using std::min;   
-using std::max;
-using std::abs; 
 using nav2_util::declare_parameter_if_not_declared; 
 using nav2_util::geometry_utils::euclidean_distance;
-using std::placeholders::_1;
-using std::placeholders::_2;
 
 // casting of DM-matrix: https://github.com/casadi/casadi/issues/2563
 void DM2MatrixXd(casadi::DM& in, Eigen::MatrixXd& out, int numRows, int numCol) {
@@ -142,7 +136,7 @@ namespace nav2_iic{
       global_pub_ = node->create_publisher<nav_msgs::msg::Path>("received_global_plan", 1);
       relevant_poses_of_global_plan_pub_ = node->create_publisher<nav_msgs::msg::Path>("relevant_poses_of_global_plan", 1);
       computation_time_pub_ = node->create_publisher<std_msgs::msg::Float64>("computation_time", 1);
-      give_waypoints_to_mpc_srv = node->create_service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>("give_waypoints_to_mpc", std::bind(&PurePursuitIIC::store_waypoints, this, _1, _2));
+      give_waypoints_to_mpc_srv = node->create_service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>("give_waypoints_to_mpc", std::bind(&PurePursuitIIC::store_waypoints, this, std::placeholders::_1, std::placeholders::_2));
       local_path_pub = node->create_publisher<nav_msgs::msg::Path>("local_plan", 10);
 
       // initialize variables
