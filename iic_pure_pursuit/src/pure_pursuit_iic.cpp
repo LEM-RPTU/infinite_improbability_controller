@@ -1,317 +1,275 @@
 #include "iic_pure_pursuit/pure_pursuit_iic.hpp" 
 
 namespace nav2_iic{
+void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &parent, std::string name, std::shared_ptr<tf2_ros::Buffer> tf, std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros){
+  node_ = parent; 
+  auto node = node_.lock();
 
-  // Function (Method) Implementation
-  void PurePursuitIIC::configure(
-    const rclcpp_lifecycle::LifecycleNode::WeakPtr &parent, std::string name, std::shared_ptr<tf2_ros::Buffer> tf, std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros){
-      node_ = parent; 
-      auto node = node_.lock();
+  costmap_ros_ = costmap_ros;  // Assigning the Class variables a value
+  tf_ = tf;                    // tf and costmap_ros are parameters passed into the class variable (with a trailing _)
+  plugin_name_ = name;
+  logger_ = node->get_logger(); //it's calling the logger method from the parent LCnode or class in .hpp file 
+  clock_ = node->get_clock();   // -> is used to access through a pointer, instead it would be node.get_logger 
 
-      costmap_ros_ = costmap_ros;  // Assigning the Class variables a value
-      tf_ = tf;                    // tf and costmap_ros are parameters passed into the class variable (with a trailing _)
-      plugin_name_ = name;
-      logger_ = node->get_logger(); //it's calling the logger method from the parent LCnode or class in .hpp file 
-      clock_ = node->get_clock();   // -> is used to access through a pointer, instead it would be node.get_logger 
+  // general parameters
+  nav2_util::declare_parameter_if_not_declared(node, "controller_frequency", rclcpp::ParameterValue(2.0));
+  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".transform_tolerance", rclcpp::ParameterValue(0.1));
+  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".length_prediction_horizon", rclcpp::ParameterValue(15));
+  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".use_rk4", rclcpp::ParameterValue(true));
+  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".use_max_cpu_time", rclcpp::ParameterValue(true));
+  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".compensate_computation_time", rclcpp::ParameterValue(true));
+  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".expected_computation_time", rclcpp::ParameterValue(50e-3));
+  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".output_file", rclcpp::ParameterValue("mpc_problem"));    
+  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".state_const_tolerance", rclcpp::ParameterValue(1.0e-9));
+  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".desired_velocity", rclcpp::ParameterValue(0.5));
+  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".max_linear_velocity", rclcpp::ParameterValue(0.7));
+  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".max_angular_velocity", rclcpp::ParameterValue(0.3));
+  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".max_linear_acceleration", rclcpp::ParameterValue(0.7));
+  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".max_angular_acceleration", rclcpp::ParameterValue(0.1));
+  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".w_pos", rclcpp::ParameterValue(100.0));
+  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".w_lin_vel", rclcpp::ParameterValue(10.0));
+  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".w_lin_acc", rclcpp::ParameterValue(1.0e+4));
+  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".w_ang_acc", rclcpp::ParameterValue(500.0));
+  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".w_radius", rclcpp::ParameterValue(0.0));
+  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".w_avoid_getting_stuck", rclcpp::ParameterValue(10.0));
+  nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".w_k_at_waypoints", rclcpp::ParameterValue(300.0));
 
-      // general parameters
-      nav2_util::declare_parameter_if_not_declared(node, "controller_frequency", rclcpp::ParameterValue(2.0));
-      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".transform_tolerance", rclcpp::ParameterValue(0.1));
-      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".length_prediction_horizon", rclcpp::ParameterValue(15));
-      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".use_rk4", rclcpp::ParameterValue(true));
-      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".use_max_cpu_time", rclcpp::ParameterValue(true));
-      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".compensate_computation_time", rclcpp::ParameterValue(true));
-      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".expected_computation_time", rclcpp::ParameterValue(50e-3));
-      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".output_file", rclcpp::ParameterValue("mpc_problem"));
-      node->get_parameter("controller_frequency", controller_frequency);
-      mpc_cycle_time = 1.0 / controller_frequency;
-      double transform_tolerance;
-      node->get_parameter(plugin_name_ + ".transform_tolerance", transform_tolerance);
-      transform_tolerance_ = rclcpp::Duration::from_seconds(transform_tolerance);
-      node->get_parameter(plugin_name_ + ".length_prediction_horizon", length_prediction_horizon); // TODO: this is currently a parameter, but it is hardcoded in the python script for generating the mpc problem.
-      node->get_parameter(plugin_name_ + ".use_rk4", use_rk4);
-      node->get_parameter(plugin_name_ + ".use_max_cpu_time", use_max_cpu_time);
-      node->get_parameter(plugin_name_ + ".compensate_computation_time", compensate_computation_time);
-      node->get_parameter(plugin_name_ + ".expected_computation_time", expected_computation_time);
-      // Parameters, that we give to the casadi-solver
-      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".state_const_tolerance", rclcpp::ParameterValue(1.0e-9));
-      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".desired_velocity", rclcpp::ParameterValue(0.5));
-      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".max_linear_velocity", rclcpp::ParameterValue(0.7));
-      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".max_angular_velocity", rclcpp::ParameterValue(0.3));
-      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".max_linear_acceleration", rclcpp::ParameterValue(0.7));
-      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".max_angular_acceleration", rclcpp::ParameterValue(0.1));
-      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".w_pos", rclcpp::ParameterValue(100.0));
-      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".w_lin_vel", rclcpp::ParameterValue(10.0));
-      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".w_lin_acc", rclcpp::ParameterValue(1.0e+4));
-      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".w_ang_acc", rclcpp::ParameterValue(500.0));
-      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".w_radius", rclcpp::ParameterValue(0.0));
-      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".w_avoid_getting_stuck", rclcpp::ParameterValue(10.0));
-      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".w_k_at_waypoints", rclcpp::ParameterValue(300.0));
-      node->get_parameter(plugin_name_ + ".state_const_tolerance", state_const_tolerance);
-      node->get_parameter(plugin_name_ + ".desired_velocity", desired_velocity);
-      node->get_parameter(plugin_name_ + ".max_linear_velocity", max_linear_velocity);
-      node->get_parameter(plugin_name_ + ".max_angular_velocity", max_angular_velocity);
-      node->get_parameter(plugin_name_ + ".max_linear_acceleration", max_linear_acceleration);
-      node->get_parameter(plugin_name_ + ".max_angular_acceleration", max_angular_acceleration);
-      node->get_parameter(plugin_name_ + ".w_pos", w_pos);
-      node->get_parameter(plugin_name_ + ".w_lin_vel", w_lin_vel);
-      node->get_parameter(plugin_name_ + ".w_lin_acc", w_lin_acc);
-      node->get_parameter(plugin_name_ + ".w_ang_acc", w_ang_acc);
-      node->get_parameter(plugin_name_ + ".w_radius", w_radius);
-      node->get_parameter(plugin_name_ + ".w_avoid_getting_stuck", w_avoid_getting_stuck);
-      node->get_parameter(plugin_name_ + ".w_k_at_waypoints", w_k_at_waypoints);
-      node->get_parameter(plugin_name_ + ".output_file", output_file);
+  // class attributes
+  length_prediction_horizon = node->get_parameter(plugin_name_ + ".length_prediction_horizon").as_int();
+  compensate_computation_time = node->get_parameter(plugin_name_ + ".compensate_computation_time").as_bool();
+  expected_computation_time = node->get_parameter(plugin_name_ + ".expected_computation_time").as_double();
+  desired_velocity = node->get_parameter(plugin_name_ + ".desired_velocity").as_double();
+  output_file = node->get_parameter(plugin_name_ + ".output_file").as_string();
+  double controller_frequency = node->get_parameter("controller_frequency").as_double();
+  mpc_cycle_time = 1.0 / controller_frequency;
+  double transform_tolerance = node->get_parameter(plugin_name_ + ".transform_tolerance").as_double();
+  transform_tolerance_ = rclcpp::Duration::from_seconds(transform_tolerance);
+  init_vel_linear = 0.0;
+  init_vel_angular = 0.0;
+  waypoints = nav_msgs::msg::Path();
+  length_prediction_horizon = 15; // TODO: python script has to export this to a yaml, that is read here
+  states_ig = casadi::DM::zeros(5, length_prediction_horizon+1);
+  control_inputs_ig = casadi::DM::zeros(2, length_prediction_horizon);
 
-      // TODO: make maximum velocity (scalar) and reference velocity (vector with dimension N+1) casadi-parameters. 
-      // I want to set the max at runtime. Furthermore the reference should not be larger than max and become 
-      // 0 for where we reach the goal pose.
+  // fill struct with parameters that will be handed over to the python script
+  mpc_parameters.mpc_cycle_time = mpc_cycle_time;  
+  mpc_parameters.prediction_horizon = length_prediction_horizon;
+  mpc_parameters.output_file = output_file;
+  mpc_parameters.weight_k_at_waypoints = w_k_at_waypoints;
+  mpc_parameters.state_const_tolerance = node->get_parameter(plugin_name_ + ".state_const_tolerance").as_double();
+  mpc_parameters.desired_velocity = node->get_parameter(plugin_name_ + ".desired_velocity").as_double();
+  mpc_parameters.max_linear_velocity = node->get_parameter(plugin_name_ + ".max_linear_velocity").as_double();
+  mpc_parameters.max_angular_velocity = node->get_parameter(plugin_name_ + ".max_angular_velocity").as_double();
+  mpc_parameters.max_linear_acceleration = node->get_parameter(plugin_name_ + ".max_linear_acceleration").as_double();
+  mpc_parameters.max_angular_acceleration = node->get_parameter(plugin_name_ + ".max_angular_acceleration").as_double();
+  mpc_parameters.weight_position = node->get_parameter(plugin_name_ + ".w_pos").as_double();
+  mpc_parameters.weight_linear_velocity = node->get_parameter(plugin_name_ + ".w_lin_vel").as_double();
+  mpc_parameters.weight_linear_acceleration = node->get_parameter(plugin_name_ + ".w_lin_acc").as_double();
+  mpc_parameters.weight_angular_acceleration = node->get_parameter(plugin_name_ + ".w_ang_acc").as_double();
+  mpc_parameters.weight_radius = node->get_parameter(plugin_name_ + ".w_radius").as_double();
+  mpc_parameters.weight_avoid_getting_stuck = node->get_parameter(plugin_name_ + ".w_avoid_getting_stuck").as_double();
+  w_k_at_waypoints = node->get_parameter(plugin_name_ + ".w_k_at_waypoints").as_double();
+  mpc_parameters.use_runge_kutta_4 = node->get_parameter(plugin_name_ + ".use_rk4").as_bool();
+  mpc_parameters.use_max_cpu_time = node->get_parameter(plugin_name_ + ".use_max_cpu_time").as_bool();
 
-      mpc_problem::MPCParameters mpc_parameters;
-      mpc_parameters.prediction_horizon = length_prediction_horizon;
-      mpc_parameters.state_const_tolerance = state_const_tolerance;
-      mpc_parameters.desired_velocity = desired_velocity;
-      mpc_parameters.max_linear_velocity = max_linear_velocity;
-      mpc_parameters.max_angular_velocity = max_angular_velocity;
-      mpc_parameters.max_linear_acceleration = max_linear_acceleration;
-      mpc_parameters.max_angular_acceleration = max_angular_acceleration;
-      mpc_parameters.weight_position = w_pos;
-      mpc_parameters.weight_linear_velocity = w_lin_vel;
-      mpc_parameters.weight_linear_acceleration = w_lin_acc;
-      mpc_parameters.weight_angular_acceleration = w_ang_acc;
-      mpc_parameters.weight_radius = w_radius;
-      mpc_parameters.weight_avoid_getting_stuck = w_avoid_getting_stuck;
-      mpc_parameters.weight_k_at_waypoints = w_k_at_waypoints;
-      mpc_parameters.mpc_cycle_time = mpc_cycle_time;
-      mpc_parameters.use_runge_kutta_4 = use_rk4;
-      mpc_parameters.use_max_cpu_time = use_max_cpu_time;
-      mpc_parameters.output_file = output_file;
+  // all OS path variables 
+  std::filesystem::path iic_pure_pursuit_share = std::filesystem::path(ament_index_cpp::get_package_share_directory("iic_pure_pursuit"));
+  std::filesystem::path python_script_dir = std::filesystem::path("python_casadi");
+  std::filesystem::path python_file = std::filesystem::path("create_mpc_problem.py");
+  std::filesystem::path script_path = iic_pure_pursuit_share / python_script_dir / python_file;
+  std::filesystem::path casadi_file = std::filesystem::path(output_file + ".casadi");
+  std::filesystem::path casadi_file_path = iic_pure_pursuit_share / python_script_dir / casadi_file;
 
-      std::filesystem::path iic_pure_pursuit_share = std::filesystem::path(ament_index_cpp::get_package_share_directory("iic_pure_pursuit"));
-      std::filesystem::path python_script_dir = std::filesystem::path("python_casadi");
-      std::filesystem::path python_file = std::filesystem::path("create_mpc_problem.py");
-      std::filesystem::path script_path = iic_pure_pursuit_share / python_script_dir / python_file;
-      std::filesystem::path casadi_file = std::filesystem::path(output_file + ".casadi");
-      std::filesystem::path casadi_file_path = iic_pure_pursuit_share / python_script_dir / casadi_file;
-      bool success_saving_mpc_problem = mpc_problem::create_mpc_problem(mpc_parameters, script_path.string(), logger_);
-      if(success_saving_mpc_problem){
-        mpcSolver_ = mpc_problem::load_mpc_problem(casadi_file_path.string());
-      }else{
-        RCLCPP_FATAL(logger_, "Could not create casadi function file saving to %s", script_path.string().c_str());
-      }
-      
-      // Creating Publishers and Service
-      global_pub_ = node->create_publisher<nav_msgs::msg::Path>("received_global_plan", 1);
-      relevant_poses_of_global_plan_pub_ = node->create_publisher<nav_msgs::msg::Path>("relevant_poses_of_global_plan", 1);
-      computation_time_pub_ = node->create_publisher<std_msgs::msg::Float64>("computation_time", 1);
-      give_waypoints_to_mpc_srv = node->create_service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>("give_waypoints_to_mpc", std::bind(&PurePursuitIIC::store_waypoints, this, std::placeholders::_1, std::placeholders::_2));
-      local_path_pub = node->create_publisher<nav_msgs::msg::Path>("local_plan", 10);
-
-      // initialize variables
-      init_vel_linear = 0.0;
-      init_vel_angular = 0.0;
-      waypoints = nav_msgs::msg::Path();
-      length_prediction_horizon = 15; // TODO: python script has to export this to a yaml, that is read here
-      states_ig = casadi::DM::zeros(5, length_prediction_horizon+1);
-      control_inputs_ig = casadi::DM::zeros(2, length_prediction_horizon);
-    }
-
-  void PurePursuitIIC::cleanup(){
-    RCLCPP_INFO(
-        logger_,
-        "Cleaning up controller: %s of type nav2_iic::PurePursuitIIC",
-        plugin_name_.c_str());
-    global_pub_.reset();
-    relevant_poses_of_global_plan_pub_.reset();
-    computation_time_pub_.reset();
+  // create casadi function file using python_file located in python_script_dir
+  bool success_saving_mpc_problem = mpc_problem::create_mpc_problem(mpc_parameters, script_path.string());
+  // load casadi_file file located in python_script_dir
+  if(success_saving_mpc_problem){
+    RCLCPP_INFO(logger_, "Successfully called %s to create MPC problem", script_path.string().c_str());
+    mpcSolver_ = mpc_problem::load_mpc_problem(casadi_file_path.string());
+  }else{
+    RCLCPP_FATAL(logger_, "Could not create casadi function file saving to %s", script_path.string().c_str());
+    //TODO: node should shut down elegantly here, throw exception?
   }
 
-  void PurePursuitIIC::activate(){
-    RCLCPP_INFO(
-        logger_,
-        "Activating controller: %s of type nav2_iic::PurePursuitIIC\"  ",
-        plugin_name_.c_str());
-    global_pub_->on_activate();
-    relevant_poses_of_global_plan_pub_->on_activate();
-    computation_time_pub_->on_activate();
-  }
+  // Creating Publishers and Service
+  global_pub_ = node->create_publisher<nav_msgs::msg::Path>("received_global_plan", 1);
+  relevant_poses_of_global_plan_pub_ = node->create_publisher<nav_msgs::msg::Path>("relevant_poses_of_global_plan", 1);
+  computation_time_pub_ = node->create_publisher<std_msgs::msg::Float64>("computation_time", 1);
+  give_waypoints_to_mpc_srv = node->create_service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>("give_waypoints_to_mpc", std::bind(&PurePursuitIIC::store_waypoints, this, std::placeholders::_1, std::placeholders::_2));
+  local_path_pub = node->create_publisher<nav_msgs::msg::Path>("local_plan", 10);
+}
 
-  void PurePursuitIIC::deactivate(){
-    RCLCPP_INFO(
-        logger_,
-        "Dectivating controller: %s of type nav2_iic::PurePursuitIIC\"  ",
-        plugin_name_.c_str());
-    global_pub_->on_deactivate();
-    relevant_poses_of_global_plan_pub_->on_deactivate();
-    computation_time_pub_->on_deactivate();
-  }
+void PurePursuitIIC::cleanup(){
+  RCLCPP_INFO(logger_, "Cleaning up controller: %s of type nav2_iic::PurePursuitIIC", plugin_name_.c_str());
+  global_pub_.reset();
+  relevant_poses_of_global_plan_pub_.reset();
+  computation_time_pub_.reset();
+}
 
-  geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(
-      const geometry_msgs::msg::PoseStamped &pose,
-      const geometry_msgs::msg::Twist & /*twist*/,
-      nav2_core::GoalChecker * /*goal_checker*/)
-  {
-    // pose is in frame odom
-    // twist only contains zeros
-    // costmap is in frame base_footprint aufgedrückt (therefore for this plugin, the global_plan only needs to be transformed into the frame of the costmap)
-    // global_plan_ is in frame map
+void PurePursuitIIC::activate(){
+  RCLCPP_INFO(logger_, "Activating controller: %s of type nav2_iic::PurePursuitIIC\"  ", plugin_name_.c_str());
+  global_pub_->on_activate();
+  relevant_poses_of_global_plan_pub_->on_activate();
+  computation_time_pub_->on_activate();
+}
 
-    std::chrono::steady_clock::time_point begin_cycle = std::chrono::steady_clock::now();
+void PurePursuitIIC::deactivate(){
+  RCLCPP_INFO(logger_, "Dectivating controller: %s of type nav2_iic::PurePursuitIIC\"  ", plugin_name_.c_str());
+  global_pub_->on_deactivate();
+  relevant_poses_of_global_plan_pub_->on_deactivate();
+  computation_time_pub_->on_deactivate();
+}
 
-    // transform current pose
-    geometry_msgs::msg::PoseStamped poseInMap;
-    transformPose(tf_, "map", pose, poseInMap, transform_tolerance_);
-    // RCLCPP_INFO(logger_, "poseInMap frame_id: %s", poseInMap.header.frame_id.c_str());
+geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const geometry_msgs::msg::PoseStamped &pose, const geometry_msgs::msg::Twist &, nav2_core::GoalChecker *){
+  std::chrono::steady_clock::time_point begin_cycle = std::chrono::steady_clock::now();
 
-    // get reference poses
-    nav_msgs::msg::Path referencePoses;
-    getReferencePosesFromGlobalPlan(poseInMap, referencePoses);
+  // transform current pose
+  geometry_msgs::msg::PoseStamped poseInMap;
+  transformPose(tf_, "map", pose, poseInMap, transform_tolerance_);
+  // RCLCPP_INFO(logger_, "poseInMap frame_id: %s", poseInMap.header.frame_id.c_str());
 
-    // determine weights depending on waypoints.
-    casadi::DM w_k = casadi::DM::ones(length_prediction_horizon + 1);
-    bool navigating_through_waypoints = waypoints.poses.size() > 0;
-    if(navigating_through_waypoints){
-      std::vector<int> chosen_indices; //debug value only
-      int search_start = 1;
-      for(const auto &wp : waypoints.poses){
-        // searching for the reference pose, that is closest to the waypoint wp:
-        int index_closest = 0;
-        double smallest_distance = nav2_util::geometry_utils::euclidean_distance(wp.pose, referencePoses.poses[0].pose);
-        for(int i=search_start; i<=(length_prediction_horizon+1); i++){
-          double distance = nav2_util::geometry_utils::euclidean_distance(wp.pose, referencePoses.poses[i].pose);
-          if(distance < smallest_distance){
-            index_closest = i;
-            smallest_distance = distance;
-          }
+  // get reference poses
+  nav_msgs::msg::Path referencePoses;
+  getReferencePosesFromGlobalPlan(poseInMap, referencePoses);
+
+  // determine weights depending on waypoints.
+  casadi::DM w_k = casadi::DM::ones(length_prediction_horizon + 1);
+  bool navigating_through_waypoints = waypoints.poses.size() > 0;
+  if(navigating_through_waypoints){
+    std::vector<int> chosen_indices; //debug value only
+    int search_start = 1;
+    for(const auto &wp : waypoints.poses){
+      // searching for the reference pose, that is closest to the waypoint wp:
+      int index_closest = 0;
+      double smallest_distance = nav2_util::geometry_utils::euclidean_distance(wp.pose, referencePoses.poses[0].pose);
+      for(int i=search_start; i<=(length_prediction_horizon+1); i++){
+        double distance = nav2_util::geometry_utils::euclidean_distance(wp.pose, referencePoses.poses[i].pose);
+        if(distance < smallest_distance){
+          index_closest = i;
+          smallest_distance = distance;
         }
-        double distance_between_reference_poses = desired_velocity * mpc_cycle_time;
-        bool waypoint_is_outside_of_prediction_horizon = smallest_distance > distance_between_reference_poses; // every waypoint is part of the global plan and every point of the global plan (that is supposed to be reached within the prediction horizon) is at most 0.5*distance_between_reference_poses away from one of the reference poses
-        if(waypoint_is_outside_of_prediction_horizon)
-          break;
-        w_k(index_closest) = w_k_at_waypoints;
-        chosen_indices.push_back(index_closest); //debug value only
-        search_start = index_closest;
       }
+      double distance_between_reference_poses = desired_velocity * mpc_cycle_time;
+      /*every waypoint is part of the global plan and every point of the global plan 
+        (that is supposed to be reached within the prediction horizon)
+        is at most 0.5*distance_between_reference_poses away from one of the reference poses
+      */   
+      bool waypoint_is_outside_of_prediction_horizon = smallest_distance > distance_between_reference_poses; 
+      if(waypoint_is_outside_of_prediction_horizon)
+        break;
+      w_k(index_closest) = w_k_at_waypoints;
+      chosen_indices.push_back(index_closest); //debug value only
+      search_start = index_closest;
     }
+  }
 
-    // solving MPC problem
-    double qz = poseInMap.pose.orientation.z;
-    double qw = poseInMap.pose.orientation.w;
-    double heading_angle = 0.0;
-    if(qz > 0.0)
-      heading_angle = 2.0 * acos(qw);
-    else
-      heading_angle = -2.0 * acos(qw);
-    std::vector<casadi::DM> solver_inputs = {};
-    std::vector<casadi::DM> solver_outputs = {};
-    casadi::DM initial_state = casadi::DM::zeros(5);
-    initial_state(0) = poseInMap.pose.position.x;
-    initial_state(1) = poseInMap.pose.position.y;
-    initial_state(2) = heading_angle;
-    initial_state(3) = init_vel_linear;
-    initial_state(4) = init_vel_angular;
-    casadi::DM reference_points = casadi::DM::ones(2, length_prediction_horizon + 1);
-    for(int k=0; k<(length_prediction_horizon+1); k++){
-      reference_points(0,k) = referencePoses.poses[k].pose.position.x;
-      reference_points(1,k) = referencePoses.poses[k].pose.position.y;
-    }
-    solver_inputs = {initial_state, reference_points, states_ig, control_inputs_ig, w_k};
-    mpcSolver_.call(solver_inputs, solver_outputs);
-    casadi::DM opt_control_inputs = solver_outputs[0];
-    casadi::DM opt_states = solver_outputs[1];
-    casadi::DM next_states_ig = solver_outputs[2];
-    casadi::DM next_control_inputs_ig = solver_outputs[3];
-    double opt_vel_linear_for_k_1  = (double)opt_states(3, 1);
-    double opt_vel_angular_for_k_1 = (double)opt_states(4, 1);
-    geometry_msgs::msg::TwistStamped cmd_vel;
-    cmd_vel.twist.linear.x = opt_vel_linear_for_k_1;
-    cmd_vel.twist.angular.z = opt_vel_angular_for_k_1;
+  // solving MPC problem
+  double qz = poseInMap.pose.orientation.z;
+  double qw = poseInMap.pose.orientation.w;
+  double heading_angle = 0.0;
+  if(qz > 0.0)
+    heading_angle = 2.0 * acos(qw);
+  else
+    heading_angle = -2.0 * acos(qw);
+  std::vector<casadi::DM> solver_inputs = {};
+  std::vector<casadi::DM> solver_outputs = {};
+  casadi::DM initial_state = casadi::DM::zeros(5);
+  initial_state(0) = poseInMap.pose.position.x;
+  initial_state(1) = poseInMap.pose.position.y;
+  initial_state(2) = heading_angle;
+  initial_state(3) = init_vel_linear;
+  initial_state(4) = init_vel_angular;
+  casadi::DM reference_points = casadi::DM::ones(2, length_prediction_horizon + 1);
+  for(int k=0; k<(length_prediction_horizon+1); k++){
+    reference_points(0,k) = referencePoses.poses[k].pose.position.x;
+    reference_points(1,k) = referencePoses.poses[k].pose.position.y;
+  }
+  solver_inputs = {initial_state, reference_points, states_ig, control_inputs_ig, w_k};
+  mpcSolver_.call(solver_inputs, solver_outputs);
+  casadi::DM opt_control_inputs = solver_outputs[0];
+  casadi::DM opt_states = solver_outputs[1];
+  casadi::DM next_states_ig = solver_outputs[2];
+  casadi::DM next_control_inputs_ig = solver_outputs[3];
+  double opt_vel_linear_for_k_1  = (double)opt_states(3, 1);
+  double opt_vel_angular_for_k_1 = (double)opt_states(4, 1);
+  geometry_msgs::msg::TwistStamped cmd_vel;
+  cmd_vel.twist.linear.x = opt_vel_linear_for_k_1;
+  cmd_vel.twist.angular.z = opt_vel_angular_for_k_1;
 
-    // prepare for next cycle
-    states_ig = next_states_ig;
-    control_inputs_ig = next_control_inputs_ig;
-    init_vel_linear = opt_vel_linear_for_k_1;
-    init_vel_angular = opt_vel_angular_for_k_1;
+  // prepare for next cycle
+  states_ig = next_states_ig;
+  control_inputs_ig = next_control_inputs_ig;
+  init_vel_linear = opt_vel_linear_for_k_1;
+  init_vel_angular = opt_vel_angular_for_k_1;
 
-    // convert and publish local plan
-    nav_msgs::msg::Path local_plan;
-    for(int k=0; k<(length_prediction_horizon+1); k++){
-      geometry_msgs::msg::PoseStamped pose;
-      pose.header.frame_id = "map";
-      pose.header.stamp = node_.lock()->get_clock()->now();
-      pose.pose.position.x = (double)opt_states(0,k);
-      pose.pose.position.y = (double)opt_states(1,k);
-      double heading_angle = (double)opt_states(3,k);
-      pose.pose.orientation.w = cos(heading_angle/2.0);
-      pose.pose.orientation.w = sin(heading_angle/2.0);
-      local_plan.poses.push_back(pose);
-    }
-    local_plan.header.frame_id = "map";
-    local_plan.header.stamp = node_.lock()->get_clock()->now();
-    local_path_pub->publish(local_plan);
+  // convert and publish local plan
+  nav_msgs::msg::Path local_plan;
+  for(int k=0; k<(length_prediction_horizon+1); k++){
+    geometry_msgs::msg::PoseStamped pose;
+    pose.header.frame_id = "map";
+    pose.header.stamp = node_.lock()->get_clock()->now();
+    pose.pose.position.x = (double)opt_states(0,k);
+    pose.pose.position.y = (double)opt_states(1,k);
+    double heading_angle = (double)opt_states(3,k);
+    pose.pose.orientation.w = cos(heading_angle/2.0);
+    pose.pose.orientation.w = sin(heading_angle/2.0);
+    local_plan.poses.push_back(pose);
+  }
+  local_plan.header.frame_id = "map";
+  local_plan.header.stamp = node_.lock()->get_clock()->now();
+  local_path_pub->publish(local_plan);
 
-    // publish and log computation time
-    std::chrono::steady_clock::time_point end_cycle = std::chrono::steady_clock::now();
-    auto computation_time = std::chrono::duration_cast<std::chrono::microseconds>(end_cycle - begin_cycle).count();
-    RCLCPP_INFO(logger_, "computation time of whole MPC cycle: %3.1f ms", int(computation_time) * 1e-3);
-    std_msgs::msg::Float64 computation_time_msg;
-    computation_time_msg.data = int(computation_time) * 1e-6;
-    computation_time_pub_->publish(computation_time_msg);
+  // publish and log computation time
+  std::chrono::steady_clock::time_point end_cycle = std::chrono::steady_clock::now();
+  auto computation_time = std::chrono::duration_cast<std::chrono::microseconds>(end_cycle - begin_cycle).count();
+  RCLCPP_INFO(logger_, "computation time of whole MPC cycle: %3.1f ms", int(computation_time) * 1e-3);
+  std_msgs::msg::Float64 computation_time_msg;
+  computation_time_msg.data = int(computation_time) * 1e-6;
+  computation_time_pub_->publish(computation_time_msg);
 
-    // wait if computation was faster than expected
-    if (compensate_computation_time)
+  // wait if computation was faster than expected
+  if(compensate_computation_time){
+    std::chrono::microseconds expected_computation_time_duration((int)(expected_computation_time / (1e-6)));
+    std::this_thread::sleep_until(begin_cycle + expected_computation_time_duration);
+    // RCLCPP_INFO(logger_, "cycle time of whole MPC cycle: %3.1f ms", int(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - begin_cycle).count())*1e-3);
+  }else{
+    // nothing
+  }
+  return cmd_vel;
+}
+
+void PurePursuitIIC::setPlan(const nav_msgs::msg::Path &path){
+  global_pub_->publish(path);
+  global_plan_ = path;
+}
+
+void PurePursuitIIC::setSpeedLimit(const double &, const bool &){
+  RCLCPP_INFO(logger_, "Method setSpeedLimit() is not yet implemented for nav2-controller-plugin of type nav2_iic::PurePursuitIIC");
+}
+
+void PurePursuitIIC::store_waypoints(const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Request::SharedPtr request, const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Response::SharedPtr response){
+  waypoints = request->waypoints;
+}
+
+void PurePursuitIIC::getReferencePosesFromGlobalPlan(const geometry_msgs::msg::PoseStamped &poseInMap, nav_msgs::msg::Path &referencePoses) const{
+  // get relevant poses of global_plan_ corresponding to the steps of the prediction horizon, that would lead to the desired_velocity
+  int planLength = global_plan_.poses.size();
+  /** find the closest pose of the global plan to the current pose.
+    This is the reference position for k=0
+  */  
+  int indexClosest = 0;
+  double smallestDist = 1e9;
+  bool stop = false;
+  for (int i = 0; ((i < planLength) & (!stop)); i++){
+    double dist = nav2_util::geometry_utils::euclidean_distance(global_plan_.poses[i].pose, poseInMap.pose);
+    if (dist < smallestDist)
     {
-      std::chrono::microseconds expected_computation_time_duration((int)(expected_computation_time / (1e-6)));
-      std::this_thread::sleep_until(begin_cycle + expected_computation_time_duration);
-      // RCLCPP_INFO(logger_, "cycle time of whole MPC cycle: %3.1f ms", int(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - begin_cycle).count())*1e-3);
-    }
-
-    return cmd_vel;
+      indexClosest = i;
+      smallestDist = dist;
+    } else if(dist > 1.5*smallestDist)
+    // I can stop the search, if the distance gets larger again.
+    stop = true;
   }
-
-  void PurePursuitIIC::setPlan(const nav_msgs::msg::Path &path)
-  {
-    global_pub_->publish(path);
-    global_plan_ = path;
-  }
-
-  void PurePursuitIIC::setSpeedLimit(const double & /*speed_limit*/, const bool & /*percentage*/)
-  {
-    RCLCPP_INFO(
-        logger_,
-        "Method setSpeedLimit() is not yet implemented for nav2-controller-plugin of type nav2_iic::PurePursuitIIC");
-  }
-
-  void PurePursuitIIC::store_waypoints(const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Request::SharedPtr request, const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Response::SharedPtr response)
-  {
-    waypoints = request->waypoints;
-    // RCLCPP_INFO(logger_, "Got a list of waypoints of length %i", (int)waypoints.poses.size());
-  }
-
-  void PurePursuitIIC::getReferencePosesFromGlobalPlan(
-      const geometry_msgs::msg::PoseStamped &poseInMap,
-      nav_msgs::msg::Path &referencePoses) const
-  {
-    // get relevant poses of global_plan_ corresponding to the steps of the prediction horizon, that would lead to the desired_velocity
-    int planLength = global_plan_.poses.size();
-
-    // TODO: throw exception (or log error), if global_plan_.header.frame_id != "map"
-
-    // find the closest pose of the global plan to the current pose. This is the reference position for k=0
-    int indexClosest = 0;
-    double smallestDist = 1e9;
-    bool stop = false;
-    for (int i = 0; ((i < planLength) & (!stop)); i++)
-    {
-      double dist = nav2_util::geometry_utils::euclidean_distance(global_plan_.poses[i].pose, poseInMap.pose);
-      if (dist < smallestDist)
-      {
-        indexClosest = i;
-        smallestDist = dist;
-      } else if(dist > 1.5*smallestDist)
-      // I can stop the search, if the distance gets larger again.
-      stop = true;
-  }
-
   //fill up referencePoses with poses, so that the distance between them matches the desired distance
   referencePoses.header.frame_id = "map";
   referencePoses.poses.push_back(global_plan_.poses[indexClosest]); // reference position for k=0
@@ -323,74 +281,47 @@ namespace nav2_iic{
     if(path_length > k * desired_distance){
       referencePoses.poses.push_back(global_plan_.poses[i]);
       k++;
+    }else{
+      // nothing
     }
   }
-  while(referencePoses.poses.size() < (unsigned long int)length_prediction_horizon + 1){ // if global_plan_ is too short, fill up until we have N+1 reference points
+  // if global_plan_ is too short, fill up until we have N+1 reference points
+  while(referencePoses.poses.size() < (unsigned long int)length_prediction_horizon + 1){ 
     referencePoses.poses.push_back(global_plan_.poses[planLength-1]);
   }
-  
   relevant_poses_of_global_plan_pub_->publish(referencePoses);
 }
 
 
-bool PurePursuitIIC::transformPose(
-  const std::shared_ptr<tf2_ros::Buffer> tf,
-  const std::string frame,
-  const geometry_msgs::msg::PoseStamped & in_pose,
-  geometry_msgs::msg::PoseStamped & out_pose,
-  const rclcpp::Duration & transform_tolerance
-) const
-{
+bool PurePursuitIIC::transformPose(const std::shared_ptr<tf2_ros::Buffer> tf, const std::string frame, const geometry_msgs::msg::PoseStamped & in_pose, geometry_msgs::msg::PoseStamped & out_pose, const rclcpp::Duration & transform_tolerance) const{
   // Implementation taken as is fron nav_2d_utils in nav2_dwb_controller
-
   if (in_pose.header.frame_id == frame) {
     out_pose = in_pose;
     return true;
   }
-
   try {
     tf->transform(in_pose, out_pose, frame);
     return true;
-  } catch (tf2::ExtrapolationException & ex) {
+  } catch (tf2::ExtrapolationException & ex){
     auto transform = tf->lookupTransform(
       frame,
       in_pose.header.frame_id,
       tf2::TimePointZero
     );
-    if (
-      (rclcpp::Time(in_pose.header.stamp) - rclcpp::Time(transform.header.stamp)) >
-      transform_tolerance)
-    {
-      RCLCPP_ERROR(
-        rclcpp::get_logger("tf_help"),
-        "Transform data too old when converting from %s to %s",
-        in_pose.header.frame_id.c_str(),
-        frame.c_str()
-      );
-      RCLCPP_ERROR(
-        rclcpp::get_logger("tf_help"),
-        "Data time: %ds %uns, Transform time: %ds %uns",
-        in_pose.header.stamp.sec,
-        in_pose.header.stamp.nanosec,
-        transform.header.stamp.sec,
-        transform.header.stamp.nanosec
-      );
+    if ((rclcpp::Time(in_pose.header.stamp) - rclcpp::Time(transform.header.stamp)) > transform_tolerance){
+      RCLCPP_ERROR(rclcpp::get_logger("tf_help"), "Transform data too old when converting from %s to %s", in_pose.header.frame_id.c_str(), frame.c_str());
+      RCLCPP_ERROR(rclcpp::get_logger("tf_help"), "Data time: %ds %uns, Transform time: %ds %uns", in_pose.header.stamp.sec, in_pose.header.stamp.nanosec, transform.header.stamp.sec, transform.header.stamp.nanosec);
       return false;
-    } else {
+    }else{
       tf2::doTransform(in_pose, out_pose, transform);
       return true;
     }
-  } catch (tf2::TransformException & ex) {
-    RCLCPP_ERROR(
-      rclcpp::get_logger("tf_help"),
-      "Exception in transformPose: %s",
-      ex.what()
-    );
+  }catch(tf2::TransformException & ex){
+    RCLCPP_ERROR(rclcpp::get_logger("tf_help"), "Exception in transformPose: %s", ex.what());
     return false;
   }
   return false;
 }
-
 } // namespace nav2_iic
 
 // Register this controller as a nav2_core plugin

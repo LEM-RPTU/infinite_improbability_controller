@@ -1,7 +1,7 @@
 #include "iic_pure_pursuit/mpc_problem.hpp"
 
 namespace mpc_problem{
-bool create_mpc_problem(MPCParameters mpc_params, std::string python_script_path, rclcpp::Logger logger){
+bool create_mpc_problem(MPCParameters mpc_params, std::string python_script_path){
     std::string python_args = "";
     if(mpc_params.use_runge_kutta_4){
         python_args += " --use_rk4";
@@ -34,10 +34,8 @@ bool create_mpc_problem(MPCParameters mpc_params, std::string python_script_path
     //
     int returnCode = system(("python3 "+python_file_with_arguments).c_str());
     if (returnCode != 0){
-        RCLCPP_FATAL(logger, "Something went wrong while calling: %s", python_file_with_arguments.c_str());
         return false;
     }else{
-        RCLCPP_INFO(logger, "Successfully called %s to create MPC problem", python_script_path.c_str());
         return true;
     }
 }

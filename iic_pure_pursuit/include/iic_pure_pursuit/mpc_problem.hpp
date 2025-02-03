@@ -26,7 +26,7 @@ struct MPCParameters {
     bool use_max_cpu_time;  
     std::string output_file; 
 };
-bool create_mpc_problem(MPCParameters mpc_params, std::string python_script_path, rclcpp::Logger logger);
+bool create_mpc_problem(MPCParameters mpc_params, std::string python_script_path);
 casadi::Function load_mpc_problem(std::string casadi_file_path);
 std::string num_2_str(double num);
 } // namespace mpc_problem
