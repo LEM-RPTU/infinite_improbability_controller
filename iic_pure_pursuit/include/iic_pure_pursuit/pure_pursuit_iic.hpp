@@ -12,6 +12,7 @@
 #include <sstream>
 #include <chrono>
 #include <cstring>
+#include <filesystem>
 
 // git submodule, built from source
 #include <casadi/casadi.hpp>
@@ -27,7 +28,6 @@
 #include "std_msgs/msg/float64.hpp"
 #include "nav2_iic_interfaces/srv/give_waypoints_to_mpc.hpp"
 #include "nav_msgs/msg/path.hpp"
-#include "var_predictor_interfaces/msg/path_with_cov_array.hpp" 
 #include "nav2_iic_interfaces/srv/mpc_calculation.hpp"
 // Controller Specifics
 #include "nav2_core/controller.hpp"
@@ -36,16 +36,15 @@
 
 // local headers
 #include "matrix_conversions.hpp"
-#include "string_utility.hpp"
+#include "mpc_problem.hpp"
 
-namespace nav2_iic
-{
+namespace nav2_iic{
 
 class PurePursuitIIC : public nav2_core::Controller
 {
 public:
   PurePursuitIIC() = default;            // Contructor
-  ~PurePursuitIIC() override = default;  // Destructor
+  ~PurePursuitIIC() noexcept override = default;  // Destructor
   
   // Method 1: Configure : Initializes the controller with specific parameters.
   void configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr & parent, std::string name, std::shared_ptr<tf2_ros::Buffer> tf, std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros) override;
@@ -132,6 +131,7 @@ protected:
   double w_radius;
   double w_avoid_getting_stuck;
   double w_k_at_waypoints;
+  std::string output_file;
 
   casadi::Function mpcSolver_;
 };

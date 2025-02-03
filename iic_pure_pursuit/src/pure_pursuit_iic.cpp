@@ -2,16 +2,16 @@
 
 namespace nav2_iic{
 
-  // Fucntion (Nethod) Implementation
+  // Function (Method) Implementation
   void PurePursuitIIC::configure(
     const rclcpp_lifecycle::LifecycleNode::WeakPtr &parent, std::string name, std::shared_ptr<tf2_ros::Buffer> tf, std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros){
       node_ = parent; 
       auto node = node_.lock();
 
-      costmap_ros_ = costmap_ros;  // Assigning the Class varaibles a value
+      costmap_ros_ = costmap_ros;  // Assigning the Class variables a value
       tf_ = tf;                    // tf and costmap_ros are parameters passed into the class variable (with a trailing _)
       plugin_name_ = name;
-      logger_ = node->get_logger(); //its calling the logger method from the parent LCnode or class in .hpp file 
+      logger_ = node->get_logger(); //it's calling the logger method from the parent LCnode or class in .hpp file 
       clock_ = node->get_clock();   // -> is used to access through a pointer, instead it would be node.get_logger 
 
       // general parameters
@@ -22,6 +22,7 @@ namespace nav2_iic{
       nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".use_max_cpu_time", rclcpp::ParameterValue(true));
       nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".compensate_computation_time", rclcpp::ParameterValue(true));
       nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".expected_computation_time", rclcpp::ParameterValue(50e-3));
+      nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".output_file", rclcpp::ParameterValue("mpc_problem"));
       node->get_parameter("controller_frequency", controller_frequency);
       mpc_cycle_time = 1.0 / controller_frequency;
       double transform_tolerance;
@@ -32,7 +33,6 @@ namespace nav2_iic{
       node->get_parameter(plugin_name_ + ".use_max_cpu_time", use_max_cpu_time);
       node->get_parameter(plugin_name_ + ".compensate_computation_time", compensate_computation_time);
       node->get_parameter(plugin_name_ + ".expected_computation_time", expected_computation_time);
-
       // Parameters, that we give to the casadi-solver
       nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".state_const_tolerance", rclcpp::ParameterValue(1.0e-9));
       nav2_util::declare_parameter_if_not_declared(node, plugin_name_ + ".desired_velocity", rclcpp::ParameterValue(0.5));
@@ -60,44 +60,45 @@ namespace nav2_iic{
       node->get_parameter(plugin_name_ + ".w_radius", w_radius);
       node->get_parameter(plugin_name_ + ".w_avoid_getting_stuck", w_avoid_getting_stuck);
       node->get_parameter(plugin_name_ + ".w_k_at_waypoints", w_k_at_waypoints);
+      node->get_parameter(plugin_name_ + ".output_file", output_file);
 
-      // TODO: make maximum velocity (scalar) and reference velocity (vector with dimension N+1) cadadi-parameters. 
+      // TODO: make maximum velocity (scalar) and reference velocity (vector with dimension N+1) casadi-parameters. 
       // I want to set the max at runtime. Furthermore the reference should not be larger than max and become 
       // 0 for where we reach the goal pose.
 
+      mpc_problem::MPCParameters mpc_parameters;
+      mpc_parameters.prediction_horizon = length_prediction_horizon;
+      mpc_parameters.state_const_tolerance = state_const_tolerance;
+      mpc_parameters.desired_velocity = desired_velocity;
+      mpc_parameters.max_linear_velocity = max_linear_velocity;
+      mpc_parameters.max_angular_velocity = max_angular_velocity;
+      mpc_parameters.max_linear_acceleration = max_linear_acceleration;
+      mpc_parameters.max_angular_acceleration = max_angular_acceleration;
+      mpc_parameters.weight_position = w_pos;
+      mpc_parameters.weight_linear_velocity = w_lin_vel;
+      mpc_parameters.weight_linear_acceleration = w_lin_acc;
+      mpc_parameters.weight_angular_acceleration = w_ang_acc;
+      mpc_parameters.weight_radius = w_radius;
+      mpc_parameters.weight_avoid_getting_stuck = w_avoid_getting_stuck;
+      mpc_parameters.weight_k_at_waypoints = w_k_at_waypoints;
+      mpc_parameters.mpc_cycle_time = mpc_cycle_time;
+      mpc_parameters.use_runge_kutta_4 = use_rk4;
+      mpc_parameters.use_max_cpu_time = use_max_cpu_time;
+      mpc_parameters.output_file = output_file;
 
-      RCLCPP_INFO(logger_, "Calling python script to create MPC problem");
-      std::string iic_pure_pursuit_share = ament_index_cpp::get_package_share_directory("iic_pure_pursuit");
-      std::string python_script_path = iic_pure_pursuit_share + "/../../lib/iic_pure_pursuit/create_mpc_problem.py";
-      std::string python_args = "";
-      python_args += " --mpc_cycle_time " + num_2_str(mpc_cycle_time);
-      if(use_rk4)
-          python_args += " --use_rk4";
-      if(use_max_cpu_time)
-          python_args += " --use_max_cpu_time";
-      python_args += " --length_prediction_horizon " + num_2_str(length_prediction_horizon);
-      python_args += " --state_const_tolerance " + num_2_str(state_const_tolerance);
-      python_args += " --desired_velocity " + num_2_str(desired_velocity);
-      python_args += " --max_linear_velocity " + num_2_str(max_linear_velocity);
-      python_args += " --max_angular_velocity " + num_2_str(max_angular_velocity);
-      python_args += " --max_linear_acceleration " + num_2_str(max_linear_acceleration);
-      python_args += " --max_angular_acceleration " + num_2_str(max_angular_acceleration);
-      python_args += " --w_pos " + num_2_str(w_pos);
-      python_args += " --w_lin_vel " + num_2_str(w_lin_vel);
-      python_args += " --w_lin_acc " + num_2_str(w_lin_acc);
-      python_args += " --w_ang_acc " + num_2_str(w_ang_acc);
-      python_args += " --w_radius " + num_2_str(w_radius);
-      python_args += " --w_avoid_getting_stuck " + num_2_str(w_avoid_getting_stuck);
-      int returnCode = system(("python3 "+python_script_path+python_args).c_str());
-      if (returnCode != 0)
-        RCLCPP_FATAL(logger_, "Something went wrong while calling the Python script to generate the mpc problem using casadi.");
-      else
-        RCLCPP_INFO(logger_, "Successfully called python script to create MPC problem");
-      casadi::SX a = casadi::SX::sym("a");
-      casadi::Function loadFunc("loadFunc", {a}, {10*a}); //an arbitrary function just for loading another function
-      mpcSolver_ = loadFunc.load(iic_pure_pursuit_share+"/mpc_problem.casadi");
-      RCLCPP_INFO(logger_, "Successfully loaded MPC problem from serialized casadi object.");
-
+      std::filesystem::path iic_pure_pursuit_share = std::filesystem::path(ament_index_cpp::get_package_share_directory("iic_pure_pursuit"));
+      std::filesystem::path python_script_dir = std::filesystem::path("python_casadi");
+      std::filesystem::path python_file = std::filesystem::path("create_mpc_problem.py");
+      std::filesystem::path script_path = iic_pure_pursuit_share / python_script_dir / python_file;
+      std::filesystem::path casadi_file = std::filesystem::path(output_file + ".casadi");
+      std::filesystem::path casadi_file_path = iic_pure_pursuit_share / python_script_dir / casadi_file;
+      bool success_saving_mpc_problem = mpc_problem::create_mpc_problem(mpc_parameters, script_path.string(), logger_);
+      if(success_saving_mpc_problem){
+        mpcSolver_ = mpc_problem::load_mpc_problem(casadi_file_path.string());
+      }else{
+        RCLCPP_FATAL(logger_, "Could not create casadi function file saving to %s", script_path.string().c_str());
+      }
+      
       // Creating Publishers and Service
       global_pub_ = node->create_publisher<nav_msgs::msg::Path>("received_global_plan", 1);
       relevant_poses_of_global_plan_pub_ = node->create_publisher<nav_msgs::msg::Path>("relevant_poses_of_global_plan", 1);
@@ -114,8 +115,7 @@ namespace nav2_iic{
       control_inputs_ig = casadi::DM::zeros(2, length_prediction_horizon);
     }
 
-  void PurePursuitIIC::cleanup()
-  {
+  void PurePursuitIIC::cleanup(){
     RCLCPP_INFO(
         logger_,
         "Cleaning up controller: %s of type nav2_iic::PurePursuitIIC",
@@ -125,8 +125,7 @@ namespace nav2_iic{
     computation_time_pub_.reset();
   }
 
-  void PurePursuitIIC::activate()
-  {
+  void PurePursuitIIC::activate(){
     RCLCPP_INFO(
         logger_,
         "Activating controller: %s of type nav2_iic::PurePursuitIIC\"  ",
@@ -136,8 +135,7 @@ namespace nav2_iic{
     computation_time_pub_->on_activate();
   }
 
-  void PurePursuitIIC::deactivate()
-  {
+  void PurePursuitIIC::deactivate(){
     RCLCPP_INFO(
         logger_,
         "Dectivating controller: %s of type nav2_iic::PurePursuitIIC\"  ",

@@ -5,6 +5,8 @@ from casadi.tools import *
 import numpy as np
 import yaml
 import os
+import sys
+import argparse
 
 # attention: indexing of SX like in numpy (not like in casadi with matlab) [firstEntry : (lastEntry+1)]
 # common function for casadi: vertcat, horzcat, reshape, transpose, .size, SX.ones, SX.zeros, SX.eye, diag(SX([3, 5])), operator @ for matrix multiplication
@@ -21,34 +23,11 @@ def reshape_to_n_rows(casadi_sx, number_row):
     number_col = num_elements // number_row
     return reshape(casadi_sx, number_row, number_col)
 
-def create_mpc_problem(param_reader, logger):
 
-    ## read parameter ------------------------------------------------------------------------------------------------------------------------------
-    mpc_cycle_time = 1.0 / param_reader.get_controller_frequency()
-    consider_dynamic_obstacles = param_reader.get_param('consider_dynamic_obstacles')
-    number_dym_obstacles = param_reader.get_param('number_dym_obstacles')
-    scaling_ellipse_ref = param_reader.get_param('scaling_ellipse_ref')
-    d_min = param_reader.get_param('d_min')
-    use_rk4 = param_reader.get_param('use_rk4')
-    use_max_cpu_time = param_reader.get_param('use_max_cpu_time')
-    length_prediction_horizon = param_reader.get_param('length_prediction_horizon')
-    state_const_tolerance = param_reader.get_param('state_const_tolerance')
-    desired_velocity = param_reader.get_param('desired_velocity')
-    max_linear_velocity = param_reader.get_param('max_linear_velocity')
-    max_angular_velocity = param_reader.get_param('max_angular_velocity')
-    max_linear_acceleration = param_reader.get_param('max_linear_acceleration')
-    max_angular_acceleration = param_reader.get_param('max_angular_acceleration')
-    w_pos = param_reader.get_param('w_pos')
-    w_lin_vel = param_reader.get_param('w_lin_vel')
-    w_lin_acc = param_reader.get_param('w_lin_acc')
-    w_ang_acc = param_reader.get_param('w_ang_acc')
-    w_radius = param_reader.get_param('w_radius')
-    w_scaling = param_reader.get_param('w_scaling')
-    w_soft_constraint_tol_so = param_reader.get_param('w_soft_constraint_tol_so')
-    w_avoid_getting_stuck = param_reader.get_param('w_avoid_getting_stuck')
-    consider_static_obstacles = param_reader.get_param('consider_static_obstacles')
-    number_static_obst = param_reader.get_param('number_static_obst')
-    d_min_to_static_obstacles = param_reader.get_param('d_min_to_static_obstacles')
+
+def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_prediction_horizon, state_const_tolerance, desired_velocity, max_linear_velocity,
+                       max_angular_velocity, max_linear_acceleration, max_angular_acceleration, w_pos, w_lin_vel, w_lin_acc, w_ang_acc, w_radius, w_avoid_getting_stuck, output_file):
+
 
 
 
@@ -97,49 +76,15 @@ def create_mpc_problem(param_reader, logger):
 
     reference_points = SX.sym('reference_points', 2, N+1) # for k = 0 ... N
 
-    # regarding dynamic obstacles (do):
-    # do_positions = [] # structure: do_positions[dynamic_obstacle_number][k] is a 2x1 casadi.SX with x and y position of obstacle estimation
-    # do_rotation_matrices = []
-    # do_eig_values = []
-    # do_positions_2D = SX.sym('unnused_name', 2, 0) # structure: same as above, but all stacked horizontally in one large 2-dimensional casadi.SX
-    # do_rotation_matrices_2D = SX.sym('unnused_name', 2, 0)
-    # do_eig_values_2D = SX.sym('unnused_name', 2, 0)
-    # for do_num in range(number_dym_obstacles):
-    #     p_of_one_do = []
-    #     r_of_one_do = []
-    #     e_of_one_do = []
-    #     for k in range(N+1): # k = 0 ... N
-    #         p = SX.sym('do_position_'+str(do_num)+'_'+str(k), 2, 1)
-    #         r = SX.sym('do_rotation_matrix_'+str(do_num)+'_'+str(k), 2, 2)
-    #         e = SX.sym('do_eigen_values_'+str(do_num)+'_'+str(k), 2, 1)
-    #         p_of_one_do.append(p)
-    #         r_of_one_do.append(r)
-    #         e_of_one_do.append(e)
-    #         do_positions_2D = horzcat(do_positions_2D, p)
-    #         do_rotation_matrices_2D = horzcat(do_rotation_matrices_2D, r)
-    #         do_eig_values_2D = horzcat(do_eig_values_2D, e)
-    #     do_positions.append(p_of_one_do)
-    #     do_rotation_matrices.append(r_of_one_do)
-    #     do_eig_values.append(e_of_one_do)
-    scaling_ellipse = SX.sym('scaling_ellipse') # scaling factor s of the forecast region (which has the form of an ellipse)
-    soft_constraint_tol_so = SX.sym('soft_constraint_tol_so')
     w_k = SX.sym('w_k', 1, N+1)
-
-    so_positions = SX.sym('so_positions', 2, number_static_obst)
 
     initial_state = states[:, 0]
     states_except_initial = states[:, 1:]
     opt_var = vertcat(reshape_to_n_columns(states_except_initial, 1),
-                      reshape_to_n_columns(control_inputs, 1),
-                      scaling_ellipse,
-                      soft_constraint_tol_so)
+                      reshape_to_n_columns(control_inputs, 1),)
     param = vertcat(initial_state,
                     reshape_to_n_columns(reference_points, 1),
-                    # reshape_to_n_columns(do_positions_2D, 1),
-                    # reshape_to_n_columns(do_rotation_matrices_2D, 1),
-                    # reshape_to_n_columns(do_eig_values_2D, 1),
-                    reshape_to_n_columns(w_k, 1),
-                    reshape_to_n_columns(so_positions, 1))
+                    reshape_to_n_columns(w_k, 1))
 
 
 
@@ -171,31 +116,6 @@ def create_mpc_problem(param_reader, logger):
         glb.append(-max_angular_acceleration)
         gub.append(max_angular_acceleration)
 
-    # forecast regions of dynamic obstacles
-    # if(consider_dynamic_obstacles):
-    #     for obst_num in range(number_dym_obstacles):
-    #         for k in range(1, N+1): # k = 1 ... N
-    #             M1 = diag(horzcat(1/(sqrt(do_eig_values[obst_num][k][0])*scaling_ellipse+d_min)**2,
-    #                             1/(sqrt(do_eig_values[obst_num][k][1])*scaling_ellipse+d_min)**2))
-    #             M0 = do_rotation_matrices[obst_num][k] @ M1 @ (do_rotation_matrices[obst_num][k].T)
-    #             v = positions[:,k] - do_positions[obst_num][k]
-    #             g = vertcat(g, (v.T) @ M0 @ v )
-    #             glb.append(1.0)
-    #             gub.append(1e12) # inf
-    #             # TODO: is it possible to express glb and gub as numpy-arrays to use +/-np.inf for unused bounds?
-    #             # TODO: use the centre of the bot instead of 'positions', which needs to be expressed using 'positions', 'heading_angle' and an offset (given in the forward driving direction)
-    
-    # static obstacles (based on lidar)
-    if(consider_static_obstacles):
-        # otherwise the parameter 'so_positions' is given to the solver (with meaningless values) and simply not used
-        for k in range(1, N+1, 3): # k = 1, 4, 7, ... N
-            for so_number in range(0, number_static_obst, 4): # so_number = 0, 4, 8, ... number_static_obst
-                so = so_positions[:, so_number]
-                p = positions[:, k]
-                dist = sqrt( (p[0]-so[0])**2 + (p[1]-so[1])**2 )
-                g = vertcat(g, dist + soft_constraint_tol_so) # TODO: use soft constraints here
-                glb.append(d_min_to_static_obstacles)
-                gub.append(1e12) # inf
 
 
 
@@ -223,12 +143,6 @@ def create_mpc_problem(param_reader, logger):
         # want a panelty on 1/radius (and I may not devide by 0)
         cost += w_radius * (angular_velocities[k]**2) / (linear_velocities[k]**2 +1e-3)  # This implementation of it prevents the robot from turning without moving forward. Is that good?
 
-    # scaling factor of ellipse (of combined forecast regions of dynamic obstacles)
-    cost += N * w_scaling * (scaling_ellipse - scaling_ellipse_ref)**2
-
-    # soft constraints for static obstacles
-    cost += N * w_soft_constraint_tol_so * (soft_constraint_tol_so)**2
-
     # avoid problem of getting stuck, if the reference position for k=1 is to the side of the robot at a 90° angle to heading angle. In that case,
     # the robot would consider not moving until k=1 to be the best option, since it can't drive sideways.
     direction_vector_to_x_ref_k1 = reference_points[:,1] - positions[:,0]
@@ -239,8 +153,7 @@ def create_mpc_problem(param_reader, logger):
     cost += w_avoid_getting_stuck * N * 1/(2.0*cos_angle_between_vec**2 + 0.1*fabs(angular_velocities[1]) + 1e-6)**2
     # TODO: This could cause problems, if I deviade from the reference to move around a forecast region. Then the MPC would be also forced to rotate, which doesn't make much sense. I should add + fabs(linear_velocities[0]) in the denominator. Alternative: set w_avoid_getting_stuck to 0, if none of the first few references is a waypoint.
 
-    # penalty on driving backward
-    # TODO
+    # TODO: penalty on driving backward
 
 
 
@@ -257,55 +170,96 @@ def create_mpc_problem(param_reader, logger):
 
 
     ## function, that calls solver------------------------------------------------------------------------------------------------------------------
+    # nomenclature: '_in' are inputs to the mpc_cycle_func; '_ig' is the initial guess; 'opt_' is optimal (result of optimization)
     initial_state_in = MX.sym('initial_state_in', state_dim)
     reference_points_in = MX.sym('reference_points_in', 2, N+1)
     states_ig = MX.sym('states_ig', state_dim, N+1)
+    states_except_initial_ig = states_ig[:, 1:]
     control_inputs_ig = MX.sym('control_inputs_ig', control_input_dim, N)
-    # do_positions_2D_in = MX.sym('unnused_name', 2, 0)
-    # do_rotation_matrices_2D_in = MX.sym('unnused_name', 2, 0)
-    # do_eig_values_2D_in = MX.sym('unnused_name', 2, 0)
-    # for do_num in range(number_dym_obstacles):
-    #     for k in range(N+1): # k = 0 ... N
-    #         p_in = MX.sym('do_position_'+str(do_num)+'_'+str(k)+'_in', 2, 1)
-    #         r_in = MX.sym('do_rotation_matrix_'+str(do_num)+'_'+str(k)+'_in', 2, 2)
-    #         e_in = MX.sym('do_eigen_values_'+str(do_num)+'_'+str(k)+'_in', 2, 1)
-    #         do_positions_2D_in = horzcat(do_positions_2D_in, p_in)
-    #         do_rotation_matrices_2D_in = horzcat(do_rotation_matrices_2D_in, r_in)
-    #         do_eig_values_2D_in = horzcat(do_eig_values_2D_in, e_in)
     w_k_in = MX.sym('w_k_in', 1, N+1)
-    so_positions_in = MX.sym('so_positions_in', 2, number_static_obst)
 
-    init_guess = vertcat(reshape_to_n_columns(states_ig[:, 1:], 1),
-                         reshape_to_n_columns(control_inputs_ig, 1),
-                         scaling_ellipse_ref,
-                         MX(0.0))
+    init_guess = vertcat(reshape_to_n_columns(states_except_initial_ig, 1),
+                         reshape_to_n_columns(control_inputs_ig, 1),)
     param_in = vertcat(initial_state_in,
                        reshape_to_n_columns(reference_points_in, 1),
-                    #    reshape_to_n_columns(do_positions_2D_in, 1),
-                    #    reshape_to_n_columns(do_rotation_matrices_2D_in, 1),
-                    #    reshape_to_n_columns(do_eig_values_2D_in, 1),
-                       reshape_to_n_columns(w_k_in, 1),
-                       reshape_to_n_columns(so_positions_in, 1))
+                       reshape_to_n_columns(w_k_in, 1))
     
+    # sybolicly call the solver
     sym_result = solver(x0=init_guess, lbg=glb, ubg=gub, p=param_in)
     sym_opt = sym_result["x"]
 
-    first_entry_control_input = state_dim*N
-    entry_scaling_ellipse = first_entry_control_input + control_input_dim * N
-    opt_states_except_initial = reshape_to_n_rows(sym_opt[ 0 : first_entry_control_input ], state_dim)
+    # seperating the result from casadi into its parts (has to be done in the same order as 'opt_var' was constructed)
+    def take_from_beginning_of_result_and_reshape_to_column_major_matrix(sym_opt, size):
+        number_entries = size[0] * size[1]
+        return_vector = sym_opt[0:number_entries]
+        rest_of_sym_opt = sym_opt[number_entries:]
+        return_matrix = reshape(return_vector, size[0], size[1])
+        return (return_matrix, rest_of_sym_opt)
+    opt_states_except_initial, sym_opt = take_from_beginning_of_result_and_reshape_to_column_major_matrix(sym_opt, states_except_initial.size())
+    opt_control_inputs, sym_opt        = take_from_beginning_of_result_and_reshape_to_column_major_matrix(sym_opt, control_inputs.size())
+    rest_size_of_sym_opt = sym_opt.size()[0]
+    if(rest_size_of_sym_opt != 0):
+        raise Exception("After seperating 'sym_opt' into its components, the has to be nothing left in 'sym_opt'")
     opt_states = horzcat(initial_state_in, opt_states_except_initial)
-    opt_control_inputs = reshape_to_n_rows(sym_opt[ first_entry_control_input : entry_scaling_ellipse], control_input_dim)
-    opt_scaling_ellipse = sym_opt[entry_scaling_ellipse]
-    opt_soft_constraint_tol_so = sym_opt[entry_scaling_ellipse + 1]
+
+    # create initial guess for next cycle
     next_states_ig = horzcat(opt_states[:, 1:], opt_states[:, -1]) # shift result to get initial guess of next cycle
     next_control_inputs_ig = horzcat(opt_control_inputs[:, 1:], opt_control_inputs[:, -1])
-
+    # next_control_inputs_ig = horzcat(opt_control_inputs[:, 1:], MX.zeros(2,1)) # shift result to get initial guess of next cycle
+    # next_states_ig = horzcat(opt_states[:, 1:], discrete_ssm(opt_states[:, -1], MX.zeros(2,1)))
+    
+    # create casadi function
     mpc_cycle_func = Function('mpc_cycle_func',
-                              [initial_state_in, reference_points_in, states_ig, control_inputs_ig, w_k_in, so_positions_in],
-                              [opt_control_inputs, opt_states, opt_scaling_ellipse, opt_soft_constraint_tol_so, next_states_ig, next_control_inputs_ig])
+                              [initial_state_in, reference_points_in, states_ig, control_inputs_ig, w_k_in],
+                              [opt_control_inputs, opt_states, next_states_ig, next_control_inputs_ig])
     
     # serialize casadi function
-    from ament_index_python.packages import get_package_share_directory
-    mpc_cycle_func.save(os.path.join(get_package_share_directory("iic_pure_pursuit"), "config", "mpc_problem_original.casadi"))
+    directory = os.path.dirname(os.path.realpath(__file__))
+    mpc_cycle_func.save(os.path.join(directory, output_file + ".casadi"))
 
     return mpc_cycle_func
+
+
+
+
+if __name__ == "__main__":
+
+    arg_parser = argparse.ArgumentParser()
+    arg_parser.add_argument("--mpc_cycle_time",           type=float)
+    arg_parser.add_argument("--use_rk4",                  action="store_true") # just type=bool doesn't work. It always returns True!
+    arg_parser.add_argument("--use_max_cpu_time",         action="store_true")
+    arg_parser.add_argument("--length_prediction_horizon",type=int)
+    arg_parser.add_argument("--state_const_tolerance",    type=float)
+    arg_parser.add_argument("--desired_velocity",         type=float)
+    arg_parser.add_argument("--max_linear_velocity",      type=float)
+    arg_parser.add_argument("--max_angular_velocity",     type=float)
+    arg_parser.add_argument("--max_linear_acceleration",  type=float)
+    arg_parser.add_argument("--max_angular_acceleration", type=float)
+    arg_parser.add_argument("--w_pos",                    type=float)
+    arg_parser.add_argument("--w_lin_vel",                type=float)
+    arg_parser.add_argument("--w_lin_acc",                type=float)
+    arg_parser.add_argument("--w_ang_acc",                type=float)
+    arg_parser.add_argument("--w_radius",                 type=float)
+    arg_parser.add_argument("--w_avoid_getting_stuck",    type=float)
+    arg_parser.add_argument("--output_file",              type=str)
+    args = arg_parser.parse_args()
+
+    create_mpc_problem(
+        mpc_cycle_time            = args.mpc_cycle_time,
+        use_rk4                   = args.use_rk4,
+        use_max_cpu_time          = args.use_max_cpu_time,
+        length_prediction_horizon = args.length_prediction_horizon,
+        state_const_tolerance     = args.state_const_tolerance,
+        desired_velocity          = args.desired_velocity,
+        max_linear_velocity       = args.max_linear_velocity,
+        max_angular_velocity      = args.max_angular_velocity,
+        max_linear_acceleration   = args.max_linear_acceleration,
+        max_angular_acceleration  = args.max_angular_acceleration,
+        w_pos                     = args.w_pos,
+        w_lin_vel                 = args.w_lin_vel,
+        w_lin_acc                 = args.w_lin_acc,
+        w_ang_acc                 = args.w_ang_acc,
+        w_radius                  = args.w_radius,
+        w_avoid_getting_stuck     = args.w_avoid_getting_stuck,
+        output_file               = args.output_file
+    )

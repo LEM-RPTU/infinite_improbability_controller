@@ -1,6 +1,9 @@
 cmake_minimum_required(VERSION 3.8)
 project(iic_pure_pursuit)
 
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
 if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-Wall -Wextra -Wpedantic)
   add_compile_options(-Wno-unused-parameter)
@@ -35,9 +38,11 @@ include_directories(include)
 
 add_library(iic_pure_pursuit SHARED)
 target_sources(iic_pure_pursuit PRIVATE
-            src/string_utility.cpp 
             src/matrix_conversions.cpp 
-            src/pure_pursuit_iic.cpp)
+            src/mpc_problem.cpp
+            src/pure_pursuit_iic.cpp
+            )
+
 
 # prevent pluginlib from using boost
 target_compile_definitions(iic_pure_pursuit PUBLIC "PLUGINLIB__DISABLE_BOOST_FUNCTIONS")
@@ -78,24 +83,10 @@ install(DIRECTORY include/
 # Install required directories (e.g. launch, config)
 install(DIRECTORY 
   config
+  python_casadi
   DESTINATION share/${PROJECT_NAME}
 )
 
-# # Install Cpp executables
-# install(TARGETS
-#   cpp_publisher
-#   DESTINATION lib/${PROJECT_NAME}
-# )
-
-# Install Python modules
-ament_python_install_package(${PROJECT_NAME})
-
-# Install Python executables
-install(PROGRAMS
-  iic_pure_pursuit/mpc_calculation_node.py
-  iic_pure_pursuit/create_mpc_problem.py
-  DESTINATION lib/${PROJECT_NAME}
-)
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
