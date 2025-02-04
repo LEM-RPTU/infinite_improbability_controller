@@ -11,11 +11,8 @@ if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
 endif()
 
 # find dependencies
-
 find_package(rclcpp REQUIRED)
-find_package(rclpy REQUIRED)
-
-find_package(nav2_common REQUIRED)
+find_package(nav2_common REQUIRED) #needed for nav2_package()
 find_package(nav2_core REQUIRED)
 find_package(nav2_costmap_2d REQUIRED)
 find_package(nav2_util REQUIRED)
@@ -24,8 +21,7 @@ find_package(nav_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(pluginlib REQUIRED)
 find_package(tf2 REQUIRED)
-find_package(var_predictor_interfaces REQUIRED)
-find_package(nav2_iic_interfaces REQUIRED)
+find_package(nav2_iic_interfaces REQUIRED) 
 find_package(rclcpp_action REQUIRED)
 find_package(rclcpp_lifecycle REQUIRED)
 find_package(casadi REQUIRED)
@@ -57,7 +53,6 @@ set(dependencies
   nav2_util
   nav2_core
   tf2
-  var_predictor_interfaces
   nav2_iic_interfaces
   rclcpp_action
   rclcpp_lifecycle
