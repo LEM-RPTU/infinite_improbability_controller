@@ -89,7 +89,7 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
     //TODO: node should shut down elegantly here, throw exception?
   }
 
-  // Creating Publishers and Service
+  // Creating Publishers and Services
   global_pub_ = node->create_publisher<nav_msgs::msg::Path>("received_global_plan", 1);
   relevant_poses_of_global_plan_pub_ = node->create_publisher<nav_msgs::msg::Path>("relevant_poses_of_global_plan", 1);
   computation_time_pub_ = node->create_publisher<std_msgs::msg::Float64>("computation_time", 1);
@@ -122,26 +122,28 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   std::chrono::steady_clock::time_point begin_cycle = std::chrono::steady_clock::now();
 
   // transform current pose
-  geometry_msgs::msg::PoseStamped poseInMap;
-  transformPose(tf, "map", pose, poseInMap, transform_tolerance);
-  // RCLCPP_INFO(logger_, "poseInMap frame_id: %s", poseInMap.header.frame_id.c_str());
-
+  geometry_msgs::msg::PoseStamped pose_in_map;
+  transformPose(tf, "map", pose, pose_in_map, this->transform_tolerance);
   // get reference poses
-  nav_msgs::msg::Path referencePoses;
-  getReferencePosesFromGlobalPlan(poseInMap, referencePoses);
-
+  nav_msgs::msg::Path referencePoses = this->get_reference_poses_from_global_plan(pose_in_map);
   // determine weights depending on waypoints.
   casadi::DM w_k = casadi::DM::ones(length_prediction_horizon + 1);
-  bool navigating_through_waypoints = waypoints.poses.size() > 0;
+  /*
+  when navigating through waypoints instead of only to a singular goal, the waypoints are 
+  multiple arrays of poses (waypoints.poses.size() > 0), where each poses-array connects 
+  the waypoints. In this case, we need to increase the costfunction weights of the reference poses 
+  that are closest to the waypoints.
+  */
+  bool navigating_through_waypoints = this->waypoints.poses.size() > 0;
   if(navigating_through_waypoints){
     std::vector<int> chosen_indices; //debug value only
     int search_start = 1;
-    for(const auto &wp : waypoints.poses){
-      // searching for the reference pose, that is closest to the waypoint wp:
+    for(const geometry_msgs::msg::PoseStamped &pose_stamped : this->waypoints.poses){
+      // searching for the reference pose, that is closest to the waypoint pose_stamped:
       int index_closest = 0;
-      double smallest_distance = nav2_util::geometry_utils::euclidean_distance(wp.pose, referencePoses.poses[0].pose);
+      double smallest_distance = nav2_util::geometry_utils::euclidean_distance(pose_stamped.pose, referencePoses.poses[0].pose);
       for(int i=search_start; i<=(length_prediction_horizon+1); i++){
-        double distance = nav2_util::geometry_utils::euclidean_distance(wp.pose, referencePoses.poses[i].pose);
+        double distance = nav2_util::geometry_utils::euclidean_distance(pose_stamped.pose, referencePoses.poses[i].pose);
         if(distance < smallest_distance){
           index_closest = i;
           smallest_distance = distance;
@@ -162,8 +164,8 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   }
 
   // solving MPC problem
-  double qz = poseInMap.pose.orientation.z;
-  double qw = poseInMap.pose.orientation.w;
+  double qz = pose_in_map.pose.orientation.z;
+  double qw = pose_in_map.pose.orientation.w;
   double heading_angle = 0.0;
   if(qz > 0.0)
     heading_angle = 2.0 * acos(qw);
@@ -172,8 +174,8 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   std::vector<casadi::DM> solver_inputs = {};
   std::vector<casadi::DM> solver_outputs = {};
   casadi::DM initial_state = casadi::DM::zeros(5);
-  initial_state(0) = poseInMap.pose.position.x;
-  initial_state(1) = poseInMap.pose.position.y;
+  initial_state(0) = pose_in_map.pose.position.x;
+  initial_state(1) = pose_in_map.pose.position.y;
   initial_state(2) = heading_angle;
   initial_state(3) = init_vel_linear;
   initial_state(4) = init_vel_angular;
@@ -238,7 +240,7 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
 
 void PurePursuitIIC::setPlan(const nav_msgs::msg::Path &path){
   global_pub_->publish(path);
-  global_plan_ = path;
+  global_plan = path;
 }
 
 void PurePursuitIIC::setSpeedLimit(const double &, const bool &){
@@ -249,9 +251,18 @@ void PurePursuitIIC::store_waypoints(const nav2_iic_interfaces::srv::GiveWaypoin
   waypoints = request->waypoints;
 }
 
-void PurePursuitIIC::getReferencePosesFromGlobalPlan(const geometry_msgs::msg::PoseStamped &poseInMap, nav_msgs::msg::Path &referencePoses) const{
-  // get relevant poses of global_plan_ corresponding to the steps of the prediction horizon, that would lead to the desired_velocity
-  int planLength = global_plan_.poses.size();
+/**
+ * @brief Extracts reference poses from the global plan for MPC.
+ * 
+ * The global plan consists of a dense list of poses without time stamps. 
+ * This function selects and times these poses based on the current robot position 
+ * and a reference velocity to provide time-spaced poses for Model Predictive Control (MPC).
+ *
+ * @param pose_in_map The current pose of the robot in the map frame.
+ */
+nav_msgs::msg::Path PurePursuitIIC::get_reference_poses_from_global_plan(const geometry_msgs::msg::PoseStamped &pose_in_map) const{
+  nav_msgs::msg::Path referencePoses;
+  int planLength = this->global_plan.poses.size();
   /** find the closest pose of the global plan to the current pose.
     This is the reference position for k=0
   */  
@@ -259,7 +270,7 @@ void PurePursuitIIC::getReferencePosesFromGlobalPlan(const geometry_msgs::msg::P
   double smallestDist = 1e9;
   bool stop = false;
   for (int i = 0; ((i < planLength) & (!stop)); i++){
-    double dist = nav2_util::geometry_utils::euclidean_distance(global_plan_.poses[i].pose, poseInMap.pose);
+    double dist = nav2_util::geometry_utils::euclidean_distance(global_plan.poses[i].pose, pose_in_map.pose);
     if (dist < smallestDist)
     {
       indexClosest = i;
@@ -270,14 +281,14 @@ void PurePursuitIIC::getReferencePosesFromGlobalPlan(const geometry_msgs::msg::P
   }
   //fill up referencePoses with poses, so that the distance between them matches the desired distance
   referencePoses.header.frame_id = "map";
-  referencePoses.poses.push_back(global_plan_.poses[indexClosest]); // reference position for k=0
+  referencePoses.poses.push_back(global_plan.poses[indexClosest]); // reference position for k=0
   double desired_distance = desired_velocity * this->mpc_cycle_time;
   double path_length = 0.0; // length in meter (not number of entries)
   int k = 1; // already found reference for k=0, so I start at k=1
   for(int i = indexClosest+1; ((i < planLength) & (k <= length_prediction_horizon)); i++){
-    path_length += nav2_util::geometry_utils::euclidean_distance(global_plan_.poses[i], global_plan_.poses[i-1]);
+    path_length += nav2_util::geometry_utils::euclidean_distance(global_plan.poses[i], global_plan.poses[i-1]);
     if(path_length > k * desired_distance){
-      referencePoses.poses.push_back(global_plan_.poses[i]);
+      referencePoses.poses.push_back(global_plan.poses[i]);
       k++;
     }else{
       // nothing
@@ -285,9 +296,10 @@ void PurePursuitIIC::getReferencePosesFromGlobalPlan(const geometry_msgs::msg::P
   }
   // if global_plan_ is too short, fill up until we have N+1 reference points
   while(referencePoses.poses.size() < (unsigned long int)length_prediction_horizon + 1){ 
-    referencePoses.poses.push_back(global_plan_.poses[planLength-1]);
+    referencePoses.poses.push_back(global_plan.poses[planLength-1]);
   }
-  relevant_poses_of_global_plan_pub_->publish(referencePoses);
+  this->relevant_poses_of_global_plan_pub_->publish(referencePoses);
+  return referencePoses;
 }
 
 

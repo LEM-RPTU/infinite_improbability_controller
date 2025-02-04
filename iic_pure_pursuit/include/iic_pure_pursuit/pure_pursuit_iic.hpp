@@ -54,7 +54,7 @@ public:
 
 protected:
 
-  void getReferencePosesFromGlobalPlan(const geometry_msgs::msg::PoseStamped & poseInMap, nav_msgs::msg::Path & referencePoses) const; // keyword `const` measn you cannot change the data members inside the function
+  nav_msgs::msg::Path get_reference_poses_from_global_plan(const geometry_msgs::msg::PoseStamped &pose_in_map) const;
   bool transformPose(const std::shared_ptr<tf2_ros::Buffer> tf, const std::string frame, const geometry_msgs::msg::PoseStamped & in_pose, geometry_msgs::msg::PoseStamped & out_pose, const rclcpp::Duration & transform_tolerance) const;
 
   rclcpp_lifecycle::LifecycleNode::WeakPtr node;
@@ -69,7 +69,7 @@ protected:
   //double max_angular_vel_;
   rclcpp::Duration transform_tolerance {0, 0};
 
-  nav_msgs::msg::Path global_plan_;
+  nav_msgs::msg::Path global_plan;
   std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<nav_msgs::msg::Path>> global_pub_;
   std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<nav_msgs::msg::Path>> relevant_poses_of_global_plan_pub_;
   std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<std_msgs::msg::Float64>> computation_time_pub_;
