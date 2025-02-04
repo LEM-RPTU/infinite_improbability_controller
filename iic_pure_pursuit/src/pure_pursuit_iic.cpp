@@ -52,8 +52,8 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
 
   // fill struct with parameters that will be handed over to the python script
   this->mpc_parameters.mpc_cycle_time = this->mpc_cycle_time;  
-  this->mpc_parameters.prediction_horizon = length_prediction_horizon;
-  this->mpc_parameters.output_file = output_file;
+  this->mpc_parameters.prediction_horizon = this->length_prediction_horizon;
+  this->mpc_parameters.output_file = this->output_file;
   this->mpc_parameters.weight_k_at_waypoints = node->get_parameter(this->plugin_name + ".w_k_at_waypoints").as_double();;
   this->mpc_parameters.state_const_tolerance = node->get_parameter(this->plugin_name + ".state_const_tolerance").as_double();
   this->mpc_parameters.desired_velocity = node->get_parameter(this->plugin_name + ".desired_velocity").as_double();

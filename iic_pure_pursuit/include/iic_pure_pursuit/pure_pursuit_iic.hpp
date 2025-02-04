@@ -7,7 +7,6 @@
 #include <algorithm>  
 #include <memory>  
 #include <math.h> 
-#include <Eigen/Dense>
 #include <cstdlib>
 #include <sstream>
 #include <chrono>
@@ -35,24 +34,23 @@
 #include "pluginlib/class_list_macros.hpp"
 
 // local headers
-#include "matrix_conversions.hpp"
+//#include "matrix_conversions.hpp"
 #include "mpc_problem.hpp"
 
 namespace nav2_iic{
 
-class PurePursuitIIC : public nav2_core::Controller
-{
+class PurePursuitIIC : public nav2_core::Controller{
 public:
-  PurePursuitIIC() = default; 
-  ~PurePursuitIIC() noexcept override = default;
-  void configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr & parent, std::string name, std::shared_ptr<tf2_ros::Buffer> tf, std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros) override;
-  void cleanup() override;
-  void activate() override;
-  void deactivate() override;
-  geometry_msgs::msg::TwistStamped computeVelocityCommands(const geometry_msgs::msg::PoseStamped & pose, const geometry_msgs::msg::Twist & velocity, nav2_core::GoalChecker * /*goal_checker*/) override;
-  void setPlan(const nav_msgs::msg::Path & path) override;
-  void setSpeedLimit(const double & speed_limit, const bool & percentage) override;
-  void store_waypoints(const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Request::SharedPtr request, const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Response::SharedPtr response);
+  PurePursuitIIC() = default;
+    ~PurePursuitIIC() noexcept override = default;
+    void configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr & parent, std::string name, std::shared_ptr<tf2_ros::Buffer> tf, std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros) override;
+    void cleanup() override;
+    void activate() override;
+    void deactivate() override;
+    geometry_msgs::msg::TwistStamped computeVelocityCommands(const geometry_msgs::msg::PoseStamped & pose, const geometry_msgs::msg::Twist & velocity, nav2_core::GoalChecker * /*goal_checker*/) override;
+    void setPlan(const nav_msgs::msg::Path & path) override;
+    void setSpeedLimit(const double & speed_limit, const bool & percentage) override;
+    void store_waypoints(const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Request::SharedPtr request, const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Response::SharedPtr response);
 
 protected:
 
@@ -66,9 +64,9 @@ protected:
   rclcpp::Logger logger {rclcpp::get_logger("PurePursuitIIC")};
   rclcpp::Clock::SharedPtr clock;
 
-  double desired_linear_vel_;
-  double lookahead_dist_;
-  double max_angular_vel_;
+  //double desired_linear_vel_;
+  //double lookahead_dist_;
+  //double max_angular_vel_;
   rclcpp::Duration transform_tolerance {0, 0};
 
   nav_msgs::msg::Path global_plan_;
