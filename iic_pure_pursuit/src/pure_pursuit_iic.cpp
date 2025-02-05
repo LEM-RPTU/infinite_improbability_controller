@@ -46,8 +46,8 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->init_vel_angular = 0.0;
   this->waypoints = nav_msgs::msg::Path();
   this->length_prediction_horizon = 15; // TODO: python script has to export this to a yaml, that is read here
-  this->states_ig = casadi::DM::zeros(5, length_prediction_horizon+1);
-  this->control_inputs_ig = casadi::DM::zeros(2, length_prediction_horizon);
+  this->states_initial_guess = casadi::DM::zeros(5, length_prediction_horizon+1);
+  this->control_inputs_initial_guess = casadi::DM::zeros(2, length_prediction_horizon);
   this->w_k_at_waypoints = node->get_parameter(this->plugin_name + ".w_k_at_waypoints").as_double();
 
   // fill struct with parameters that will be handed over to the python script
@@ -180,21 +180,21 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
     reference_points(0,k) = referencePoses.poses[k].pose.position.x;
     reference_points(1,k) = referencePoses.poses[k].pose.position.y;
   }
-  solver_inputs = {initial_state, reference_points, states_ig, control_inputs_ig, w_k};
+  solver_inputs = {initial_state, reference_points, states_initial_guess, control_inputs_initial_guess, w_k};
   mpcSolver_.call(solver_inputs, solver_outputs);
-  casadi::DM opt_control_inputs = solver_outputs[0];
-  casadi::DM opt_states = solver_outputs[1];
-  casadi::DM next_states_ig = solver_outputs[2];
-  casadi::DM next_control_inputs_ig = solver_outputs[3];
-  double opt_vel_linear_for_k_1  = (double)opt_states(3, 1);
-  double opt_vel_angular_for_k_1 = (double)opt_states(4, 1);
+  casadi::DM optimal_control_inputs = solver_outputs[0];
+  casadi::DM optimal_states = solver_outputs[1];
+  casadi::DM next_states_initial_guess = solver_outputs[2];
+  casadi::DM next_control_inputs_initial_guess = solver_outputs[3];
+  double opt_vel_linear_for_k_1  = (double)optimal_states(3, 1);
+  double opt_vel_angular_for_k_1 = (double)optimal_states(4, 1);
   geometry_msgs::msg::TwistStamped cmd_vel;
   cmd_vel.twist.linear.x = opt_vel_linear_for_k_1;
   cmd_vel.twist.angular.z = opt_vel_angular_for_k_1;
 
   // prepare for next cycle
-  states_ig = next_states_ig;
-  control_inputs_ig = next_control_inputs_ig;
+  states_initial_guess = next_states_initial_guess;
+  control_inputs_initial_guess = next_control_inputs_initial_guess;
   init_vel_linear = opt_vel_linear_for_k_1;
   init_vel_angular = opt_vel_angular_for_k_1;
 
@@ -204,9 +204,9 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
     geometry_msgs::msg::PoseStamped pose;
     pose.header.frame_id = "map";
     pose.header.stamp = node.lock()->get_clock()->now();
-    pose.pose.position.x = (double)opt_states(0,k);
-    pose.pose.position.y = (double)opt_states(1,k);
-    double heading_angle = (double)opt_states(3,k);
+    pose.pose.position.x = (double)optimal_states(0,k);
+    pose.pose.position.y = (double)optimal_states(1,k);
+    double heading_angle = (double)optimal_states(3,k);
     pose.pose.orientation.w = cos(heading_angle/2.0);
     pose.pose.orientation.w = sin(heading_angle/2.0);
     local_plan.poses.push_back(pose);

@@ -70,6 +70,7 @@ protected:
   rclcpp::Duration transform_tolerance {0, 0};
 
   nav_msgs::msg::Path global_plan;
+
   std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<nav_msgs::msg::Path>> relevant_poses_of_global_plan_pub_;
   std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<std_msgs::msg::Float64>> computation_time_pub_;
 
@@ -83,8 +84,8 @@ protected:
 
   double init_vel_linear;
   double init_vel_angular;
-  casadi::DM states_ig;
-  casadi::DM control_inputs_ig;
+  casadi::DM states_initial_guess;
+  casadi::DM control_inputs_initial_guess;
   nav_msgs::msg::Path waypoints;
 
   // Parameters, that we give to the casadi-solver
@@ -92,7 +93,6 @@ protected:
   double desired_velocity;
   double w_k_at_waypoints;
   std::string output_file;
-
   casadi::Function mpcSolver_;
 };
 
