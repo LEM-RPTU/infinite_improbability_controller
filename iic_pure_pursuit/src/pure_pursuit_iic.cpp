@@ -48,7 +48,7 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->length_prediction_horizon = 15; // TODO: python script has to export this to a yaml, that is read here
   this->states_initial_guess = casadi::DM::zeros(5, length_prediction_horizon+1);
   this->control_inputs_initial_guess = casadi::DM::zeros(2, length_prediction_horizon);
-  this->w_k_at_waypoints = node->get_parameter(this->plugin_name + ".w_k_at_waypoints").as_double();
+  this->weight_k_at_waypoints = node->get_parameter(this->plugin_name + ".w_k_at_waypoints").as_double();
 
   // fill struct with parameters that will be handed over to the python script
   this->mpc_parameters.mpc_cycle_time = this->mpc_cycle_time;  
@@ -123,50 +123,21 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   // get reference poses
   nav_msgs::msg::Path referencePoses = this->get_reference_poses_from_global_plan(pose_in_map);
   // determine weights depending on waypoints.
-  casadi::DM w_k = casadi::DM::ones(length_prediction_horizon + 1);
-  /*
-  when navigating through waypoints instead of only to a singular goal, the waypoints are 
-  multiple arrays of poses (waypoints.poses.size() > 0), where each poses-array connects 
-  the waypoints. In this case, we need to increase the costfunction weights of the reference poses 
-  that are closest to the waypoints.
-  */
+  casadi::DM weights_k = casadi::DM::ones(this->length_prediction_horizon + 1);
   bool navigating_through_waypoints = this->waypoints.poses.size() > 0;
   if(navigating_through_waypoints){
-    std::vector<int> chosen_indices; //debug value only
-    int search_start = 1;
-    for(const geometry_msgs::msg::PoseStamped &pose_stamped : this->waypoints.poses){
-      // searching for the reference pose, that is closest to the waypoint pose_stamped:
-      int index_closest = 0;
-      double smallest_distance = nav2_util::geometry_utils::euclidean_distance(pose_stamped.pose, referencePoses.poses[0].pose);
-      for(int i=search_start; i<=(length_prediction_horizon+1); i++){
-        double distance = nav2_util::geometry_utils::euclidean_distance(pose_stamped.pose, referencePoses.poses[i].pose);
-        if(distance < smallest_distance){
-          index_closest = i;
-          smallest_distance = distance;
-        }
-      }
-      double distance_between_reference_poses = desired_velocity * this->mpc_cycle_time;
-      /*every waypoint is part of the global plan and every point of the global plan 
-        (that is supposed to be reached within the prediction horizon)
-        is at most 0.5*distance_between_reference_poses away from one of the reference poses
-      */   
-      bool waypoint_is_outside_of_prediction_horizon = smallest_distance > distance_between_reference_poses; 
-      if(waypoint_is_outside_of_prediction_horizon)
-        break;
-      w_k(index_closest) = w_k_at_waypoints;
-      chosen_indices.push_back(index_closest); //debug value only
-      search_start = index_closest;
-    }
+    // weights_k passed by reference, hence it will be modified
+    increase_weigths_k_at_waypoints(weights_k, this->weight_k_at_waypoints, this->length_prediction_horizon, this->mpc_cycle_time, this->waypoints, referencePoses, this->desired_velocity);
   }
 
   // solving MPC problem
-  double qz = pose_in_map.pose.orientation.z;
-  double qw = pose_in_map.pose.orientation.w;
+  double quaternion_z = pose_in_map.pose.orientation.z;
+  double quaternion_w = pose_in_map.pose.orientation.w;
   double heading_angle = 0.0;
-  if(qz > 0.0)
-    heading_angle = 2.0 * acos(qw);
+  if(quaternion_z > 0.0)
+    heading_angle = 2.0 * acos(quaternion_w);
   else
-    heading_angle = -2.0 * acos(qw);
+    heading_angle = -2.0 * acos(quaternion_w);
   std::vector<casadi::DM> solver_inputs = {};
   std::vector<casadi::DM> solver_outputs = {};
   casadi::DM initial_state = casadi::DM::zeros(5);
@@ -180,23 +151,23 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
     reference_points(0,k) = referencePoses.poses[k].pose.position.x;
     reference_points(1,k) = referencePoses.poses[k].pose.position.y;
   }
-  solver_inputs = {initial_state, reference_points, states_initial_guess, control_inputs_initial_guess, w_k};
+  solver_inputs = {initial_state, reference_points, states_initial_guess, control_inputs_initial_guess, weights_k};
   mpcSolver_.call(solver_inputs, solver_outputs);
   casadi::DM optimal_control_inputs = solver_outputs[0];
   casadi::DM optimal_states = solver_outputs[1];
   casadi::DM next_states_initial_guess = solver_outputs[2];
   casadi::DM next_control_inputs_initial_guess = solver_outputs[3];
-  double opt_vel_linear_for_k_1  = (double)optimal_states(3, 1);
-  double opt_vel_angular_for_k_1 = (double)optimal_states(4, 1);
+  double optimal_vel_linear_for_k_1  = (double)optimal_states(3, 1);
+  double optimal_vel_angular_for_k_1 = (double)optimal_states(4, 1);
   geometry_msgs::msg::TwistStamped cmd_vel;
-  cmd_vel.twist.linear.x = opt_vel_linear_for_k_1;
-  cmd_vel.twist.angular.z = opt_vel_angular_for_k_1;
+  cmd_vel.twist.linear.x = optimal_vel_linear_for_k_1;
+  cmd_vel.twist.angular.z = optimal_vel_angular_for_k_1;
 
   // prepare for next cycle
   states_initial_guess = next_states_initial_guess;
   control_inputs_initial_guess = next_control_inputs_initial_guess;
-  init_vel_linear = opt_vel_linear_for_k_1;
-  init_vel_angular = opt_vel_angular_for_k_1;
+  init_vel_linear = optimal_vel_linear_for_k_1;
+  init_vel_angular = optimal_vel_angular_for_k_1;
 
   // convert and publish local plan
   nav_msgs::msg::Path local_plan;
@@ -208,7 +179,7 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
     pose.pose.position.y = (double)optimal_states(1,k);
     double heading_angle = (double)optimal_states(3,k);
     pose.pose.orientation.w = cos(heading_angle/2.0);
-    pose.pose.orientation.w = sin(heading_angle/2.0);
+    pose.pose.orientation.z = sin(heading_angle/2.0);
     local_plan.poses.push_back(pose);
   }
   local_plan.header.frame_id = "map";
@@ -218,16 +189,14 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   // publish and log computation time
   std::chrono::steady_clock::time_point end_cycle = std::chrono::steady_clock::now();
   auto computation_time = std::chrono::duration_cast<std::chrono::microseconds>(end_cycle - begin_cycle).count();
-  RCLCPP_INFO(logger, "computation time of whole MPC cycle: %3.1f ms", int(computation_time) * 1e-3);
   std_msgs::msg::Float64 computation_time_msg;
   computation_time_msg.data = int(computation_time) * 1e-6;
   computation_time_pub_->publish(computation_time_msg);
 
   // wait if computation was faster than expected
   if(compensate_computation_time){
-    std::chrono::microseconds expected_computation_time_duration((int)(expected_computation_time / (1e-6)));
+    std::chrono::microseconds expected_computation_time_duration((int)(this->expected_computation_time / (1e-6)));
     std::this_thread::sleep_until(begin_cycle + expected_computation_time_duration);
-    // RCLCPP_INFO(logger_, "cycle time of whole MPC cycle: %3.1f ms", int(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - begin_cycle).count())*1e-3);
   }else{
     // nothing
   }
@@ -235,7 +204,7 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
 }
 
 void PurePursuitIIC::setPlan(const nav_msgs::msg::Path &path){
-  global_plan = path;
+  this->global_plan = path;
 }
 
 void PurePursuitIIC::setSpeedLimit(const double &, const bool &){

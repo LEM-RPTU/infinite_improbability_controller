@@ -36,6 +36,7 @@
 // local headers
 //#include "matrix_conversions.hpp"
 #include "mpc_problem.hpp"
+#include "infinite_improbability_controller.hpp"
 
 namespace nav2_iic{
 
@@ -91,7 +92,7 @@ protected:
   // Parameters, that we give to the casadi-solver
   mpc_problem::MPCParameters mpc_parameters;
   double desired_velocity;
-  double w_k_at_waypoints;
+  double weight_k_at_waypoints;
   std::string output_file;
   casadi::Function mpcSolver_;
 };
