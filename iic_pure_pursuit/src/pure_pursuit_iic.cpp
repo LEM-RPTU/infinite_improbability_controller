@@ -90,7 +90,6 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   }
 
   // Creating Publishers and Services
-  global_pub_ = node->create_publisher<nav_msgs::msg::Path>("received_global_plan", 1);
   relevant_poses_of_global_plan_pub_ = node->create_publisher<nav_msgs::msg::Path>("relevant_poses_of_global_plan", 1);
   computation_time_pub_ = node->create_publisher<std_msgs::msg::Float64>("computation_time", 1);
   give_waypoints_to_mpc_srv = node->create_service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>("give_waypoints_to_mpc", std::bind(&PurePursuitIIC::store_waypoints, this, std::placeholders::_1, std::placeholders::_2));
@@ -99,21 +98,18 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
 
 void PurePursuitIIC::cleanup(){
   RCLCPP_INFO(logger, "Cleaning up controller: %s of type nav2_iic::PurePursuitIIC", this->plugin_name.c_str());
-  global_pub_.reset();
   relevant_poses_of_global_plan_pub_.reset();
   computation_time_pub_.reset();
 }
 
 void PurePursuitIIC::activate(){
   RCLCPP_INFO(logger, "Activating controller: %s of type nav2_iic::PurePursuitIIC\"  ", this->plugin_name.c_str());
-  global_pub_->on_activate();
   relevant_poses_of_global_plan_pub_->on_activate();
   computation_time_pub_->on_activate();
 }
 
 void PurePursuitIIC::deactivate(){
   RCLCPP_INFO(logger, "Dectivating controller: %s of type nav2_iic::PurePursuitIIC\"  ", this->plugin_name.c_str());
-  global_pub_->on_deactivate();
   relevant_poses_of_global_plan_pub_->on_deactivate();
   computation_time_pub_->on_deactivate();
 }
@@ -239,7 +235,6 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
 }
 
 void PurePursuitIIC::setPlan(const nav_msgs::msg::Path &path){
-  global_pub_->publish(path);
   global_plan = path;
 }
 
