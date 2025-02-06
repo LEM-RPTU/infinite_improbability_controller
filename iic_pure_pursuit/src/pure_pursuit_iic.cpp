@@ -45,7 +45,6 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->init_vel_linear = 0.0;
   this->init_vel_angular = 0.0;
   this->waypoints = nav_msgs::msg::Path();
-  this->length_prediction_horizon = 15; // TODO: python script has to export this to a yaml, that is read here
   this->states_initial_guess = casadi::DM::zeros(5, length_prediction_horizon+1);
   this->control_inputs_initial_guess = casadi::DM::zeros(2, length_prediction_horizon);
   this->weight_k_at_waypoints = node->get_parameter(this->plugin_name + ".w_k_at_waypoints").as_double();
@@ -119,7 +118,7 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
 
   // transform current pose
   geometry_msgs::msg::PoseStamped pose_in_map;
-  transformPose(tf, "map", pose, pose_in_map, this->transform_tolerance);
+  iic::transformPose(tf, "map", pose, pose_in_map, this->transform_tolerance);
   // get reference poses
   nav_msgs::msg::Path referencePoses = this->get_reference_poses_from_global_plan(pose_in_map);
   // determine weights depending on waypoints.
@@ -127,9 +126,10 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   bool navigating_through_waypoints = this->waypoints.poses.size() > 0;
   if(navigating_through_waypoints){
     iic::increase_weigths_k_at_waypoints(weights_k, this->weight_k_at_waypoints, this->length_prediction_horizon, this->mpc_cycle_time, this->waypoints, referencePoses, this->desired_velocity);
+  }else{
+    // nothing
   }
-
-  // solving MPC problem
+  // 
   double heading_angle = iic::get_heading_angle(pose_in_map);
   // correct heading of initial guess of states to be within [0, 2pi]
   // initial_guess passed by reference
@@ -168,10 +168,10 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
 
   // convert and publish local plan
   nav_msgs::msg::Path local_plan;
-  for(int k=0; k<(length_prediction_horizon+1); k++){
+  for(int k=0; k<(this->length_prediction_horizon+1); k++){
     geometry_msgs::msg::PoseStamped pose;
     pose.header.frame_id = "map";
-    pose.header.stamp = node.lock()->get_clock()->now();
+    pose.header.stamp = this->node.lock()->get_clock()->now();
     pose.pose.position.x = (double)optimal_states(0,k);
     pose.pose.position.y = (double)optimal_states(1,k);
     double heading_angle = (double)optimal_states(3,k);
@@ -180,7 +180,7 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
     local_plan.poses.push_back(pose);
   }
   local_plan.header.frame_id = "map";
-  local_plan.header.stamp = node.lock()->get_clock()->now();
+  local_plan.header.stamp = this->node.lock()->get_clock()->now();
   local_path_pub->publish(local_plan);
 
   // publish and log computation time
@@ -191,12 +191,13 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   computation_time_pub_->publish(computation_time_msg);
 
   // wait if computation was faster than expected
-  if(compensate_computation_time){
+  if(this->compensate_computation_time){
     std::chrono::microseconds expected_computation_time_duration((int)(this->expected_computation_time / (1e-6)));
     std::this_thread::sleep_until(begin_cycle + expected_computation_time_duration);
   }else{
     // nothing
   }
+  cmd_vel.header.stamp = this->node.lock()->get_clock()->now();
   return cmd_vel;
 }
 
@@ -261,37 +262,6 @@ nav_msgs::msg::Path PurePursuitIIC::get_reference_poses_from_global_plan(const g
   }
   this->relevant_poses_of_global_plan_pub_->publish(referencePoses);
   return referencePoses;
-}
-
-
-bool PurePursuitIIC::transformPose(const std::shared_ptr<tf2_ros::Buffer> tf, const std::string frame, const geometry_msgs::msg::PoseStamped & in_pose, geometry_msgs::msg::PoseStamped & out_pose, const rclcpp::Duration & transform_tolerance) const{
-  // Implementation taken as is fron nav_2d_utils in nav2_dwb_controller
-  if (in_pose.header.frame_id == frame) {
-    out_pose = in_pose;
-    return true;
-  }
-  try {
-    tf->transform(in_pose, out_pose, frame);
-    return true;
-  } catch (tf2::ExtrapolationException & ex){
-    auto transform = tf->lookupTransform(
-      frame,
-      in_pose.header.frame_id,
-      tf2::TimePointZero
-    );
-    if ((rclcpp::Time(in_pose.header.stamp) - rclcpp::Time(transform.header.stamp)) > transform_tolerance){
-      RCLCPP_ERROR(rclcpp::get_logger("tf_help"), "Transform data too old when converting from %s to %s", in_pose.header.frame_id.c_str(), frame.c_str());
-      RCLCPP_ERROR(rclcpp::get_logger("tf_help"), "Data time: %ds %uns, Transform time: %ds %uns", in_pose.header.stamp.sec, in_pose.header.stamp.nanosec, transform.header.stamp.sec, transform.header.stamp.nanosec);
-      return false;
-    }else{
-      tf2::doTransform(in_pose, out_pose, transform);
-      return true;
-    }
-  }catch(tf2::TransformException & ex){
-    RCLCPP_ERROR(rclcpp::get_logger("tf_help"), "Exception in transformPose: %s", ex.what());
-    return false;
-  }
-  return false;
 }
 } // namespace nav2_iic
 

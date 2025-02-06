@@ -1,5 +1,10 @@
 # Infinite Improbability Controller
 
+## TO-DOs
+
+- touch all packages (starting with nav2_iic_interfaces) and change the name from `GiveWaypointsToMpc.srv` to `GiveGlobalPathToMpc` and keep renaming 
+`waypoints` to `GlobalPath` almost everywhere. If the global path consists of a list of paths, then we are in the mode of 
+
 
 ## Table of Contents
 1. [About this repository](#about-this-repository)
