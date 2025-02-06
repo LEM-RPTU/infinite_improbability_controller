@@ -1,5 +1,6 @@
 #include "iic_pure_pursuit/infinite_improbability_controller.hpp"
 
+namespace iic{
 /*
  * This function adjusts the cost function weights for reference poses in an MPC (Model Predictive Control) 
  * framework when navigating through multiple waypoints. Instead of aiming for a single goal, this function 
@@ -43,4 +44,38 @@ void increase_weigths_k_at_waypoints(casadi::DM &weights_k, const double weights
         weights_k(index_closest) = weights_k_at_waypoints;
         search_start = index_closest;
     }
+}
+
+// solving MPC problem
+double get_heading_angle(geometry_msgs::msg::PoseStamped stamped_pose){
+  double pi = 3.14159265359; // 355.0 / 113.0;
+  double qz = stamped_pose.pose.orientation.z;
+  double qw = stamped_pose.pose.orientation.w;
+  double heading_angle = 0.0;
+  if(qz > 0.0) {
+    heading_angle = 2.0 * acos(qw); // in interval [0, 2pi]
+  }
+  else {
+    heading_angle = -2.0 * acos(qw); // in interval [-2pi, 0]
+    heading_angle += 2.0 * pi; // in interval [0, 2pi]
+  }
+  return heading_angle;
+}
+/* 
+ * This function corrects the heading of the initial guess of states to be within the interval [0, 2pi].
+ *
+ * From last optimization iteration, states_initial_guess(2, 0) is the heading of the robot at the current time step.
+ * which can be outside the interval [0, 2pi]. This function corrects the heading of the initial guess of states
+ * to be within the interval [0, 2pi], and then updates all headings in the prediction horizon of initial_guess with the same
+ * correction offset.
+*/ 
+void set_initial_heading_between_zero_and_pi(casadi::DM &states_initial_guess, const int lenght_prediction_horizon){
+  double pi = 3.14159265359; // 355.0 / 113.0;
+  double heading_k_of_init_guess = (double)states_initial_guess(2, 0);
+  double new_heading_k_of_init_guess = std::fmod(heading_k_of_init_guess+2.0*pi, 2.0*pi); // in interval [0, 2pi]
+  double correction_offset = new_heading_k_of_init_guess - heading_k_of_init_guess;
+  for(int i=0; i<lenght_prediction_horizon+1; i++){
+    states_initial_guess(2, i) += correction_offset;
+  }
+}
 }

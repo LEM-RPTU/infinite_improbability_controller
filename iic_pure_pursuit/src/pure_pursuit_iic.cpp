@@ -126,18 +126,15 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   casadi::DM weights_k = casadi::DM::ones(this->length_prediction_horizon + 1);
   bool navigating_through_waypoints = this->waypoints.poses.size() > 0;
   if(navigating_through_waypoints){
-    // weights_k passed by reference, hence it will be modified
-    increase_weigths_k_at_waypoints(weights_k, this->weight_k_at_waypoints, this->length_prediction_horizon, this->mpc_cycle_time, this->waypoints, referencePoses, this->desired_velocity);
+    iic::increase_weigths_k_at_waypoints(weights_k, this->weight_k_at_waypoints, this->length_prediction_horizon, this->mpc_cycle_time, this->waypoints, referencePoses, this->desired_velocity);
   }
 
   // solving MPC problem
-  double quaternion_z = pose_in_map.pose.orientation.z;
-  double quaternion_w = pose_in_map.pose.orientation.w;
-  double heading_angle = 0.0;
-  if(quaternion_z > 0.0)
-    heading_angle = 2.0 * acos(quaternion_w);
-  else
-    heading_angle = -2.0 * acos(quaternion_w);
+  double heading_angle = iic::get_heading_angle(pose_in_map);
+  // correct heading of initial guess of states to be within [0, 2pi]
+  // initial_guess passed by reference
+  iic::set_initial_heading_between_zero_and_pi(states_initial_guess, length_prediction_horizon); 
+  // 
   std::vector<casadi::DM> solver_inputs = {};
   std::vector<casadi::DM> solver_outputs = {};
   casadi::DM initial_state = casadi::DM::zeros(5);
