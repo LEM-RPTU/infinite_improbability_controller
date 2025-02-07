@@ -231,15 +231,17 @@ nav_msgs::msg::Path PurePursuitIIC::get_reference_poses_from_global_plan(const g
   int indexClosest = 0;
   double smallestDist = 1e9;
   bool stop = false;
-  for (int i = 0; ((i < planLength) & (!stop)); i++){
+  for (int i = 0; i < planLength; i++){
     double dist = nav2_util::geometry_utils::euclidean_distance(global_plan.poses[i].pose, pose_in_map.pose);
-    if (dist < smallestDist)
-    {
+    if (dist < smallestDist){
       indexClosest = i;
       smallestDist = dist;
-    } else if(dist > 1.5*smallestDist)
-    // I can stop the search, if the distance gets larger again.
-    stop = true;
+    }else if(dist > 1.5*smallestDist){
+      // I can stop the search, if the distance gets larger again.
+      break;
+    }else{
+      // nothing
+    }
   }
   //fill up referencePoses with poses, so that the distance between them matches the desired distance
   referencePoses.header.frame_id = "map";
