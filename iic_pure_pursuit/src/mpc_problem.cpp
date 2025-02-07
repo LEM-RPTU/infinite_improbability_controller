@@ -18,7 +18,6 @@ bool create_mpc_problem(MPCParameters mpc_params, std::string python_script_path
     python_args += " --mpc_cycle_time " + num_2_str(mpc_params.mpc_cycle_time);
     python_args += " --length_prediction_horizon " + num_2_str(mpc_params.prediction_horizon);
     python_args += " --state_const_tolerance " + num_2_str(mpc_params.state_const_tolerance);
-    python_args += " --desired_velocity " + num_2_str(mpc_params.desired_velocity);
     python_args += " --max_linear_velocity " + num_2_str(mpc_params.max_linear_velocity);
     python_args += " --max_angular_velocity " + num_2_str(mpc_params.max_angular_velocity);
     python_args += " --max_linear_acceleration " + num_2_str(mpc_params.max_linear_acceleration);

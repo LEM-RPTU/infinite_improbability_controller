@@ -23,6 +23,7 @@
 #include "nav2_util/geometry_utils.hpp"
 #include "nav2_core/exceptions.hpp"
 #include "ament_index_cpp/get_package_share_directory.hpp"
+#include "nav2_costmap_2d/costmap_filters/filter_values.hpp"
 // interfaces, messages ...
 #include "std_msgs/msg/float64.hpp"
 #include "nav2_iic_interfaces/srv/give_waypoints_to_mpc.hpp"
@@ -85,6 +86,7 @@ protected:
 
   double init_vel_linear;
   double init_vel_angular;
+  std::vector<double> reference_velocity;
   casadi::DM states_initial_guess;
   casadi::DM control_inputs_initial_guess;
   nav_msgs::msg::Path waypoints;

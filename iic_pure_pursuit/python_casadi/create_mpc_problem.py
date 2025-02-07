@@ -25,11 +25,8 @@ def reshape_to_n_rows(casadi_sx, number_row):
 
 
 
-def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_prediction_horizon, state_const_tolerance, desired_velocity, max_linear_velocity,
+def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_prediction_horizon, state_const_tolerance, max_linear_velocity,
                        max_angular_velocity, max_linear_acceleration, max_angular_acceleration, w_pos, w_lin_vel, w_lin_acc, w_ang_acc, w_radius, w_avoid_getting_stuck, output_file):
-
-
-
 
     ## define state space model --------------------------------------------------------------------------------------------------------------------
 
@@ -75,6 +72,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     control_inputs = vertcat(linear_accelerations, angular_accelerations) # for k = 0 ... N-1
 
     reference_points = SX.sym('reference_points', 2, N+1) # for k = 0 ... N
+    reference_velocities = SX.sym('reference_velocities', 1, N+1) # for k = 0 ... N
 
     w_k = SX.sym('w_k', 1, N+1)
 
@@ -84,6 +82,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
                       reshape_to_n_columns(control_inputs, 1),)
     param = vertcat(initial_state,
                     reshape_to_n_columns(reference_points, 1),
+                    reshape_to_n_columns(reference_velocities, 1),
                     reshape_to_n_columns(w_k, 1))
 
 
@@ -123,7 +122,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     cost = SX.zeros(1)
 
     # standard formulation
-    ref_states = vertcat(reference_points, SX.zeros(1, N+1), desired_velocity*SX.ones(1, N+1), SX.zeros(1, N+1))
+    ref_states = vertcat(reference_points, SX.zeros(1, N+1), reference_velocities, SX.zeros(1, N+1))
     def Q(k):
         q = diag(SX([w_pos, w_pos, 0, w_lin_vel, 0]))
         q[0,0] *= w_k[k]
@@ -173,6 +172,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     # nomenclature: '_in' are inputs to the mpc_cycle_func; '_ig' is the initial guess; 'opt_' is optimal (result of optimization)
     initial_state_in = MX.sym('initial_state_in', state_dim)
     reference_points_in = MX.sym('reference_points_in', 2, N+1)
+    reference_velocity_in = MX.sym('reference_velocity_in', 1, N+1)
     states_ig = MX.sym('states_ig', state_dim, N+1)
     states_except_initial_ig = states_ig[:, 1:]
     control_inputs_ig = MX.sym('control_inputs_ig', control_input_dim, N)
@@ -182,6 +182,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
                          reshape_to_n_columns(control_inputs_ig, 1),)
     param_in = vertcat(initial_state_in,
                        reshape_to_n_columns(reference_points_in, 1),
+                       reshape_to_n_columns(reference_velocity_in, 1),
                        reshape_to_n_columns(w_k_in, 1))
     
     # sybolicly call the solver
@@ -210,7 +211,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     
     # create casadi function
     mpc_cycle_func = Function('mpc_cycle_func',
-                              [initial_state_in, reference_points_in, states_ig, control_inputs_ig, w_k_in],
+                              [initial_state_in, reference_points_in, reference_velocity_in, states_ig, control_inputs_ig, w_k_in],
                               [opt_control_inputs, opt_states, next_states_ig, next_control_inputs_ig])
     
     # serialize casadi function
@@ -225,23 +226,22 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
 if __name__ == "__main__":
 
     arg_parser = argparse.ArgumentParser()
-    arg_parser.add_argument("--mpc_cycle_time",           type=float)
+    arg_parser.add_argument("--mpc_cycle_time",           type=float, default=0.5)
     arg_parser.add_argument("--use_rk4",                  action="store_true") # just type=bool doesn't work. It always returns True!
     arg_parser.add_argument("--use_max_cpu_time",         action="store_true")
-    arg_parser.add_argument("--length_prediction_horizon",type=int)
-    arg_parser.add_argument("--state_const_tolerance",    type=float)
-    arg_parser.add_argument("--desired_velocity",         type=float)
-    arg_parser.add_argument("--max_linear_velocity",      type=float)
-    arg_parser.add_argument("--max_angular_velocity",     type=float)
-    arg_parser.add_argument("--max_linear_acceleration",  type=float)
-    arg_parser.add_argument("--max_angular_acceleration", type=float)
-    arg_parser.add_argument("--w_pos",                    type=float)
-    arg_parser.add_argument("--w_lin_vel",                type=float)
-    arg_parser.add_argument("--w_lin_acc",                type=float)
-    arg_parser.add_argument("--w_ang_acc",                type=float)
-    arg_parser.add_argument("--w_radius",                 type=float)
-    arg_parser.add_argument("--w_avoid_getting_stuck",    type=float)
-    arg_parser.add_argument("--output_file",              type=str)
+    arg_parser.add_argument("--length_prediction_horizon",type=int, default=15)
+    arg_parser.add_argument("--state_const_tolerance",    type=float, default=1e-3)
+    arg_parser.add_argument("--max_linear_velocity",      type=float, default=1.0)
+    arg_parser.add_argument("--max_angular_velocity",     type=float, default=1.0)
+    arg_parser.add_argument("--max_linear_acceleration",  type=float, default=1.0)
+    arg_parser.add_argument("--max_angular_acceleration", type=float, default=1.0)
+    arg_parser.add_argument("--w_pos",                    type=float, default=1.0)
+    arg_parser.add_argument("--w_lin_vel",                type=float, default=1.0)
+    arg_parser.add_argument("--w_lin_acc",                type=float, default=1.0)
+    arg_parser.add_argument("--w_ang_acc",                type=float, default=1.0)
+    arg_parser.add_argument("--w_radius",                 type=float, default=1.0)
+    arg_parser.add_argument("--w_avoid_getting_stuck",    type=float, default=1.0)
+    arg_parser.add_argument("--output_file",              type=str, default="pure_pursuit")
     args = arg_parser.parse_args()
 
     create_mpc_problem(
@@ -250,7 +250,6 @@ if __name__ == "__main__":
         use_max_cpu_time          = args.use_max_cpu_time,
         length_prediction_horizon = args.length_prediction_horizon,
         state_const_tolerance     = args.state_const_tolerance,
-        desired_velocity          = args.desired_velocity,
         max_linear_velocity       = args.max_linear_velocity,
         max_angular_velocity      = args.max_angular_velocity,
         max_linear_acceleration   = args.max_linear_acceleration,

@@ -39,6 +39,7 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->compensate_computation_time = node->get_parameter(this->plugin_name + ".compensate_computation_time").as_bool();
   this->expected_computation_time = node->get_parameter(this->plugin_name + ".expected_computation_time").as_double();
   this->desired_velocity = node->get_parameter(this->plugin_name + ".desired_velocity").as_double();
+  this->reference_velocity.assign(this->length_prediction_horizon, this->desired_velocity);
   this->output_file = node->get_parameter(this->plugin_name + ".output_file").as_string();
   this->mpc_cycle_time = 1.0 / node->get_parameter("controller_frequency").as_double();
   this->transform_tolerance = rclcpp::Duration::from_seconds(node->get_parameter(this->plugin_name + ".transform_tolerance").as_double());
@@ -55,7 +56,6 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->mpc_parameters.output_file = this->output_file;
   this->mpc_parameters.weight_k_at_waypoints = node->get_parameter(this->plugin_name + ".w_k_at_waypoints").as_double();;
   this->mpc_parameters.state_const_tolerance = node->get_parameter(this->plugin_name + ".state_const_tolerance").as_double();
-  this->mpc_parameters.desired_velocity = node->get_parameter(this->plugin_name + ".desired_velocity").as_double();
   this->mpc_parameters.max_linear_velocity = node->get_parameter(this->plugin_name + ".max_linear_velocity").as_double();
   this->mpc_parameters.max_angular_velocity = node->get_parameter(this->plugin_name + ".max_angular_velocity").as_double();
   this->mpc_parameters.max_linear_acceleration = node->get_parameter(this->plugin_name + ".max_linear_acceleration").as_double();
@@ -148,7 +148,11 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
     reference_points(0,k) = referencePoses.poses[k].pose.position.x;
     reference_points(1,k) = referencePoses.poses[k].pose.position.y;
   }
-  solver_inputs = {initial_state, reference_points, states_initial_guess, control_inputs_initial_guess, weights_k};
+  casadi::DM reference_velocity = casadi::DM::ones(1, length_prediction_horizon + 1);
+  for(int k=0; k<(length_prediction_horizon+1); k++){
+    reference_velocity(0,k) = this->desired_velocity;
+  }
+  solver_inputs = {initial_state, reference_points, reference_velocity, states_initial_guess, control_inputs_initial_guess, weights_k};
   mpcSolver_.call(solver_inputs, solver_outputs);
   casadi::DM optimal_control_inputs = solver_outputs[0];
   casadi::DM optimal_states = solver_outputs[1];
@@ -205,8 +209,17 @@ void PurePursuitIIC::setPlan(const nav_msgs::msg::Path &path){
   this->global_plan = path;
 }
 
-void PurePursuitIIC::setSpeedLimit(const double &, const bool &){
-  RCLCPP_INFO(logger, "Method setSpeedLimit() is not yet implemented for nav2-controller-plugin of type nav2_iic::PurePursuitIIC");
+void PurePursuitIIC::setSpeedLimit(const double & speed_limit, const bool & percentage){
+  if (speed_limit == nav2_costmap_2d::NO_SPEED_LIMIT) {
+    this->desired_velocity = node.lock()->get_parameter(this->plugin_name + ".desired_velocity").as_double();
+  }else{
+    if (percentage){
+      // speed limit is passed as percentage, but 50.0 is 50%, not 0.5 is 50%, hence divide by 100. Some design-decision, huh ...?
+      this->desired_velocity = (speed_limit/100.0) * node.lock()->get_parameter(this->plugin_name + ".desired_velocity").as_double();
+    }else{
+      this->desired_velocity = speed_limit;
+    }
+  }
 }
 
 void PurePursuitIIC::store_waypoints(const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Request::SharedPtr request, const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Response::SharedPtr response){
