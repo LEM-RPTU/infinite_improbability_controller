@@ -1,10 +1,3 @@
-/*
- * SPDX-License-Identifier: BSD-3-Clause
- *
- *  Author(s): Shrijit Singh <shrijitsingh99@gmail.com>
- *
- */
-
 #ifndef NAV2_IIC_PLUGIN_HPP_
 #define NAV2_IIC_PLUGIN_HPP_
 

@@ -1,22 +1,18 @@
 cmake_minimum_required(VERSION 3.8)
 project(iic_pure_pursuit)
 
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
 if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-Wall -Wextra -Wpedantic)
   add_compile_options(-Wno-unused-parameter)
   add_compile_options(-Wno-sign-compare)
 endif()
 
-list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
-
 # find dependencies
-find_package(ament_cmake REQUIRED)
-find_package(ament_cmake_python REQUIRED)
-
 find_package(rclcpp REQUIRED)
-find_package(rclpy REQUIRED)
-
-find_package(nav2_common REQUIRED)
+find_package(nav2_common REQUIRED) #needed for nav2_package()
 find_package(nav2_core REQUIRED)
 find_package(nav2_costmap_2d REQUIRED)
 find_package(nav2_util REQUIRED)
@@ -25,8 +21,7 @@ find_package(nav_msgs REQUIRED)
 find_package(std_msgs REQUIRED)
 find_package(pluginlib REQUIRED)
 find_package(tf2 REQUIRED)
-find_package(var_predictor_interfaces REQUIRED)
-find_package(nav2_iic_interfaces REQUIRED)
+find_package(nav2_iic_interfaces REQUIRED) 
 find_package(rclcpp_action REQUIRED)
 find_package(rclcpp_lifecycle REQUIRED)
 find_package(casadi REQUIRED)
@@ -39,7 +34,11 @@ include_directories(include)
 
 add_library(iic_pure_pursuit SHARED)
 target_sources(iic_pure_pursuit PRIVATE
-            src/pure_pursuit_iic.cpp)
+            src/infinite_improbability_controller.cpp
+            src/mpc_problem.cpp
+            src/pure_pursuit_iic.cpp
+            )
+
 
 # prevent pluginlib from using boost
 target_compile_definitions(iic_pure_pursuit PUBLIC "PLUGINLIB__DISABLE_BOOST_FUNCTIONS")
@@ -54,7 +53,6 @@ set(dependencies
   nav2_util
   nav2_core
   tf2
-  var_predictor_interfaces
   nav2_iic_interfaces
   rclcpp_action
   rclcpp_lifecycle
@@ -80,25 +78,10 @@ install(DIRECTORY include/
 # Install required directories (e.g. launch, config)
 install(DIRECTORY 
   config
-  launch
+  python_casadi
   DESTINATION share/${PROJECT_NAME}
 )
 
-# # Install Cpp executables
-# install(TARGETS
-#   cpp_publisher
-#   DESTINATION lib/${PROJECT_NAME}
-# )
-
-# Install Python modules
-ament_python_install_package(${PROJECT_NAME})
-
-# Install Python executables
-install(PROGRAMS
-  iic_pure_pursuit/mpc_calculation_node.py
-  iic_pure_pursuit/create_mpc_problem.py
-  DESTINATION lib/${PROJECT_NAME}
-)
 
 if(BUILD_TESTING)
   find_package(ament_lint_auto REQUIRED)
