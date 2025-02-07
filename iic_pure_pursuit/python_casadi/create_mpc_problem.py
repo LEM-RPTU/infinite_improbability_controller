@@ -8,20 +8,12 @@ import os
 import sys
 import argparse
 
+import casadi_utility
+
 # attention: indexing of SX like in numpy (not like in casadi with matlab) [firstEntry : (lastEntry+1)]
 # common function for casadi: vertcat, horzcat, reshape, transpose, .size, SX.ones, SX.zeros, SX.eye, diag(SX([3, 5])), operator @ for matrix multiplication
 # see https://web.casadi.org/docs/#list-of-operations and https://web.casadi.org/docs/#arithmetic-operations
 
-def reshape_to_n_columns(casadi_sx, number_col):
-    size = casadi_sx.size()
-    num_elements = size[0] * size[1]
-    number_row = num_elements // number_col
-    return reshape(casadi_sx, number_row, number_col)
-def reshape_to_n_rows(casadi_sx, number_row):
-    size = casadi_sx.size()
-    num_elements = size[0] * size[1]
-    number_col = num_elements // number_row
-    return reshape(casadi_sx, number_row, number_col)
 
 
 
@@ -78,12 +70,12 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
 
     initial_state = states[:, 0]
     states_except_initial = states[:, 1:]
-    opt_var = vertcat(reshape_to_n_columns(states_except_initial, 1),
-                      reshape_to_n_columns(control_inputs, 1),)
+    opt_var = vertcat(casadi_utility.reshape_to_n_columns(states_except_initial, 1),
+                      casadi_utility.reshape_to_n_columns(control_inputs, 1),)
     param = vertcat(initial_state,
-                    reshape_to_n_columns(reference_points, 1),
-                    reshape_to_n_columns(reference_velocities, 1),
-                    reshape_to_n_columns(w_k, 1))
+                    casadi_utility.reshape_to_n_columns(reference_points, 1),
+                    casadi_utility.reshape_to_n_columns(reference_velocities, 1),
+                    casadi_utility.reshape_to_n_columns(w_k, 1))
 
 
 
@@ -178,12 +170,12 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     control_inputs_ig = MX.sym('control_inputs_ig', control_input_dim, N)
     w_k_in = MX.sym('w_k_in', 1, N+1)
 
-    init_guess = vertcat(reshape_to_n_columns(states_except_initial_ig, 1),
-                         reshape_to_n_columns(control_inputs_ig, 1),)
+    init_guess = vertcat(casadi_utility.reshape_to_n_columns(states_except_initial_ig, 1),
+                         casadi_utility.reshape_to_n_columns(control_inputs_ig, 1),)
     param_in = vertcat(initial_state_in,
-                       reshape_to_n_columns(reference_points_in, 1),
-                       reshape_to_n_columns(reference_velocity_in, 1),
-                       reshape_to_n_columns(w_k_in, 1))
+                       casadi_utility.reshape_to_n_columns(reference_points_in, 1),
+                       casadi_utility.reshape_to_n_columns(reference_velocity_in, 1),
+                       casadi_utility.reshape_to_n_columns(w_k_in, 1))
     
     # sybolicly call the solver
     sym_result = solver(x0=init_guess, lbg=glb, ubg=gub, p=param_in)
