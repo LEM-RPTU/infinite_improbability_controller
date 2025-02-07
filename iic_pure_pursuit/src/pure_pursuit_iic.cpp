@@ -215,7 +215,7 @@ void PurePursuitIIC::setSpeedLimit(const double & speed_limit, const bool & perc
   }
   if (percentage){
     // speed limit is passed as percentage, but 50.0 is 50%, not 0.5 is 50%, hence divide by 100. Some design-decision, huh ...?
-    this->desired_velocity = (speed_limit/100) * node.lock()->get_parameter(this->plugin_name + ".desired_velocity").as_double();
+    this->desired_velocity = (speed_limit/100.0) * node.lock()->get_parameter(this->plugin_name + ".desired_velocity").as_double();
   }else{
     this->desired_velocity = speed_limit;
   }
