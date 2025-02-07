@@ -79,7 +79,6 @@ Source for that is [here](https://github.com/zehuilu/Tutorial-on-CasADi-with-CPP
 
 nächsten TODOs von mir:
 - testen ob Aussuchen der Wegpunkte so funktioniert wie es soll
-- setSpeedLimit() implementieren
 - Berechnungszeit kompensieren
 
 Hi, paar Gedanken bzgl. MPC-Problem:

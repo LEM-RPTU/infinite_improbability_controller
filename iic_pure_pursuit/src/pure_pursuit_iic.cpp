@@ -212,12 +212,13 @@ void PurePursuitIIC::setPlan(const nav_msgs::msg::Path &path){
 void PurePursuitIIC::setSpeedLimit(const double & speed_limit, const bool & percentage){
   if (speed_limit == nav2_costmap_2d::NO_SPEED_LIMIT) {
     this->desired_velocity = node.lock()->get_parameter(this->plugin_name + ".desired_velocity").as_double();
-  }
-  if (percentage){
-    // speed limit is passed as percentage, but 50.0 is 50%, not 0.5 is 50%, hence divide by 100. Some design-decision, huh ...?
-    this->desired_velocity = (speed_limit/100.0) * node.lock()->get_parameter(this->plugin_name + ".desired_velocity").as_double();
   }else{
-    this->desired_velocity = speed_limit;
+    if (percentage){
+      // speed limit is passed as percentage, but 50.0 is 50%, not 0.5 is 50%, hence divide by 100. Some design-decision, huh ...?
+      this->desired_velocity = (speed_limit/100.0) * node.lock()->get_parameter(this->plugin_name + ".desired_velocity").as_double();
+    }else{
+      this->desired_velocity = speed_limit;
+    }
   }
 }
 
