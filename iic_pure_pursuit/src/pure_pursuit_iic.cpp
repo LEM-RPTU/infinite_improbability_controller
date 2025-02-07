@@ -230,7 +230,6 @@ nav_msgs::msg::Path PurePursuitIIC::get_reference_poses_from_global_plan(const g
   */  
   int indexClosest = 0;
   double smallestDist = 1e9;
-  bool stop = false;
   for (int i = 0; i < planLength; i++){
     double dist = nav2_util::geometry_utils::euclidean_distance(global_plan.poses[i].pose, pose_in_map.pose);
     if (dist < smallestDist){
