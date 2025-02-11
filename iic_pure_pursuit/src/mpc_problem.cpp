@@ -28,7 +28,8 @@ bool create_mpc_problem(MPCParameters mpc_params, std::string python_script_path
     python_args += " --w_ang_acc " + num_2_str(mpc_params.weight_angular_acceleration);
     python_args += " --w_radius " + num_2_str(mpc_params.weight_radius);
     python_args += " --w_avoid_getting_stuck " + num_2_str(mpc_params.weight_avoid_getting_stuck);
-    python_args += " --output_file " + mpc_params.output_file;
+    python_args += " --mpc_file_name " + mpc_params.mpc_file_name;
+    python_args += " --kinematic_file_name " + mpc_params.kinematic_file_name;
     std::string python_file_with_arguments = python_script_path+python_args;
     //
     int returnCode = system(("python3 "+python_file_with_arguments).c_str());
@@ -38,7 +39,7 @@ bool create_mpc_problem(MPCParameters mpc_params, std::string python_script_path
         return true;
     }
 }
-casadi::Function load_mpc_problem(std::string casadi_file_path){
+casadi::Function load_casadi_function(std::string casadi_file_path){
     casadi::SX a = casadi::SX::sym("a");
     casadi::Function loadFunc("loadFunc", {a}, {10*a}); //an arbitrary function just to load another function
     return loadFunc.load(casadi_file_path);

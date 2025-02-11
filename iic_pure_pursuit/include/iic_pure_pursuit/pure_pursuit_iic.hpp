@@ -95,8 +95,10 @@ protected:
   mpc_problem::MPCParameters mpc_parameters;
   double desired_velocity;
   double weight_k_at_waypoints;
-  std::string output_file;
+  std::string mpc_file_name;
+  std::string kinematic_file_name;
   casadi::Function mpcSolver_;
+  casadi::Function kinematicModel_;
 };
 
 }  // namespace nav2_iic

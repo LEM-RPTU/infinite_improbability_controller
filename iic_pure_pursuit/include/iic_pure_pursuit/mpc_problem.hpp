@@ -24,10 +24,11 @@ struct MPCParameters {
     double mpc_cycle_time;    
     bool use_runge_kutta_4; // false is Euler-Method   
     bool use_max_cpu_time;  
-    std::string output_file; 
+    std::string mpc_file_name;
+    std::string kinematic_file_name; 
 };
 bool create_mpc_problem(MPCParameters mpc_params, std::string python_script_path);
-casadi::Function load_mpc_problem(std::string casadi_file_path);
+casadi::Function load_casadi_function(std::string casadi_file_path);
 std::string num_2_str(double num);
 } // namespace mpc_problem
 

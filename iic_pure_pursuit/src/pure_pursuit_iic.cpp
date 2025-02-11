@@ -19,7 +19,8 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".use_max_cpu_time", rclcpp::ParameterValue(true));
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".compensate_computation_time", rclcpp::ParameterValue(true));
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".expected_computation_time", rclcpp::ParameterValue(50e-3));
-  nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".output_file", rclcpp::ParameterValue("mpc_problem"));    
+  nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".mpc_file_name", rclcpp::ParameterValue("mpc_problem"));   
+  nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".kinematic_file_name", rclcpp::ParameterValue("kinematic"));   
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".state_const_tolerance", rclcpp::ParameterValue(1.0e-9));
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".desired_velocity", rclcpp::ParameterValue(0.5));
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".max_linear_velocity", rclcpp::ParameterValue(0.7));
@@ -40,7 +41,8 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->expected_computation_time = node->get_parameter(this->plugin_name + ".expected_computation_time").as_double();
   this->desired_velocity = node->get_parameter(this->plugin_name + ".desired_velocity").as_double();
   this->reference_velocity.assign(this->length_prediction_horizon, this->desired_velocity);
-  this->output_file = node->get_parameter(this->plugin_name + ".output_file").as_string();
+  this->mpc_file_name = node->get_parameter(this->plugin_name + ".mpc_file_name").as_string();
+  this->kinematic_file_name = node->get_parameter(this->plugin_name + ".kinematic_file_name").as_string();
   this->mpc_cycle_time = 1.0 / node->get_parameter("controller_frequency").as_double();
   this->transform_tolerance = rclcpp::Duration::from_seconds(node->get_parameter(this->plugin_name + ".transform_tolerance").as_double());
   this->init_vel_linear = 0.0;
@@ -53,7 +55,8 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   // fill struct with parameters that will be handed over to the python script
   this->mpc_parameters.mpc_cycle_time = this->mpc_cycle_time;  
   this->mpc_parameters.prediction_horizon = this->length_prediction_horizon;
-  this->mpc_parameters.output_file = this->output_file;
+  this->mpc_parameters.mpc_file_name = this->mpc_file_name;
+  this->mpc_parameters.kinematic_file_name = this->kinematic_file_name;
   this->mpc_parameters.weight_k_at_waypoints = node->get_parameter(this->plugin_name + ".w_k_at_waypoints").as_double();;
   this->mpc_parameters.state_const_tolerance = node->get_parameter(this->plugin_name + ".state_const_tolerance").as_double();
   this->mpc_parameters.max_linear_velocity = node->get_parameter(this->plugin_name + ".max_linear_velocity").as_double();
@@ -74,15 +77,18 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   std::filesystem::path python_script_dir = std::filesystem::path("python_casadi");
   std::filesystem::path python_file = std::filesystem::path("create_mpc_problem.py");
   std::filesystem::path script_path = iic_pure_pursuit_share / python_script_dir / python_file;
-  std::filesystem::path casadi_file = std::filesystem::path(output_file + ".casadi");
-  std::filesystem::path casadi_file_path = iic_pure_pursuit_share / python_script_dir / casadi_file;
+  std::filesystem::path mpc_casadi_file = std::filesystem::path(mpc_file_name + ".casadi");
+  std::filesystem::path kinematic_casadi_file = std::filesystem::path(kinematic_file_name + ".casadi");
+  std::filesystem::path mpc_file_path = iic_pure_pursuit_share / python_script_dir / mpc_casadi_file;
+  std::filesystem::path kinematic_file_path = iic_pure_pursuit_share / python_script_dir / kinematic_casadi_file;
 
   // create casadi function file using python_file located in python_script_dir
   bool success_saving_mpc_problem = mpc_problem::create_mpc_problem(mpc_parameters, script_path.string());
   // load casadi_file file located in python_script_dir
   if(success_saving_mpc_problem){
     RCLCPP_INFO(logger, "Successfully called %s to create MPC problem", script_path.string().c_str());
-    mpcSolver_ = mpc_problem::load_mpc_problem(casadi_file_path.string());
+    this->mpcSolver_ = mpc_problem::load_casadi_function(mpc_file_path.string());
+    this->kinematicModel_ = mpc_problem::load_casadi_function(kinematic_file_path.string());
   }else{
     RCLCPP_FATAL(logger, "Could not create casadi function file saving to %s", script_path.string().c_str());
     //TODO: node should shut down elegantly here, throw exception?
@@ -152,6 +158,8 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   for(int k=0; k<(length_prediction_horizon+1); k++){
     reference_velocity(0,k) = this->desired_velocity;
   }
+  // TODO: use this->kinematic_model_ to simulate kinematic forward here and pass the result to the solver
+  // to compensate for computation time
   solver_inputs = {initial_state, reference_points, reference_velocity, states_initial_guess, control_inputs_initial_guess, weights_k};
   mpcSolver_.call(solver_inputs, solver_outputs);
   casadi::DM optimal_control_inputs = solver_outputs[0];
