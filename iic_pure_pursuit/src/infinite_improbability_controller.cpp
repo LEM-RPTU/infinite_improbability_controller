@@ -69,7 +69,7 @@ double get_heading_angle(geometry_msgs::msg::PoseStamped stamped_pose){
  * to be within the interval [0, 2pi], and then updates all headings in the prediction horizon of initial_guess with the same
  * correction offset.
 */ 
-void set_initial_heading_between_zero_and_pi(casadi::DM &states_initial_guess, const int lenght_prediction_horizon){
+void set_initial_heading_between_zero_and_two_pi(casadi::DM &states_initial_guess, const int lenght_prediction_horizon){
   double pi = 3.14159265359; // 355.0 / 113.0;
   double heading_k_of_init_guess = (double)states_initial_guess(2, 0);
   double new_heading_k_of_init_guess = std::fmod(heading_k_of_init_guess+2.0*pi, 2.0*pi); // in interval [0, 2pi]

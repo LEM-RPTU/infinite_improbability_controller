@@ -45,8 +45,8 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->kinematic_file_name = node->get_parameter(this->plugin_name + ".kinematic_file_name").as_string();
   this->mpc_cycle_time = 1.0 / node->get_parameter("controller_frequency").as_double();
   this->transform_tolerance = rclcpp::Duration::from_seconds(node->get_parameter(this->plugin_name + ".transform_tolerance").as_double());
-  this->init_vel_linear = 0.0;
-  this->init_vel_angular = 0.0;
+  this->vel_linear_at_end_of_cycle = 0.0;
+  this->vel_angular_at_end_of_cycle = 0.0;
   this->waypoints = nav_msgs::msg::Path();
   this->states_initial_guess = casadi::DM::zeros(5, length_prediction_horizon+1);
   this->control_inputs_initial_guess = casadi::DM::zeros(2, length_prediction_horizon);
@@ -125,8 +125,47 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   // transform current pose
   geometry_msgs::msg::PoseStamped pose_in_map;
   iic::transformPose(tf, "map", pose, pose_in_map, this->transform_tolerance);
+
+  // estimate state at end of this cycle to compensate for computation time
+  casadi::DM initial_state;
+  casadi::DM state_at_start_of_cycle = casadi::DM::zeros(5);
+  state_at_start_of_cycle(0) = pose_in_map.pose.position.x;
+  state_at_start_of_cycle(1) = pose_in_map.pose.position.y;
+  state_at_start_of_cycle(2) = iic::get_heading_angle(pose_in_map);
+  if(this->compensate_computation_time){
+    state_at_start_of_cycle(3) = vel_linear_at_end_of_cycle - this->expected_computation_time * this->currently_applied_acceleration_linear;
+    state_at_start_of_cycle(4) = vel_angular_at_end_of_cycle - this->expected_computation_time * this->currently_applied_acceleration_angular;
+    casadi::DM control_inputs = casadi::DM::zeros(2);
+    control_inputs(0) = this->currently_applied_acceleration_linear;
+    control_inputs(1) = this->currently_applied_acceleration_angular;
+    casadi::DM kinematic_params = casadi::DM::zeros(0);
+    std::vector<casadi::DM> kinematic_model_inputs = {state_at_start_of_cycle, control_inputs, this->expected_computation_time, kinematic_params};
+    std::vector<casadi::DM> kinematic_model_outputs;
+    this->kinematicModel_.call(kinematic_model_inputs, kinematic_model_outputs);
+    casadi::DM state_at_ed_of_cycle = kinematic_model_outputs[0];
+    // TODO: put this simulation / estimation in a seperate function and maybe simulate state_at_ed_of_cycle in multiple but therefore smaller time steps for better precision
+    state_at_ed_of_cycle(3) = vel_linear_at_end_of_cycle; // should be more precise, since simulating with the kinematicModel_ is only an estimation
+    state_at_ed_of_cycle(4) = vel_angular_at_end_of_cycle;
+    double pi = 3.14159265359;
+    state_at_ed_of_cycle(2) = std::fmod((double)state_at_ed_of_cycle(2)+2.0*pi, 2.0*pi); // heading_angle in interval [0, 2pi]
+    initial_state = state_at_ed_of_cycle;
+  }else{
+    state_at_start_of_cycle(3) = vel_linear_at_end_of_cycle;
+    state_at_start_of_cycle(4) = vel_angular_at_end_of_cycle;
+    initial_state = state_at_start_of_cycle;
+  }
+
   // get reference poses
-  nav_msgs::msg::Path referencePoses = this->get_reference_poses_from_global_plan(pose_in_map);
+  nav_msgs::msg::Path referencePoses;
+  if(this->compensate_computation_time){
+    geometry_msgs::msg::PoseStamped pose_in_map_at_end_of_cycle = pose_in_map;
+    pose_in_map_at_end_of_cycle.pose.position.x = (double)initial_state(0);
+    pose_in_map_at_end_of_cycle.pose.position.y = (double)initial_state(1); // the other entries (orientation, header) don't matter for this purpose
+    referencePoses = this->get_reference_poses_from_global_plan(pose_in_map_at_end_of_cycle);
+  }else{
+    referencePoses = this->get_reference_poses_from_global_plan(pose_in_map);
+  }
+
   // determine weights depending on waypoints.
   casadi::DM weights_k = casadi::DM::ones(this->length_prediction_horizon + 1);
   bool navigating_through_waypoints = this->waypoints.poses.size() > 0;
@@ -135,20 +174,11 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   }else{
     // nothing
   }
-  // 
-  double heading_angle = iic::get_heading_angle(pose_in_map);
+  
   // correct heading of initial guess of states to be within [0, 2pi]
   // initial_guess passed by reference
-  iic::set_initial_heading_between_zero_and_pi(states_initial_guess, length_prediction_horizon); 
+  iic::set_initial_heading_between_zero_and_two_pi(states_initial_guess, length_prediction_horizon); 
   // 
-  std::vector<casadi::DM> solver_inputs = {};
-  std::vector<casadi::DM> solver_outputs = {};
-  casadi::DM initial_state = casadi::DM::zeros(5);
-  initial_state(0) = pose_in_map.pose.position.x;
-  initial_state(1) = pose_in_map.pose.position.y;
-  initial_state(2) = heading_angle;
-  initial_state(3) = init_vel_linear;
-  initial_state(4) = init_vel_angular;
   casadi::DM reference_points = casadi::DM::ones(2, length_prediction_horizon + 1);
   for(int k=0; k<(length_prediction_horizon+1); k++){
     reference_points(0,k) = referencePoses.poses[k].pose.position.x;
@@ -158,9 +188,10 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   for(int k=0; k<(length_prediction_horizon+1); k++){
     reference_velocity(0,k) = this->desired_velocity;
   }
-  // TODO: use this->kinematic_model_ to simulate kinematic forward here and pass the result to the solver
-  // to compensate for computation time
-  solver_inputs = {initial_state, reference_points, reference_velocity, states_initial_guess, control_inputs_initial_guess, weights_k};
+
+  // solve MPC problem
+  std::vector<casadi::DM> solver_inputs = {initial_state, reference_points, reference_velocity, states_initial_guess, control_inputs_initial_guess, weights_k};
+  std::vector<casadi::DM> solver_outputs = {};
   mpcSolver_.call(solver_inputs, solver_outputs);
   casadi::DM optimal_control_inputs = solver_outputs[0];
   casadi::DM optimal_states = solver_outputs[1];
@@ -175,8 +206,10 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   // prepare for next cycle
   states_initial_guess = next_states_initial_guess;
   control_inputs_initial_guess = next_control_inputs_initial_guess;
-  init_vel_linear = optimal_vel_linear_for_k_1;
-  init_vel_angular = optimal_vel_angular_for_k_1;
+  vel_linear_at_end_of_cycle = optimal_vel_linear_for_k_1;
+  vel_angular_at_end_of_cycle = optimal_vel_angular_for_k_1;
+  currently_applied_acceleration_linear = (double)optimal_control_inputs(0,0);
+  currently_applied_acceleration_angular = (double)optimal_control_inputs(1,0);
 
   // convert and publish local plan
   nav_msgs::msg::Path local_plan;
@@ -209,6 +242,7 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   }else{
     // nothing
   }
+
   cmd_vel.header.stamp = this->node.lock()->get_clock()->now();
   return cmd_vel;
 }

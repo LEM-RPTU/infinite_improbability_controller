@@ -57,7 +57,6 @@ public:
 protected:
 
   nav_msgs::msg::Path get_reference_poses_from_global_plan(const geometry_msgs::msg::PoseStamped &pose_in_map) const;
-  bool transformPose(const std::shared_ptr<tf2_ros::Buffer> tf, const std::string frame, const geometry_msgs::msg::PoseStamped & in_pose, geometry_msgs::msg::PoseStamped & out_pose, const rclcpp::Duration & transform_tolerance) const;
 
   rclcpp_lifecycle::LifecycleNode::WeakPtr node;
   std::shared_ptr<tf2_ros::Buffer> tf;
@@ -84,8 +83,10 @@ protected:
   bool compensate_computation_time;
   double expected_computation_time;
 
-  double init_vel_linear;
-  double init_vel_angular;
+  double vel_linear_at_end_of_cycle;
+  double vel_angular_at_end_of_cycle;
+  double currently_applied_acceleration_linear;
+  double currently_applied_acceleration_angular;
   std::vector<double> reference_velocity;
   casadi::DM states_initial_guess;
   casadi::DM control_inputs_initial_guess;
