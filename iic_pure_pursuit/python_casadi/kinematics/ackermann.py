@@ -1,14 +1,14 @@
 import casadi as casadi
 from . import kinematic
 
-def ackermann_model(use_rk4: bool, mpc_cycle_time: float) -> tuple[casadi.Function, kinematic.KinematicInformation]:
+def ackermann_model(use_rk4: bool, sample_time: float) -> tuple[casadi.Function, kinematic.KinematicInformation]:
     state_dimension = 4
     control_input_dimension = 2
     parameter_dimension = 1
     # 
     kinematic_info = kinematic.KinematicInformation(
         name="Ackermann (Kinematic Bycicle)",
-        sample_time = mpc_cycle_time,
+        sample_time = sample_time,
         state_dimension=state_dimension, 
         input_dimension=control_input_dimension,
         parameter_dimension=parameter_dimension,
@@ -42,11 +42,11 @@ def ackermann_model(use_rk4: bool, mpc_cycle_time: float) -> tuple[casadi.Functi
     parameters = casadi.SX.sym('parameters', 1)
     if(use_rk4): # runge kutta 4
         k1 = continuous_ssm(state_k                          , control_input_k, parameters)
-        k2 = continuous_ssm(state_k + (mpc_cycle_time/2) * k1, control_input_k, parameters)
-        k3 = continuous_ssm(state_k + (mpc_cycle_time/2) * k2, control_input_k, parameters)
-        k4 = continuous_ssm(state_k +  mpc_cycle_time    * k3, control_input_k, parameters)
-        state_kp1 = state_k + (mpc_cycle_time/6) * (k1 + 2*k2 + 2*k3 + k4)
+        k2 = continuous_ssm(state_k + (sample_time/2) * k1, control_input_k, parameters)
+        k3 = continuous_ssm(state_k + (sample_time/2) * k2, control_input_k, parameters)
+        k4 = continuous_ssm(state_k +  sample_time    * k3, control_input_k, parameters)
+        state_kp1 = state_k + (sample_time/6) * (k1 + 2*k2 + 2*k3 + k4)
     else: # euler method
-        state_kp1 = state_k + mpc_cycle_time * continuous_ssm(state_k, control_input_k, parameters)
+        state_kp1 = state_k + sample_time * continuous_ssm(state_k, control_input_k, parameters)
     discrete_ssm = casadi.Function('discrete_ssm', [state_k, control_input_k, parameters], [state_kp1])
     return discrete_ssm, kinematic_info

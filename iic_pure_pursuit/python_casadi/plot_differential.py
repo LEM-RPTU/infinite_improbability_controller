@@ -12,7 +12,7 @@ def main():
     simulation_time = 10.0
     use_rk4 = True
     sample_time = 0.1
-    discrete_ssm, kinematic_info = differential.differential_drive_model(use_rk4, sample_time)
+    discrete_ssm, kinematic_info = differential.differential_drive_model(use_rk4)
     kinematic_info.print()
     
     time = 0.0
@@ -21,7 +21,7 @@ def main():
     times = []
     inputs = []
     while time <= simulation_time:
-        state = discrete_ssm(state, input, parameters)
+        state = discrete_ssm(state, input, sample_time, parameters)
         states.append(state)
         times.append(time)
         inputs.append(input)
