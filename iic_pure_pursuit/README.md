@@ -120,6 +120,7 @@ Optimierung (ich weiß, eher am Ende):
 - save in python and load in c++ skippen und Ausgabe von Python direkt in C++ laden?
 - different kinematics (Ackermann?) 
 - bzgl. Zeile `bool navigating_through_waypoints = this->waypoints.poses.size() > 0;`: Wenn ich NavigateToPose mache und davor NavigateThroughPoses gemacht hab, könnten in `this->waypoints` immernoch die alten waypoints stehen oder werden die überschrieben? Testen!
+- `costmap_ros->getGlobalFrameID();` wirkt sinnvoller als die frame-id "map" hard-coded in den code zu schreiben.
 
 ## Steps to create a new combined package from scratch
 -   Create a C++ package:
