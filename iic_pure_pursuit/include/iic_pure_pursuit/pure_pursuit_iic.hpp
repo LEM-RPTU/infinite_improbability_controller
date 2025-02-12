@@ -29,10 +29,13 @@
 #include "nav2_iic_interfaces/srv/give_waypoints_to_mpc.hpp"
 #include "nav_msgs/msg/path.hpp"
 #include "nav2_iic_interfaces/srv/mpc_calculation.hpp"
+#include "visualization_msgs/msg/marker.hpp"
 // Controller Specifics
 #include "nav2_core/controller.hpp"
 #include "pluginlib/class_loader.hpp"
 #include "pluginlib/class_list_macros.hpp"
+// Costmap Converter
+#include "costmap_converter/costmap_to_polygons.h"
 
 // local headers
 //#include "matrix_conversions.hpp"
@@ -100,6 +103,14 @@ protected:
   std::string kinematic_file_name;
   casadi::Function mpcSolver_;
   casadi::Function kinematicModel_;
+
+  // for costmap converter
+  rclcpp::Node::SharedPtr intra_proc_node;
+  nav2_costmap_2d::Costmap2D* costmap_;
+  std::string frame_id_;
+  std::shared_ptr<costmap_converter::CostmapToPolygonsDBSMCCH> costmap_converter_;
+  rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr marker_pub_;
+  void publishAsMarker(const std::string &frame_id, const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles);
 };
 
 }  // namespace nav2_iic

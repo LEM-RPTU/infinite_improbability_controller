@@ -24,6 +24,8 @@ find_package(tf2 REQUIRED)
 find_package(nav2_iic_interfaces REQUIRED) 
 find_package(rclcpp_action REQUIRED)
 find_package(rclcpp_lifecycle REQUIRED)
+find_package(costmap_converter REQUIRED)
+find_package(visualization_msgs REQUIRED)
 find_package(casadi REQUIRED)
 
 nav2_package()
@@ -56,6 +58,8 @@ set(dependencies
   nav2_iic_interfaces
   rclcpp_action
   rclcpp_lifecycle
+  costmap_converter
+  visualization_msgs
 )
 
 ament_target_dependencies(iic_pure_pursuit

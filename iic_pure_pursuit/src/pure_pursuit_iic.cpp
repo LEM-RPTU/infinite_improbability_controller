@@ -99,12 +99,28 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   computation_time_pub_ = node->create_publisher<std_msgs::msg::Float64>("computation_time", 1);
   give_waypoints_to_mpc_srv = node->create_service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>("give_waypoints_to_mpc", std::bind(&PurePursuitIIC::store_waypoints, this, std::placeholders::_1, std::placeholders::_2));
   local_path_pub = node->create_publisher<nav_msgs::msg::Path>("local_plan", 10);
+
+  // initializing costmap converter
+  std::string odom_topic = "odom"; // TODO: make parameter
+  double rate = 5.0; // TODO: make parameter (or multiple of controller frequency)
+  costmap_converter_ = std::make_shared<costmap_converter::CostmapToPolygonsDBSMCCH>();
+  intra_proc_node.reset(
+    new rclcpp::Node("costmap_converter", node->get_namespace(),
+    rclcpp::NodeOptions()));
+  costmap_ = costmap_ros->getCostmap();
+  frame_id_ = costmap_ros->getGlobalFrameID();
+  costmap_converter_->setOdomTopic(odom_topic);
+  costmap_converter_->initialize(intra_proc_node);
+  costmap_converter_->setCostmap2D(costmap_);
+  costmap_converter_->startWorker(std::make_shared<rclcpp::Rate>(rate), costmap_, true);
+  marker_pub_ = node->create_publisher<visualization_msgs::msg::Marker>("obstacles_as_polygons", 10);
 }
 
 void PurePursuitIIC::cleanup(){
   RCLCPP_INFO(logger, "Cleaning up controller: %s of type nav2_iic::PurePursuitIIC", this->plugin_name.c_str());
   relevant_poses_of_global_plan_pub_.reset();
   computation_time_pub_.reset();
+  costmap_converter_->stopWorker();
 }
 
 void PurePursuitIIC::activate(){
@@ -188,6 +204,12 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   for(int k=0; k<(length_prediction_horizon+1); k++){
     reference_velocity(0,k) = this->desired_velocity;
   }
+
+  // detect obstacles as polygons
+  costmap_converter_msgs::msg::ObstacleArrayMsg::ConstSharedPtr obstacles = costmap_converter_->getObstacles();
+  publishAsMarker(frame_id_, *obstacles);
+  if(frame_id_ != "map")
+    RCLCPP_ERROR(logger, "the parameter 'global_frame' of the local_costmap has to be 'map', but currently it is set to '%s'. (This should be implemented in the future)", frame_id_.c_str());
 
   // solve MPC problem
   std::vector<casadi::DM> solver_inputs = {initial_state, reference_points, reference_velocity, states_initial_guess, control_inputs_initial_guess, weights_k};
@@ -319,6 +341,54 @@ nav_msgs::msg::Path PurePursuitIIC::get_reference_poses_from_global_plan(const g
   this->relevant_poses_of_global_plan_pub_->publish(referencePoses);
   return referencePoses;
 }
+
+void PurePursuitIIC::publishAsMarker( // copied from standalone-node of costmap_converter
+    const std::string &frame_id,
+    const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles) {
+  visualization_msgs::msg::Marker line_list;
+  line_list.header.frame_id = frame_id;
+  line_list.header.stamp = this->node.lock()->get_clock()->now();
+  line_list.ns = "Polygons";
+  line_list.action = visualization_msgs::msg::Marker::ADD;
+  line_list.pose.orientation.w = 1.0;
+
+  line_list.id = 0;
+  line_list.type = visualization_msgs::msg::Marker::LINE_LIST;
+
+  line_list.scale.x = 0.1;
+  line_list.color.g = 1.0;
+  line_list.color.a = 1.0;
+
+  for (const auto &obstacle : obstacles.obstacles) {
+    for (int j = 0; j < (int)obstacle.polygon.points.size() - 1; ++j) {
+      geometry_msgs::msg::Point line_start;
+      line_start.x = obstacle.polygon.points[j].x;
+      line_start.y = obstacle.polygon.points[j].y;
+      line_list.points.push_back(line_start);
+      geometry_msgs::msg::Point line_end;
+      line_end.x = obstacle.polygon.points[j + 1].x;
+      line_end.y = obstacle.polygon.points[j + 1].y;
+      line_list.points.push_back(line_end);
+    }
+    // close loop for current polygon
+    if (!obstacle.polygon.points.empty() &&
+        obstacle.polygon.points.size() != 2) {
+      geometry_msgs::msg::Point line_start;
+      line_start.x = obstacle.polygon.points.back().x;
+      line_start.y = obstacle.polygon.points.back().y;
+      line_list.points.push_back(line_start);
+      if (line_list.points.size() % 2 != 0) {
+        geometry_msgs::msg::Point line_end;
+        line_end.x = obstacle.polygon.points.front().x;
+        line_end.y = obstacle.polygon.points.front().y;
+        line_list.points.push_back(line_end);
+      }
+    }
+  }
+  marker_pub_->publish(line_list);
+}
+
+
 } // namespace nav2_iic
 
 // Register this controller as a nav2_core plugin
