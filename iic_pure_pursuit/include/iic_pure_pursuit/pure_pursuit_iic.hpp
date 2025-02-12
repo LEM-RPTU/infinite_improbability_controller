@@ -110,7 +110,9 @@ protected:
   std::string frame_id_;
   std::shared_ptr<costmap_converter::CostmapToPolygonsDBSMCCH> costmap_converter_;
   rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr marker_pub_;
-  void publishAsMarker(const std::string &frame_id, const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles);
+  rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr marker_pub_expanded_obstacles;
+  visualization_msgs::msg::Marker obstacleArrayMsg_to_Marker(const std::string &frame_id, const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles);
+  costmap_converter_msgs::msg::ObstacleArrayMsg getExpandedObstacles(const costmap_converter_msgs::msg::ObstacleArrayMsg &original_obstacles, double distance_to_shift_edges);
 };
 
 }  // namespace nav2_iic

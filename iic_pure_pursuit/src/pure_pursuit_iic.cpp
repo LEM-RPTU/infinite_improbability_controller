@@ -114,6 +114,7 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   costmap_converter_->setCostmap2D(costmap_);
   costmap_converter_->startWorker(std::make_shared<rclcpp::Rate>(rate), costmap_, true);
   marker_pub_ = node->create_publisher<visualization_msgs::msg::Marker>("obstacles_as_polygons", 10);
+  marker_pub_expanded_obstacles = node->create_publisher<visualization_msgs::msg::Marker>("expanded_obstacles_as_polygons", 10);
 }
 
 void PurePursuitIIC::cleanup(){
@@ -207,9 +208,22 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
 
   // detect obstacles as polygons
   costmap_converter_msgs::msg::ObstacleArrayMsg::ConstSharedPtr obstacles = costmap_converter_->getObstacles();
-  publishAsMarker(frame_id_, *obstacles);
+  marker_pub_->publish(obstacleArrayMsg_to_Marker(frame_id_, *obstacles));
   if(frame_id_ != "map")
     RCLCPP_ERROR(logger, "the parameter 'global_frame' of the local_costmap has to be 'map', but currently it is set to '%s'. (This should be implemented in the future)", frame_id_.c_str());
+  double minimum_distance_between_vertices = intra_proc_node->get_parameter("PolygonDBSMCCH.convex_hull_min_pt_separation").as_double();
+  minimum_distance_between_vertices = std::max<double>(minimum_distance_between_vertices, 0.02); // define a minimum even if the parameter is defined as 0.0
+  RCLCPP_INFO(logger, "got parameter %f which will be used for the following TODOs (see code after this line)", minimum_distance_between_vertices);
+  // TODO: some of the obstacles are lines or points instead of polygons. We should convert them first to polygons. Points to squares and lines to rectangles (see https://math.stackexchange.com/questions/1966404/find-a-2d-unit-vector-perpendicular-to-a-given-vector )
+  // TODO: if inner angle is too small, I have to replace the corresponding vertex by two vertices.
+  double min_distance_to_polygon = 0.3; // TODO: calculate this variable based on costmap (based on parameter footprint and footprint_padding)
+  auto expanded_obstacles = getExpandedObstacles(*obstacles, min_distance_to_polygon);
+  auto expanded_obstacles_as_marker = obstacleArrayMsg_to_Marker(frame_id_, expanded_obstacles);
+  expanded_obstacles_as_marker.color.r = 1.0;
+  expanded_obstacles_as_marker.color.g = 0.0;
+  expanded_obstacles_as_marker.color.b = 0.0;
+  marker_pub_expanded_obstacles->publish(expanded_obstacles_as_marker);
+
 
   // solve MPC problem
   std::vector<casadi::DM> solver_inputs = {initial_state, reference_points, reference_velocity, states_initial_guess, control_inputs_initial_guess, weights_k};
@@ -342,7 +356,7 @@ nav_msgs::msg::Path PurePursuitIIC::get_reference_poses_from_global_plan(const g
   return referencePoses;
 }
 
-void PurePursuitIIC::publishAsMarker( // copied from standalone-node of costmap_converter
+visualization_msgs::msg::Marker PurePursuitIIC::obstacleArrayMsg_to_Marker( // copied from standalone-node of costmap_converter
     const std::string &frame_id,
     const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles) {
   visualization_msgs::msg::Marker line_list;
@@ -385,7 +399,80 @@ void PurePursuitIIC::publishAsMarker( // copied from standalone-node of costmap_
       }
     }
   }
-  marker_pub_->publish(line_list);
+  return line_list;
+}
+
+
+costmap_converter_msgs::msg::ObstacleArrayMsg PurePursuitIIC::getExpandedObstacles(const costmap_converter_msgs::msg::ObstacleArrayMsg &original_obstacles, double distance_to_shift_edges){costmap_converter_msgs::msg::ObstacleArrayMsg expanded_obstacles;
+  expanded_obstacles.header = original_obstacles.header;
+  for(const auto &obst : original_obstacles.obstacles){
+    auto original_polygon = obst.polygon;
+    original_polygon.points.pop_back();  // first and last entry are the same
+    int number_vertices = original_polygon.points.size();
+    if(number_vertices < 3){
+      RCLCPP_ERROR(logger, "Got an circle or line as an obstacle instead of a polygon. At this point in the code, this shouldn't happen any more");
+      continue;
+    }
+    costmap_converter_msgs::msg::ObstacleMsg expanded_obstacle;
+    expanded_obstacle.header = expanded_obstacle.header;
+    geometry_msgs::msg::Point32 vertex;
+    geometry_msgs::msg::Point32 previous_vertex;
+    geometry_msgs::msg::Point32 next_vertex;
+    for(int index_vertex=0; index_vertex<number_vertices; index_vertex++){
+      vertex = original_polygon.points[index_vertex];
+      if((index_vertex-1) >= 0)
+        previous_vertex = original_polygon.points[index_vertex-1];
+      else
+        previous_vertex = original_polygon.points.back();
+      if((index_vertex+1) < (number_vertices))
+        next_vertex = original_polygon.points[index_vertex+1];
+      else
+        next_vertex = original_polygon.points[0];
+      geometry_msgs::msg::Vector3 vector_previous_to_this_vertex;
+      vector_previous_to_this_vertex.x = vertex.x - previous_vertex.x;
+      vector_previous_to_this_vertex.y = vertex.y - previous_vertex.y;
+      double vector_previous_to_this_vertex_abs = sqrt(pow(vector_previous_to_this_vertex.x, 2)+pow(vector_previous_to_this_vertex.y, 2));
+      vector_previous_to_this_vertex.x = vector_previous_to_this_vertex.x / vector_previous_to_this_vertex_abs;
+      vector_previous_to_this_vertex.y = vector_previous_to_this_vertex.y / vector_previous_to_this_vertex_abs;
+      geometry_msgs::msg::Vector3 vector_next_to_this_vertex;
+      vector_next_to_this_vertex.x = vertex.x - next_vertex.x;
+      vector_next_to_this_vertex.y = vertex.y - next_vertex.y;
+      double vector_next_to_this_vertex_abs = sqrt(pow(vector_next_to_this_vertex.x, 2)+pow(vector_next_to_this_vertex.y, 2));
+      vector_next_to_this_vertex.x = vector_next_to_this_vertex.x / vector_next_to_this_vertex_abs;
+      vector_next_to_this_vertex.y = vector_next_to_this_vertex.y / vector_next_to_this_vertex_abs;
+      double scalar_product = vector_previous_to_this_vertex.x * vector_next_to_this_vertex.x + vector_previous_to_this_vertex.y * vector_next_to_this_vertex.y;
+      double pi = 3.14159265359;
+      double shifting_distance = distance_to_shift_edges / cos(pi/2.0 - acos(scalar_product));
+      geometry_msgs::msg::Point32 shifted_vertex;
+      shifted_vertex.x = vertex.x + shifting_distance * vector_previous_to_this_vertex.x + shifting_distance * vector_next_to_this_vertex.x;
+      shifted_vertex.y = vertex.y + shifting_distance * vector_previous_to_this_vertex.y + shifting_distance * vector_next_to_this_vertex.y;
+      bool error = !std::isfinite(shifted_vertex.x) || !std::isfinite(shifted_vertex.y);
+      if(error){
+        RCLCPP_ERROR(logger, "problem with %f %f \n\
+          at index %i out of %i \n\
+          vertex: %f %f \n\
+          previous_vertex: %f %f \n\
+          next_vertex: %f %f \n\
+          vector_previous_to_this_vertex: %f %f \n\
+          vector_next_to_this_vertex: %f %f \n\
+          scalar_product: %f \n Vertices:\n",
+          shifted_vertex.x, shifted_vertex.y,
+          index_vertex, number_vertices,
+          vertex.x, vertex.y,
+          previous_vertex.x, previous_vertex.y,
+          next_vertex.x, next_vertex.y,
+          vector_previous_to_this_vertex.x, vector_previous_to_this_vertex.y,
+          vector_next_to_this_vertex.x, vector_next_to_this_vertex.y,
+          scalar_product);
+        for(auto vertex : original_polygon.points)
+          RCLCPP_ERROR(logger, "x: %f   y: %f \n", vertex.x, vertex.y);
+        continue;
+      }
+      expanded_obstacle.polygon.points.push_back(shifted_vertex);
+    }
+    expanded_obstacles.obstacles.push_back(expanded_obstacle);
+  }
+  return expanded_obstacles;
 }
 
 
