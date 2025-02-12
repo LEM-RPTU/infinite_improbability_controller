@@ -79,7 +79,6 @@ Source for that is [here](https://github.com/zehuilu/Tutorial-on-CasADi-with-CPP
 
 nächsten TODOs von mir:
 - testen ob Aussuchen der Wegpunkte so funktioniert wie es soll
-- Berechnungszeit kompensieren
 
 Hi, paar Gedanken bzgl. MPC-Problem:
 - Wir machen ja das Einstellen der ganzen Parameter zur Laufzeit wieder rückgängig. Ich glaub auf Dauer würde ich gerne die Maximal- und Soll-Geschwindigkeit als casadi-Parameter lassen. Grund: ein controller-plugin soll auch die Function setSpeedLimit() haben (siehe [hier](https://github.com/ros-navigation/navigation2/blob/main/nav2_core/include/nav2_core/controller.hpp)).
@@ -120,6 +119,8 @@ Optimierung (ich weiß, eher am Ende):
 
 - save in python and load in c++ skippen und Ausgabe von Python direkt in C++ laden?
 - different kinematics (Ackermann?) 
+- bzgl. Zeile `bool navigating_through_waypoints = this->waypoints.poses.size() > 0;`: Wenn ich NavigateToPose mache und davor NavigateThroughPoses gemacht hab, könnten in `this->waypoints` immernoch die alten waypoints stehen oder werden die überschrieben? Testen!
+- `costmap_ros->getGlobalFrameID();` wirkt sinnvoller als die frame-id "map" hard-coded in den code zu schreiben.
 
 ## Steps to create a new combined package from scratch
 -   Create a C++ package:
