@@ -207,17 +207,19 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   }
 
   // detect obstacles as polygons
-  costmap_converter_msgs::msg::ObstacleArrayMsg::ConstSharedPtr obstacles = costmap_converter_->getObstacles();
-  marker_pub_->publish(obstacleArrayMsg_to_Marker(frame_id_, *obstacles));
+  costmap_converter_msgs::msg::ObstacleArrayMsg obstacles = *(costmap_converter_->getObstacles());
+  marker_pub_->publish(obstacleArrayMsg_to_Marker(frame_id_, obstacles));
   if(frame_id_ != "map")
     RCLCPP_ERROR(logger, "the parameter 'global_frame' of the local_costmap has to be 'map', but currently it is set to '%s'. (This should be implemented in the future)", frame_id_.c_str());
+  // if(obstacles.obstacles[0].header.frame_id != frame_id_)
+  //   RCLCPP_ERROR(logger, "The obstacles (from costmap_converter) are given in frame '%s'. If this error happens, I have implement converting every point of the received obstacles", obstacles.obstacles[0].header.frame_id.c_str());
   double minimum_distance_between_vertices = intra_proc_node->get_parameter("PolygonDBSMCCH.convex_hull_min_pt_separation").as_double();
   minimum_distance_between_vertices = std::max<double>(minimum_distance_between_vertices, 0.02); // define a minimum even if the parameter is defined as 0.0
-  RCLCPP_INFO(logger, "got parameter %f which will be used for the following TODOs (see code after this line)", minimum_distance_between_vertices);
-  // TODO: some of the obstacles are lines or points instead of polygons. We should convert them first to polygons. Points to squares and lines to rectangles (see https://math.stackexchange.com/questions/1966404/find-a-2d-unit-vector-perpendicular-to-a-given-vector )
+  expressAllObstaclesAsPolygons(obstacles, minimum_distance_between_vertices);
   // TODO: if inner angle is too small, I have to replace the corresponding vertex by two vertices.
+  // TODO: check whether the points go counterclockwise around the (convex) polygon. Otherwise invert the order.
   double min_distance_to_polygon = 0.3; // TODO: calculate this variable based on costmap (based on parameter footprint and footprint_padding)
-  auto expanded_obstacles = getExpandedObstacles(*obstacles, min_distance_to_polygon);
+  auto expanded_obstacles = getExpandedObstacles(obstacles, min_distance_to_polygon);
   auto expanded_obstacles_as_marker = obstacleArrayMsg_to_Marker(frame_id_, expanded_obstacles);
   expanded_obstacles_as_marker.color.r = 1.0;
   expanded_obstacles_as_marker.color.g = 0.0;
@@ -407,10 +409,9 @@ costmap_converter_msgs::msg::ObstacleArrayMsg PurePursuitIIC::getExpandedObstacl
   expanded_obstacles.header = original_obstacles.header;
   for(const auto &obst : original_obstacles.obstacles){
     auto original_polygon = obst.polygon;
-    original_polygon.points.pop_back();  // first and last entry are the same
     int number_vertices = original_polygon.points.size();
     if(number_vertices < 3){
-      RCLCPP_ERROR(logger, "Got an circle or line as an obstacle instead of a polygon. At this point in the code, this shouldn't happen any more");
+      RCLCPP_ERROR(logger, "Got an circle or line (%i points) as an obstacle instead of a polygon. At this point in the code, this shouldn't happen any more", number_vertices);
       continue;
     }
     costmap_converter_msgs::msg::ObstacleMsg expanded_obstacle;
@@ -428,18 +429,8 @@ costmap_converter_msgs::msg::ObstacleArrayMsg PurePursuitIIC::getExpandedObstacl
         next_vertex = original_polygon.points[index_vertex+1];
       else
         next_vertex = original_polygon.points[0];
-      geometry_msgs::msg::Vector3 vector_previous_to_this_vertex;
-      vector_previous_to_this_vertex.x = vertex.x - previous_vertex.x;
-      vector_previous_to_this_vertex.y = vertex.y - previous_vertex.y;
-      double vector_previous_to_this_vertex_abs = sqrt(pow(vector_previous_to_this_vertex.x, 2)+pow(vector_previous_to_this_vertex.y, 2));
-      vector_previous_to_this_vertex.x = vector_previous_to_this_vertex.x / vector_previous_to_this_vertex_abs;
-      vector_previous_to_this_vertex.y = vector_previous_to_this_vertex.y / vector_previous_to_this_vertex_abs;
-      geometry_msgs::msg::Vector3 vector_next_to_this_vertex;
-      vector_next_to_this_vertex.x = vertex.x - next_vertex.x;
-      vector_next_to_this_vertex.y = vertex.y - next_vertex.y;
-      double vector_next_to_this_vertex_abs = sqrt(pow(vector_next_to_this_vertex.x, 2)+pow(vector_next_to_this_vertex.y, 2));
-      vector_next_to_this_vertex.x = vector_next_to_this_vertex.x / vector_next_to_this_vertex_abs;
-      vector_next_to_this_vertex.y = vector_next_to_this_vertex.y / vector_next_to_this_vertex_abs;
+      geometry_msgs::msg::Vector3 vector_previous_to_this_vertex = iic::get_normed_vector_from_point_to_point(previous_vertex, vertex);
+      geometry_msgs::msg::Vector3 vector_next_to_this_vertex = iic::get_normed_vector_from_point_to_point(next_vertex, vertex);
       double scalar_product = vector_previous_to_this_vertex.x * vector_next_to_this_vertex.x + vector_previous_to_this_vertex.y * vector_next_to_this_vertex.y;
       double pi = 3.14159265359;
       double shifting_distance = distance_to_shift_edges / cos(pi/2.0 - acos(scalar_product));
@@ -455,7 +446,7 @@ costmap_converter_msgs::msg::ObstacleArrayMsg PurePursuitIIC::getExpandedObstacl
           next_vertex: %f %f \n\
           vector_previous_to_this_vertex: %f %f \n\
           vector_next_to_this_vertex: %f %f \n\
-          scalar_product: %f \n Vertices:\n",
+          scalar_product: %f \n Vertices:",
           shifted_vertex.x, shifted_vertex.y,
           index_vertex, number_vertices,
           vertex.x, vertex.y,
@@ -465,7 +456,7 @@ costmap_converter_msgs::msg::ObstacleArrayMsg PurePursuitIIC::getExpandedObstacl
           vector_next_to_this_vertex.x, vector_next_to_this_vertex.y,
           scalar_product);
         for(auto vertex : original_polygon.points)
-          RCLCPP_ERROR(logger, "x: %f   y: %f \n", vertex.x, vertex.y);
+          RCLCPP_ERROR(logger, "vertex: x: %f   y: %f", vertex.x, vertex.y);
         continue;
       }
       expanded_obstacle.polygon.points.push_back(shifted_vertex);
@@ -475,6 +466,61 @@ costmap_converter_msgs::msg::ObstacleArrayMsg PurePursuitIIC::getExpandedObstacl
   return expanded_obstacles;
 }
 
+
+void PurePursuitIIC::expressAllObstaclesAsPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, double minimum_distance_between_vertices){
+  for(auto &obst : obstacles.obstacles){
+    // typically costmap_converter repeats the first point at the end. I don't want that
+    while(obst.polygon.points.size() > 1 && iic::euclidean_distance(obst.polygon.points.back(), obst.polygon.points[0]) < 0.5*minimum_distance_between_vertices)
+      obst.polygon.points.pop_back();
+    if(obst.polygon.points.size() == 1){ // Circle or Point (replaced by square)
+      double square_side_length = std::max(2.0*obst.radius, minimum_distance_between_vertices);
+      auto center = obst.polygon.points[0];
+      costmap_converter_msgs::msg::ObstacleMsg new_obst;
+      new_obst.header = obst.header;
+      geometry_msgs::msg::Point32 a;
+      a.x = center.x + square_side_length/2.0;
+      a.y = center.y + square_side_length/2.0;
+      new_obst.polygon.points.push_back(a);
+      a.x = center.x - square_side_length/2.0;
+      a.y = center.y + square_side_length/2.0;
+      new_obst.polygon.points.push_back(a);
+      a.x = center.x - square_side_length/2.0;
+      a.y = center.y - square_side_length/2.0;
+      new_obst.polygon.points.push_back(a);
+      a.x = center.x + square_side_length/2.0;
+      a.y = center.y - square_side_length/2.0;
+      new_obst.polygon.points.push_back(a);
+      obst = new_obst;
+    }else if(obst.polygon.points.size() == 2){ // Line
+      auto a = obst.polygon.points[0];
+      auto b = obst.polygon.points[1];
+      geometry_msgs::msg::Vector3 a_to_b = iic::get_normed_vector_from_point_to_point(a, b);
+      geometry_msgs::msg::Vector3 orthogonal_to_a_to_b;
+      orthogonal_to_a_to_b.x = a_to_b.y;
+      orthogonal_to_a_to_b.y = -a_to_b.x; // with this definition, it is always the original vector rotated clockwise by 90°
+      geometry_msgs::msg::Point32 a1;
+      a1.x = a.x - (minimum_distance_between_vertices/2.0) * orthogonal_to_a_to_b.x;
+      a1.y = a.y - (minimum_distance_between_vertices/2.0) * orthogonal_to_a_to_b.y;
+      geometry_msgs::msg::Point32 a2;
+      a2.x = a.x + (minimum_distance_between_vertices/2.0) * orthogonal_to_a_to_b.x;
+      a2.y = a.y + (minimum_distance_between_vertices/2.0) * orthogonal_to_a_to_b.y;
+      geometry_msgs::msg::Point32 b1;
+      b1.x = b.x - (minimum_distance_between_vertices/2.0) * orthogonal_to_a_to_b.x;
+      b1.y = b.y - (minimum_distance_between_vertices/2.0) * orthogonal_to_a_to_b.y;
+      geometry_msgs::msg::Point32 b2;
+      b2.x = b.x + (minimum_distance_between_vertices/2.0) * orthogonal_to_a_to_b.x;
+      b2.y = b.y + (minimum_distance_between_vertices/2.0) * orthogonal_to_a_to_b.y;
+      costmap_converter_msgs::msg::ObstacleMsg new_obst;
+      new_obst.header = obst.header;
+      new_obst.polygon.points.push_back(a1);
+      new_obst.polygon.points.push_back(a2);
+      new_obst.polygon.points.push_back(b2);
+      new_obst.polygon.points.push_back(b1);
+      obst = new_obst;
+    }
+    //TODO: check if all points of polygons are given in counterclockwise order. (e.g. by creating the halfspace based on first 2 points and checking whether the third is within.)
+  }
+}
 
 } // namespace nav2_iic
 

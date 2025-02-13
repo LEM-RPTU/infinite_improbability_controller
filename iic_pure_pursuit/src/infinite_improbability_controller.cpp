@@ -108,4 +108,39 @@ bool transformPose(const std::shared_ptr<tf2_ros::Buffer> tf, const std::string 
   return false;
 }
 
+// copied from geometry_utils.hpp but now for Point32
+/**
+ * @brief Get the euclidean distance between 2 geometry_msgs::Point32
+ * @param pos1 First point
+ * @param pos1 Second point
+ * @param is_3d True if a true L2 distance is desired (default false)
+ * @return double L2 distance
+ */
+double euclidean_distance(const geometry_msgs::msg::Point32 & pos1, const geometry_msgs::msg::Point32 & pos2, const bool is_3d){
+  double dx = pos1.x - pos2.x;
+  double dy = pos1.y - pos2.y;
+  if (is_3d) {
+    double dz = pos1.z - pos2.z;
+    return std::hypot(dx, dy, dz);
+  }
+  return std::hypot(dx, dy);
+}
+
+geometry_msgs::msg::Vector3 get_vector_from_point_to_point(const geometry_msgs::msg::Point32 & from_point, const geometry_msgs::msg::Point32 & to_point){
+  geometry_msgs::msg::Vector3 vec;
+  vec.x = to_point.x - from_point.x;
+  vec.y = to_point.y - from_point.y;
+  return vec;
+}
+
+geometry_msgs::msg::Vector3 get_normed_vector_from_point_to_point(const geometry_msgs::msg::Point32 & start_point, const geometry_msgs::msg::Point32 & end_point){
+  geometry_msgs::msg::Vector3 vec;
+  double dx = end_point.x - start_point.x;
+  double dy = end_point.y - start_point.y;
+  double abs = std::hypot(dx, dy);
+  vec.x = dx / abs;
+  vec.y = dy / abs;
+  return vec;
+}
+
 }
