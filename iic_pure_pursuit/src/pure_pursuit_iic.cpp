@@ -216,7 +216,8 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   double minimum_distance_between_vertices = intra_proc_node->get_parameter("PolygonDBSMCCH.convex_hull_min_pt_separation").as_double();
   minimum_distance_between_vertices = std::max<double>(minimum_distance_between_vertices, 0.02); // define a minimum even if the parameter is defined as 0.0
   expressAllObstaclesAsPolygons(obstacles, minimum_distance_between_vertices);
-  // TODO: if inner angle is too small, I have to replace the corresponding vertex by two vertices.
+  double min_angle = 80.0 * M_PI/180.0 ; // TODO: 
+  removeSmallAnglesInPolygons(obstacles, minimum_distance_between_vertices, min_angle);
   // TODO: check whether the points go counterclockwise around the (convex) polygon. Otherwise invert the order.
   double min_distance_to_polygon = 0.3; // TODO: calculate this variable based on costmap (based on parameter footprint and footprint_padding)
   auto expanded_obstacles = getExpandedObstacles(obstacles, min_distance_to_polygon);
@@ -519,6 +520,53 @@ void PurePursuitIIC::expressAllObstaclesAsPolygons(costmap_converter_msgs::msg::
       obst = new_obst;
     }
     //TODO: check if all points of polygons are given in counterclockwise order. (e.g. by creating the halfspace based on first 2 points and checking whether the third is within.)
+  }
+}
+
+
+void PurePursuitIIC::removeSmallAnglesInPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, double minimum_distance_between_vertices, double min_angle){
+  for(auto &obst : obstacles.obstacles){
+    costmap_converter_msgs::msg::ObstacleMsg new_obst;
+    new_obst.header = obst.header;
+    int number_vertices = obst.polygon.points.size();
+    geometry_msgs::msg::Point32 vertex;
+    geometry_msgs::msg::Point32 previous_vertex;
+    geometry_msgs::msg::Point32 next_vertex;
+    for(int index_vertex=0; index_vertex<number_vertices; index_vertex++){
+      vertex = obst.polygon.points[index_vertex];
+      if((index_vertex-1) >= 0)
+        previous_vertex = obst.polygon.points[index_vertex-1];
+      else
+        previous_vertex = obst.polygon.points.back();
+      if((index_vertex+1) < (number_vertices))
+        next_vertex = obst.polygon.points[index_vertex+1];
+      else
+        next_vertex = obst.polygon.points[0];
+      geometry_msgs::msg::Vector3 vec_to_previous_vertex = iic::get_normed_vector_from_point_to_point(vertex, previous_vertex);
+      geometry_msgs::msg::Vector3 vec_to_next_vertex = iic::get_normed_vector_from_point_to_point(vertex, next_vertex);
+      double scalar_product = vec_to_previous_vertex.x * vec_to_next_vertex.x + vec_to_previous_vertex.y * vec_to_next_vertex.y;
+      double angle = std::acos(scalar_product);
+      if(angle < min_angle){
+        auto auxiliary_point = vertex;
+        auxiliary_point.x += vec_to_previous_vertex.x + vec_to_next_vertex.x;
+        auxiliary_point.y += vec_to_previous_vertex.y + vec_to_next_vertex.y;
+        geometry_msgs::msg::Vector3 vec_to_auxiliary_point = iic::get_normed_vector_from_point_to_point(vertex, auxiliary_point);
+        geometry_msgs::msg::Vector3 orthogonal_vec;
+        orthogonal_vec.x = vec_to_auxiliary_point.y;
+        orthogonal_vec.y = -vec_to_auxiliary_point.x; // with this definition, it is always the original vector rotated clockwise by 90°
+        geometry_msgs::msg::Point32 new_vertex_1 = vertex;
+        geometry_msgs::msg::Point32 new_vertex_2 = vertex;
+        new_vertex_1.x -= (minimum_distance_between_vertices/2.0) * orthogonal_vec.x;
+        new_vertex_1.y -= (minimum_distance_between_vertices/2.0) * orthogonal_vec.y;
+        new_vertex_2.x += (minimum_distance_between_vertices/2.0) * orthogonal_vec.x;
+        new_vertex_2.y += (minimum_distance_between_vertices/2.0) * orthogonal_vec.y;
+        new_obst.polygon.points.push_back(new_vertex_1);
+        new_obst.polygon.points.push_back(new_vertex_2);
+      }else{
+        new_obst.polygon.points.push_back(vertex);
+      }
+    }
+    obst = new_obst;
   }
 }
 

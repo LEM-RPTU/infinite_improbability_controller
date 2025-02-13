@@ -114,7 +114,7 @@ protected:
   visualization_msgs::msg::Marker obstacleArrayMsg_to_Marker(const std::string &frame_id, const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles);
   costmap_converter_msgs::msg::ObstacleArrayMsg getExpandedObstacles(const costmap_converter_msgs::msg::ObstacleArrayMsg &original_obstacles, double distance_to_shift_edges);
   void expressAllObstaclesAsPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, double minimum_distance_between_vertices);
-  // void removeSmallAnglesInPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &original_obstacles, double minimum_distance_between_vertices, double min_angle); // TODO
+  void removeSmallAnglesInPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &original_obstacles, double minimum_distance_between_vertices, double min_angle);
 };
 
 }  // namespace nav2_iic
