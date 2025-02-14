@@ -86,8 +86,8 @@ protected:
   bool compensate_computation_time;
   double expected_computation_time;
 
-  double vel_linear_at_end_of_cycle;
-  double vel_angular_at_end_of_cycle;
+  double vel_linear_at_end_of_computation;
+  double vel_angular_at_end_of_computation;
   double currently_applied_acceleration_linear;
   double currently_applied_acceleration_angular;
   std::vector<double> reference_velocity;
@@ -113,8 +113,11 @@ protected:
   rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr marker_pub_expanded_obstacles;
   visualization_msgs::msg::Marker obstacleArrayMsg_to_Marker(const std::string &frame_id, const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles);
   costmap_converter_msgs::msg::ObstacleArrayMsg getExpandedObstacles(const costmap_converter_msgs::msg::ObstacleArrayMsg &original_obstacles, double distance_to_shift_edges);
-  void expressAllObstaclesAsPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, double minimum_distance_between_vertices);
-  void removeSmallAnglesInPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &original_obstacles, double minimum_distance_between_vertices, double min_angle);
+  void expressAllObstaclesAsPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, double minimum_distance_between_vertices) const;
+  void removeSmallAnglesInPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, double minimum_distance_between_vertices, double min_angle) const;
+  void sort_obstacles_by_distance(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, const geometry_msgs::msg::PoseStamped pose_in_map) const;
+  double shortest_distance(const costmap_converter_msgs::msg::ObstacleMsg &obstacle, const geometry_msgs::msg::PoseStamped &pose_in_map) const;
+  // casadi::DM get_obstacles_inequality_matrix(const costmap_converter_msgs::msg::ObstacleMsg &obstacle) const;
 };
 
 }  // namespace nav2_iic

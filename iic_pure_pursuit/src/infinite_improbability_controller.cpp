@@ -125,6 +125,22 @@ double euclidean_distance(const geometry_msgs::msg::Point32 & pos1, const geomet
   }
   return std::hypot(dx, dy);
 }
+/**
+ * @brief Get the euclidean distance between 2 geometry_msgs::Point32
+ * @param pos1 First point
+ * @param pos1 Second point
+ * @param is_3d True if a true L2 distance is desired (default false)
+ * @return double L2 distance
+ */
+double euclidean_distance(const geometry_msgs::msg::Point32 & pos1, const geometry_msgs::msg::Point & pos2, const bool is_3d){
+  double dx = pos1.x - pos2.x;
+  double dy = pos1.y - pos2.y;
+  if (is_3d) {
+    double dz = pos1.z - pos2.z;
+    return std::hypot(dx, dy, dz);
+  }
+  return std::hypot(dx, dy);
+}
 
 geometry_msgs::msg::Vector3 get_vector_from_point_to_point(const geometry_msgs::msg::Point32 & from_point, const geometry_msgs::msg::Point32 & to_point){
   geometry_msgs::msg::Vector3 vec;

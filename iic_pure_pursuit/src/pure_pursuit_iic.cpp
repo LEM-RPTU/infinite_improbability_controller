@@ -45,8 +45,8 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->kinematic_file_name = node->get_parameter(this->plugin_name + ".kinematic_file_name").as_string();
   this->mpc_cycle_time = 1.0 / node->get_parameter("controller_frequency").as_double();
   this->transform_tolerance = rclcpp::Duration::from_seconds(node->get_parameter(this->plugin_name + ".transform_tolerance").as_double());
-  this->vel_linear_at_end_of_cycle = 0.0;
-  this->vel_angular_at_end_of_cycle = 0.0;
+  this->vel_linear_at_end_of_computation = 0.0;
+  this->vel_angular_at_end_of_computation = 0.0;
   this->waypoints = nav_msgs::msg::Path();
   this->states_initial_guess = casadi::DM::zeros(5, length_prediction_horizon+1);
   this->control_inputs_initial_guess = casadi::DM::zeros(2, length_prediction_horizon);
@@ -86,11 +86,11 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   bool success_saving_mpc_problem = mpc_problem::create_mpc_problem(mpc_parameters, script_path.string());
   // load casadi_file file located in python_script_dir
   if(success_saving_mpc_problem){
-    RCLCPP_INFO(logger, "Successfully called %s to create MPC problem", script_path.string().c_str());
+    RCLCPP_INFO(this->logger, "Successfully called %s to create MPC problem", script_path.string().c_str());
     this->mpcSolver_ = mpc_problem::load_casadi_function(mpc_file_path.string());
     this->kinematicModel_ = mpc_problem::load_casadi_function(kinematic_file_path.string());
   }else{
-    RCLCPP_FATAL(logger, "Could not create casadi function file saving to %s", script_path.string().c_str());
+    RCLCPP_FATAL(this->logger, "Could not create casadi function file saving to %s", script_path.string().c_str());
     //TODO: node should shut down elegantly here, throw exception?
   }
 
@@ -150,8 +150,8 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   state_at_start_of_cycle(1) = pose_in_map.pose.position.y;
   state_at_start_of_cycle(2) = iic::get_heading_angle(pose_in_map);
   if(this->compensate_computation_time){
-    state_at_start_of_cycle(3) = vel_linear_at_end_of_cycle - this->expected_computation_time * this->currently_applied_acceleration_linear;
-    state_at_start_of_cycle(4) = vel_angular_at_end_of_cycle - this->expected_computation_time * this->currently_applied_acceleration_angular;
+    state_at_start_of_cycle(3) = vel_linear_at_end_of_computation - this->expected_computation_time * this->currently_applied_acceleration_linear;
+    state_at_start_of_cycle(4) = vel_angular_at_end_of_computation - this->expected_computation_time * this->currently_applied_acceleration_angular;
     casadi::DM control_inputs = casadi::DM::zeros(2);
     control_inputs(0) = this->currently_applied_acceleration_linear;
     control_inputs(1) = this->currently_applied_acceleration_angular;
@@ -161,27 +161,22 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
     this->kinematicModel_.call(kinematic_model_inputs, kinematic_model_outputs);
     casadi::DM state_at_ed_of_cycle = kinematic_model_outputs[0];
     // TODO: put this simulation / estimation in a seperate function and maybe simulate state_at_ed_of_cycle in multiple but therefore smaller time steps for better precision
-    state_at_ed_of_cycle(3) = vel_linear_at_end_of_cycle; // should be more precise, since simulating with the kinematicModel_ is only an estimation
-    state_at_ed_of_cycle(4) = vel_angular_at_end_of_cycle;
+    state_at_ed_of_cycle(3) = vel_linear_at_end_of_computation; // should be more precise, since simulating with the kinematicModel_ is only an estimation
+    state_at_ed_of_cycle(4) = vel_angular_at_end_of_computation;
     double pi = 3.14159265359;
     state_at_ed_of_cycle(2) = std::fmod((double)state_at_ed_of_cycle(2)+2.0*pi, 2.0*pi); // heading_angle in interval [0, 2pi]
     initial_state = state_at_ed_of_cycle;
+    pose_in_map.pose.position.x = (double)initial_state(0);
+    pose_in_map.pose.position.y = (double)initial_state(1);
+    // TODO: also update pose_in_map.pose.orientation based on heading_angle for completness (not used yet)
   }else{
-    state_at_start_of_cycle(3) = vel_linear_at_end_of_cycle;
-    state_at_start_of_cycle(4) = vel_angular_at_end_of_cycle;
+    state_at_start_of_cycle(3) = vel_linear_at_end_of_computation;
+    state_at_start_of_cycle(4) = vel_angular_at_end_of_computation;
     initial_state = state_at_start_of_cycle;
   }
 
   // get reference poses
-  nav_msgs::msg::Path referencePoses;
-  if(this->compensate_computation_time){
-    geometry_msgs::msg::PoseStamped pose_in_map_at_end_of_cycle = pose_in_map;
-    pose_in_map_at_end_of_cycle.pose.position.x = (double)initial_state(0);
-    pose_in_map_at_end_of_cycle.pose.position.y = (double)initial_state(1); // the other entries (orientation, header) don't matter for this purpose
-    referencePoses = this->get_reference_poses_from_global_plan(pose_in_map_at_end_of_cycle);
-  }else{
-    referencePoses = this->get_reference_poses_from_global_plan(pose_in_map);
-  }
+  nav_msgs::msg::Path referencePoses = this->get_reference_poses_from_global_plan(pose_in_map);
 
   // determine weights depending on waypoints.
   casadi::DM weights_k = casadi::DM::ones(this->length_prediction_horizon + 1);
@@ -219,6 +214,7 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   double min_angle = 80.0 * M_PI/180.0 ; // TODO: 
   removeSmallAnglesInPolygons(obstacles, minimum_distance_between_vertices, min_angle);
   // TODO: check whether the points go counterclockwise around the (convex) polygon. Otherwise invert the order.
+  sort_obstacles_by_distance(obstacles, pose_in_map); // for later priotisising the close obstacles, if the number of considered obstacles is limited
   double min_distance_to_polygon = 0.3; // TODO: calculate this variable based on costmap (based on parameter footprint and footprint_padding)
   auto expanded_obstacles = getExpandedObstacles(obstacles, min_distance_to_polygon);
   auto expanded_obstacles_as_marker = obstacleArrayMsg_to_Marker(frame_id_, expanded_obstacles);
@@ -245,8 +241,8 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   // prepare for next cycle
   states_initial_guess = next_states_initial_guess;
   control_inputs_initial_guess = next_control_inputs_initial_guess;
-  vel_linear_at_end_of_cycle = optimal_vel_linear_for_k_1;
-  vel_angular_at_end_of_cycle = optimal_vel_angular_for_k_1;
+  vel_linear_at_end_of_computation = optimal_vel_linear_for_k_1;
+  vel_angular_at_end_of_computation = optimal_vel_angular_for_k_1;
   currently_applied_acceleration_linear = (double)optimal_control_inputs(0,0);
   currently_applied_acceleration_angular = (double)optimal_control_inputs(1,0);
 
@@ -468,7 +464,7 @@ costmap_converter_msgs::msg::ObstacleArrayMsg PurePursuitIIC::getExpandedObstacl
 }
 
 
-void PurePursuitIIC::expressAllObstaclesAsPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, double minimum_distance_between_vertices){
+void PurePursuitIIC::expressAllObstaclesAsPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, double minimum_distance_between_vertices) const {
   for(auto &obst : obstacles.obstacles){
     // typically costmap_converter repeats the first point at the end. I don't want that
     while(obst.polygon.points.size() > 1 && iic::euclidean_distance(obst.polygon.points.back(), obst.polygon.points[0]) < 0.5*minimum_distance_between_vertices)
@@ -524,7 +520,7 @@ void PurePursuitIIC::expressAllObstaclesAsPolygons(costmap_converter_msgs::msg::
 }
 
 
-void PurePursuitIIC::removeSmallAnglesInPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, double minimum_distance_between_vertices, double min_angle){
+void PurePursuitIIC::removeSmallAnglesInPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, double minimum_distance_between_vertices, double min_angle) const {
   for(auto &obst : obstacles.obstacles){
     costmap_converter_msgs::msg::ObstacleMsg new_obst;
     new_obst.header = obst.header;
@@ -569,6 +565,30 @@ void PurePursuitIIC::removeSmallAnglesInPolygons(costmap_converter_msgs::msg::Ob
     obst = new_obst;
   }
 }
+
+
+void PurePursuitIIC::sort_obstacles_by_distance(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, const geometry_msgs::msg::PoseStamped pose_in_map) const {
+  // atribute `radius` is not needed any more. Temporarily store smallest distance in there for sorting
+  for(auto &obst : obstacles.obstacles)
+    obst.radius = shortest_distance(obst, pose_in_map);
+  std::sort(obstacles.obstacles.begin(), obstacles.obstacles.end(), [](costmap_converter_msgs::msg::ObstacleMsg obst_1, costmap_converter_msgs::msg::ObstacleMsg obst_2){return obst_1.radius < obst_2.radius;});
+  for(auto &obst : obstacles.obstacles)
+    obst.radius = 0.0;
+}
+
+
+double PurePursuitIIC::shortest_distance(const costmap_converter_msgs::msg::ObstacleMsg &obstacle, const geometry_msgs::msg::PoseStamped &pose_in_map) const {
+  double smallest_dist = iic::euclidean_distance(obstacle.polygon.points[0], pose_in_map.pose.position);
+  for(auto &vertex : obstacle.polygon.points)
+    smallest_dist = std::min(smallest_dist, iic::euclidean_distance(vertex, pose_in_map.pose.position));
+  return smallest_dist;
+}
+
+
+// casadi::DM get_obstacles_inequality_matrix(const costmap_converter_msgs::msg::ObstacleMsg &obstacle) const{
+//   casadi::DM obstacles_inequality_matrix = casadi::DM::zeros();
+// }
+
 
 } // namespace nav2_iic
 
