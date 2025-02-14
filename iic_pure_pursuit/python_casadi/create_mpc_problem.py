@@ -18,7 +18,7 @@ import casadi_utility
 
 def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_prediction_horizon, state_const_tolerance, max_linear_velocity,
                        max_angular_velocity, max_linear_acceleration, max_angular_acceleration, w_pos, w_lin_vel, w_lin_acc, w_ang_acc, 
-                       w_radius, w_avoid_getting_stuck, mpc_file_name, kinematic_file_name):
+                       w_radius, w_avoid_getting_stuck, mpc_file_name, kinematic_file_name, max_number_obstacles:int, max_number_verteces_per_obstacles:int):
 
     # -------------System related-------------
     # x_{k+i+1} = f(x_{k+i}, u_{k+i}, p) 
@@ -252,6 +252,8 @@ if __name__ == "__main__":
     arg_parser.add_argument("--w_avoid_getting_stuck",    type=float, default=1.0)
     arg_parser.add_argument("--mpc_file_name",            type=str, default="mpc")
     arg_parser.add_argument("--kinematic_file_name",      type=str, default="kinematic")
+    arg_parser.add_argument("--max_number_obstacles",     type=int, default=1)
+    arg_parser.add_argument("--max_number_verteces_per_obstacles", type=int, default=3)
     args = arg_parser.parse_args()
 
     create_mpc_problem(
@@ -271,5 +273,7 @@ if __name__ == "__main__":
         w_radius                  = args.w_radius,
         w_avoid_getting_stuck     = args.w_avoid_getting_stuck,
         mpc_file_name             = args.mpc_file_name,
-        kinematic_file_name       = args.kinematic_file_name
+        kinematic_file_name       = args.kinematic_file_name,
+        max_number_obstacles      = args.max_number_obstacles,
+        max_number_verteces_per_obstacles   = args.max_number_verteces_per_obstacles,
     )

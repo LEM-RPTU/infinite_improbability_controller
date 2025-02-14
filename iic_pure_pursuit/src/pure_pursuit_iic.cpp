@@ -34,6 +34,8 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".w_radius", rclcpp::ParameterValue(0.0));
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".w_avoid_getting_stuck", rclcpp::ParameterValue(10.0));
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".w_k_at_waypoints", rclcpp::ParameterValue(300.0));
+  nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".max_number_obstacles", rclcpp::ParameterValue(8));
+  nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".max_number_verteces_per_obstacles", rclcpp::ParameterValue(8));
 
   // set all class attributss
   this->length_prediction_horizon = node->get_parameter(this->plugin_name + ".length_prediction_horizon").as_int();
@@ -51,6 +53,8 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->states_initial_guess = casadi::DM::zeros(5, length_prediction_horizon+1);
   this->control_inputs_initial_guess = casadi::DM::zeros(2, length_prediction_horizon);
   this->weight_k_at_waypoints = node->get_parameter(this->plugin_name + ".w_k_at_waypoints").as_double();
+  this->max_number_obstacles = node->get_parameter(this->plugin_name + ".max_number_obstacles").as_int();
+  this->max_number_verteces_per_obstacles = node->get_parameter(this->plugin_name + ".max_number_verteces_per_obstacles").as_int();
 
   // fill struct with parameters that will be handed over to the python script
   this->mpc_parameters.mpc_cycle_time = this->mpc_cycle_time;  
@@ -71,6 +75,8 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->mpc_parameters.weight_avoid_getting_stuck = node->get_parameter(this->plugin_name + ".w_avoid_getting_stuck").as_double();
   this->mpc_parameters.use_runge_kutta_4 = node->get_parameter(this->plugin_name + ".use_rk4").as_bool();
   this->mpc_parameters.use_max_cpu_time = node->get_parameter(this->plugin_name + ".use_max_cpu_time").as_bool();
+  this->mpc_parameters.max_number_obstacles = node->get_parameter(this->plugin_name + ".max_number_obstacles").as_int();
+  this->mpc_parameters.max_number_verteces_per_obstacles = node->get_parameter(this->plugin_name + ".max_number_verteces_per_obstacles").as_int();
 
   // all OS path variables 
   std::filesystem::path iic_pure_pursuit_share = std::filesystem::path(ament_index_cpp::get_package_share_directory("iic_pure_pursuit"));
@@ -211,7 +217,7 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   double minimum_distance_between_vertices = intra_proc_node->get_parameter("PolygonDBSMCCH.convex_hull_min_pt_separation").as_double();
   minimum_distance_between_vertices = std::max<double>(minimum_distance_between_vertices, 0.02); // define a minimum even if the parameter is defined as 0.0
   expressAllObstaclesAsPolygons(obstacles, minimum_distance_between_vertices);
-  double min_angle = 80.0 * M_PI/180.0 ; // TODO: 
+  double min_angle = 80.0 * M_PI/180.0 ; // TODO: make parameter
   removeSmallAnglesInPolygons(obstacles, minimum_distance_between_vertices, min_angle);
   // TODO: check whether the points go counterclockwise around the (convex) polygon. Otherwise invert the order.
   sort_obstacles_by_distance(obstacles, pose_in_map); // for later priotisising the close obstacles, if the number of considered obstacles is limited
@@ -222,6 +228,9 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   expanded_obstacles_as_marker.color.g = 0.0;
   expanded_obstacles_as_marker.color.b = 0.0;
   marker_pub_expanded_obstacles->publish(expanded_obstacles_as_marker);
+  casadi::DM obstacles_are_on = casadi::DM::zeros(this->max_number_obstacles);
+  casadi::DM verteces_are_on = casadi::DM::zeros(this->max_number_obstacles, this->max_number_verteces_per_obstacles);
+  casadi::DM obstacles_inequality_matrix = get_obstacles_inequality_matrix(obstacles, obstacles_are_on, verteces_are_on);
 
 
   // solve MPC problem
@@ -417,15 +426,9 @@ costmap_converter_msgs::msg::ObstacleArrayMsg PurePursuitIIC::getExpandedObstacl
     geometry_msgs::msg::Point32 previous_vertex;
     geometry_msgs::msg::Point32 next_vertex;
     for(int index_vertex=0; index_vertex<number_vertices; index_vertex++){
-      vertex = original_polygon.points[index_vertex];
-      if((index_vertex-1) >= 0)
-        previous_vertex = original_polygon.points[index_vertex-1];
-      else
-        previous_vertex = original_polygon.points.back();
-      if((index_vertex+1) < (number_vertices))
-        next_vertex = original_polygon.points[index_vertex+1];
-      else
-        next_vertex = original_polygon.points[0];
+      vertex          = index_point_vector_with_wrap_around(original_polygon.points, index_vertex);
+      previous_vertex = index_point_vector_with_wrap_around(original_polygon.points, index_vertex - 1);
+      next_vertex     = index_point_vector_with_wrap_around(original_polygon.points, index_vertex + 1);
       geometry_msgs::msg::Vector3 vector_previous_to_this_vertex = iic::get_normed_vector_from_point_to_point(previous_vertex, vertex);
       geometry_msgs::msg::Vector3 vector_next_to_this_vertex = iic::get_normed_vector_from_point_to_point(next_vertex, vertex);
       double scalar_product = vector_previous_to_this_vertex.x * vector_next_to_this_vertex.x + vector_previous_to_this_vertex.y * vector_next_to_this_vertex.y;
@@ -529,15 +532,9 @@ void PurePursuitIIC::removeSmallAnglesInPolygons(costmap_converter_msgs::msg::Ob
     geometry_msgs::msg::Point32 previous_vertex;
     geometry_msgs::msg::Point32 next_vertex;
     for(int index_vertex=0; index_vertex<number_vertices; index_vertex++){
-      vertex = obst.polygon.points[index_vertex];
-      if((index_vertex-1) >= 0)
-        previous_vertex = obst.polygon.points[index_vertex-1];
-      else
-        previous_vertex = obst.polygon.points.back();
-      if((index_vertex+1) < (number_vertices))
-        next_vertex = obst.polygon.points[index_vertex+1];
-      else
-        next_vertex = obst.polygon.points[0];
+      vertex          = index_point_vector_with_wrap_around(obst.polygon.points, index_vertex);
+      previous_vertex = index_point_vector_with_wrap_around(obst.polygon.points, index_vertex - 1);
+      next_vertex     = index_point_vector_with_wrap_around(obst.polygon.points, index_vertex + 1);
       geometry_msgs::msg::Vector3 vec_to_previous_vertex = iic::get_normed_vector_from_point_to_point(vertex, previous_vertex);
       geometry_msgs::msg::Vector3 vec_to_next_vertex = iic::get_normed_vector_from_point_to_point(vertex, next_vertex);
       double scalar_product = vec_to_previous_vertex.x * vec_to_next_vertex.x + vec_to_previous_vertex.y * vec_to_next_vertex.y;
@@ -585,10 +582,47 @@ double PurePursuitIIC::shortest_distance(const costmap_converter_msgs::msg::Obst
 }
 
 
-// casadi::DM get_obstacles_inequality_matrix(const costmap_converter_msgs::msg::ObstacleMsg &obstacle) const{
-//   casadi::DM obstacles_inequality_matrix = casadi::DM::zeros();
-// }
+casadi::DM PurePursuitIIC::get_obstacles_inequality_matrix(const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, casadi::DM &obstacles_are_on, casadi::DM &verteces_are_on) const{
+  //assuming that the vertecex are given in counterlockwise order
+  casadi::DM obstacles_inequality_matrix = casadi::DM::zeros(0, 3);
+  int number_considered_obst = std::min<int>(this->max_number_obstacles, obstacles.obstacles.size());
+  for(int index_obst=0; index_obst<number_considered_obst; index_obst++){
+    const auto &obst = obstacles.obstacles[index_obst];
+    obstacles_are_on(index_obst) = 1.0;
+    casadi::DM A = casadi::DM::zeros(this->max_number_verteces_per_obstacles, 2); // some of the last may stay unused, but the dimension has to be always as defined in the MPC problem
+    casadi::DM b = casadi::DM::zeros(this->max_number_verteces_per_obstacles, 1);
+    int number_considered_verteces = std::min<int>(this->max_number_verteces_per_obstacles, obst.polygon.points.size());
+    for(int index_vertex=0; index_vertex<number_considered_verteces; index_vertex++){
+      verteces_are_on(index_obst, index_vertex) = 1.0;
+      auto vertex          = index_point_vector_with_wrap_around(obst.polygon.points, index_vertex);
+      auto next_vertex     = index_point_vector_with_wrap_around(obst.polygon.points, index_vertex + 1);
+      double dy = next_vertex.y - vertex.y;
+      double dx = next_vertex.x - vertex.x;
+      A(index_vertex, 0) = dy;
+      A(index_vertex, 1) = -dx;
+      b(index_vertex, 0) = vertex.x * dy - vertex.y;
+      // the line from vertex to next_vertex is the border of the halfspace {p element R^2 | b - a * p > 0}, where a and b are the rows of the variables A and b. If these conditions for all the rows are fulfilled, p is in the obstacle/polygon.
+    }
+    auto A_and_b = casadi::DM::horzcat({A, b});
+    obstacles_inequality_matrix = casadi::DM::vertcat({obstacles_inequality_matrix, A_and_b});
+  }
+  // fill up the matrix to have the right dimension
+  int number_unused_obstacle_constraints = this->max_number_obstacles - obstacles.obstacles.size();
+  if(number_unused_obstacle_constraints > 0){
+    casadi::DM zeros_to_correct_dimesion = casadi::DM::zeros(number_unused_obstacle_constraints*this->max_number_verteces_per_obstacles, 3);
+    obstacles_inequality_matrix = casadi::DM::vertcat({obstacles_inequality_matrix, zeros_to_correct_dimesion});
+  }
+  return obstacles_inequality_matrix;
+}
 
+
+geometry_msgs::msg::Point32 PurePursuitIIC::index_point_vector_with_wrap_around(const std::vector<geometry_msgs::msg::Point32> &point_vec, int index) const{
+  while(index < 0)
+    index += point_vec.size();
+  while(index >= point_vec.size())
+    index -= point_vec.size();
+  return point_vec[index];
+}
 
 } // namespace nav2_iic
 

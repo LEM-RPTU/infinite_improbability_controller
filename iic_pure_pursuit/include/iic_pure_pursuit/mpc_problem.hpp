@@ -26,6 +26,8 @@ struct MPCParameters {
     bool use_max_cpu_time;  
     std::string mpc_file_name;
     std::string kinematic_file_name; 
+    int max_number_obstacles;
+    int max_number_verteces_per_obstacles;
 };
 bool create_mpc_problem(MPCParameters mpc_params, std::string python_script_path);
 casadi::Function load_casadi_function(std::string casadi_file_path);
