@@ -231,10 +231,11 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   casadi::DM obstacles_are_on = casadi::DM::zeros(this->max_number_obstacles);
   casadi::DM verteces_are_on = casadi::DM::zeros(this->max_number_obstacles, this->max_number_verteces_per_obstacles);
   casadi::DM obstacles_inequality_matrix = get_obstacles_inequality_matrix(obstacles, obstacles_are_on, verteces_are_on);
+  // TODO: norm inequality (same slope on all edges)
 
 
   // solve MPC problem
-  std::vector<casadi::DM> solver_inputs = {initial_state, reference_points, reference_velocity, states_initial_guess, control_inputs_initial_guess, weights_k};
+  std::vector<casadi::DM> solver_inputs = {initial_state, reference_points, reference_velocity, states_initial_guess, control_inputs_initial_guess, weights_k, obstacles_inequality_matrix, obstacles_are_on, verteces_are_on};
   std::vector<casadi::DM> solver_outputs = {};
   mpcSolver_.call(solver_inputs, solver_outputs);
   casadi::DM optimal_control_inputs = solver_outputs[0];

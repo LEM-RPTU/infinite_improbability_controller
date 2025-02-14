@@ -69,7 +69,22 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     # [linear_velocity_ref_k, linear_velocity_ref_{k+1}, ... linear_velocity_ref_{k+N}]
     reference_velocities = casadi.SX.sym('reference_velocities', 1, N+1) 
 
-    # -------------Optimization related-------------
+    # -------------Obstacles related-------------
+    #
+    A_list = []
+    b_list = []
+    obstacles_inequality_matrix = casadi.SX.zeros(0, 3)
+    for index_obst in range(max_number_obstacles):
+        A = casadi.SX.sym(f"A_{index_obst}_", max_number_verteces_per_obstacles, 2)
+        b = casadi.SX.sym(f"b_{index_obst}_", max_number_verteces_per_obstacles, 1)
+        A_list.append(A)
+        b_list.append(b)
+        A_and_b = casadi.horzcat(A, b)
+        obstacles_inequality_matrix = casadi.vertcat(obstacles_inequality_matrix, A_and_b)
+    obstacles_are_on = casadi.SX.sym("obstacles_are_on", max_number_obstacles)
+    verteces_are_on = casadi.SX.sym("verteces_are_on", max_number_obstacles, max_number_verteces_per_obstacles)
+
+    # -------------decision variables and parameter -------------
     # 
     # Weights:
     weight_k = casadi.SX.sym('weight_k', 1, N+1)
@@ -82,9 +97,15 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     param = casadi.vertcat(initial_state,
                     casadi_utility.reshape_to_n_columns(reference_points, 1),
                     casadi_utility.reshape_to_n_columns(reference_velocities, 1),
-                    casadi_utility.reshape_to_n_columns(weight_k, 1))
-    #
-    # Constraints: 
+                    casadi_utility.reshape_to_n_columns(weight_k, 1),
+                    casadi_utility.reshape_to_n_columns(obstacles_inequality_matrix, 1),
+                    casadi_utility.reshape_to_n_columns(obstacles_are_on, 1),
+                    casadi_utility.reshape_to_n_columns(verteces_are_on, 1))
+
+
+    # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+    # -------------Constraints-------------
     g = casadi.SX.sym('unnused_name', 0, 1)
     glb = []
     gub = []
@@ -117,6 +138,12 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
         glb.append(-max_angular_acceleration)
         gub.append(max_angular_acceleration)
     # 
+
+
+
+    # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+
     # Objective function
     cost = casadi.SX.zeros(1)
     # 
@@ -146,7 +173,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     for k in range(1, N+1):
         cost += w_radius * (angular_velocities[k]**2) / (linear_velocities[k]**2 +1e-3)
     # 
-    # 2. Avoid getting stuck, 
+    # 2. Avoid getting stuck, obstacles_inequality_matrix
     # if the reference position for k=1 is to the side of the robot 
     # at a 90° angle to heading angle. In that case, the robot would consider not moving 
     # until k=1 to be the best option, since it can't drive sideways, resulting in being stationary.
@@ -158,6 +185,13 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     cos_angle_between_vec = casadi.dot(direction_vector_normed, heading_vector_normed)
     cost += w_avoid_getting_stuck * N * 1/(2.0*cos_angle_between_vec**2 + 0.1*casadi.fabs(angular_velocities[1]) + 1e-6)**2
     
+
+
+
+    # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+
+
     # Construct the optimization problem 
     #
     nlp = {'x':decision_variables, 'f':cost, 'g':g, 'p': param}
@@ -168,6 +202,14 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     if(use_max_cpu_time):
         opts['ipopt']['max_cpu_time'] = 0.9*mpc_cycle_time
     solver = casadi.nlpsol("solver", "ipopt", nlp, opts)
+
+
+
+
+    # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+
+
     #
     # Function that calls solver
     # 
@@ -182,13 +224,19 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     states_except_initial_ig = states_ig[:, 1:]
     control_inputs_ig = casadi.MX.sym('control_inputs_ig', input_dimension, N)
     weight_k_in = casadi.MX.sym('weight_k_input', 1, N+1)
+    obstacles_inequality_matrix_in = casadi.MX.sym('obstacles_inequality_matrix_in', max_number_obstacles*max_number_verteces_per_obstacles, 3)
+    obstacles_are_on_in = casadi.MX.sym("obstacles_are_on_in", max_number_obstacles)
+    verteces_are_on_in = casadi.MX.sym("verteces_are_on_in", max_number_obstacles, max_number_verteces_per_obstacles)
     # 
     init_guess = casadi.vertcat(casadi_utility.reshape_to_n_columns(states_except_initial_ig, 1),
                          casadi_utility.reshape_to_n_columns(control_inputs_ig, 1),)
     param_in = casadi.vertcat(initial_state_in,
                        casadi_utility.reshape_to_n_columns(reference_points_in, 1),
                        casadi_utility.reshape_to_n_columns(reference_velocity_in, 1),
-                       casadi_utility.reshape_to_n_columns(weight_k_in, 1))
+                       casadi_utility.reshape_to_n_columns(weight_k_in, 1),
+                       casadi_utility.reshape_to_n_columns(obstacles_inequality_matrix_in, 1),
+                       casadi_utility.reshape_to_n_columns(obstacles_are_on_in, 1),
+                       casadi_utility.reshape_to_n_columns(verteces_are_on_in, 1))
     
     # Call the solver symbolically
     sym_result = solver(x0=init_guess, lbg=glb, ubg=gub, p=param_in)
@@ -220,7 +268,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     
     # create casadi function
     mpc_cycle_func = casadi.Function('mpc_cycle_func',
-                              [initial_state_in, reference_points_in, reference_velocity_in, states_ig, control_inputs_ig, weight_k_in],
+                              [initial_state_in, reference_points_in, reference_velocity_in, states_ig, control_inputs_ig, weight_k_in, obstacles_inequality_matrix_in, obstacles_are_on_in, verteces_are_on_in],
                               [opt_control_inputs, opt_states, next_states_ig, next_control_inputs_ig])
     
     # serialize casadi function
