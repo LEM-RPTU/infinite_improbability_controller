@@ -58,7 +58,7 @@ class MpcCalculationNode(Node):
         self.mpc_calculation_srv = self.create_service(MpcCalculation, 'mpc_calculation', self.mpc_cycle)
         self.receive_waypoints_srv = self.create_service(GiveWaypointsToMpc, 'give_waypoints_to_mpc', self.store_waypoints)
         self.local_path_pub = self.create_publisher(Path, 'local_plan', 10)
-        self.dym_obstacle_sub = self.create_subscription(PathWithCovArray, 'obstacle_pathes_with_covariance', self.store_dyn_obstacles, 10)
+        self.dym_obstacle_sub = self.create_subscription(PathWithCovArray, 'obstacle_paths_with_covariance', self.store_dyn_obstacles, 10)
         self.lidar_sub = self.create_subscription(LaserScan, 'scan', self.store_lidar, 10)
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
@@ -79,22 +79,10 @@ class MpcCalculationNode(Node):
     def mpc_cycle(self, request, response):
 
         # don't start before the first predictions of dynamic obstacles arrived
-        # if((self.latest_dyn_obstacles is None) or ((self.latest_lidar is None) and self.consider_static_obstacles)):
-        #     self.get_logger().info('abord cycle')
-        #     self.get_logger().info(
-        #         f"Dynamic Obstacles Considered: {self.latest_dyn_obstacles}, "
-        #         f"Static Obstacles Considered: {self.consider_static_obstacles}, "
-        #         f"Static Data: {'Missing' if self.latest_lidar is None else 'Available'}"
-        #     )
-        #     response.cmd_vel = TwistStamped() # has zero velocity by default 
-        #     return response
-
-        self.get_logger().info(
-            f"Dynamic Obstacles Considered: {self.latest_dyn_obstacles}, "
-            f"Static Obstacles Considered: {self.consider_static_obstacles}, "
-            f"Static Data: {'Missing' if self.latest_lidar is None else 'Available'}"
-        )
-
+        if((self.latest_dyn_obstacles is None) or ((self.latest_lidar is None) and self.consider_static_obstacles)):
+            self.get_logger().info('abord cycle')
+            response.cmd_vel = TwistStamped() # has zero velocity by default 
+            return response
 
         # convert request data to np.array
         ref_path_list = []
