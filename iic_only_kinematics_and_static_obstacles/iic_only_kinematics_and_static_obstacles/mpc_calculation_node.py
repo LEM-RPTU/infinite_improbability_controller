@@ -12,7 +12,7 @@ from tf2_ros import TransformException
 from tf2_geometry_msgs import do_transform_point, do_transform_pose, do_transform_vector3
 from nav2_iic_interfaces.srv import MpcCalculation, GiveWaypointsToMpc
 from builtin_interfaces.msg import Time
-from var_predictor_interfaces.msg import TimeSeries, VarState, PathWithCovArray, PathWithCov
+from var_predictor_interfaces.msg import ObstacleTimeSeries, VarState, PathWithCovArray, PathWithCov
 from functools import partial
 from ament_index_python.packages import get_package_share_directory
 import rclpy.time
