@@ -622,16 +622,14 @@ casadi::DM PurePursuitIIC::get_obstacles_inequality_matrix(const costmap_convert
 
 
 void PurePursuitIIC::norm_obstacles_inequality_matrix(casadi::DM &obstacles_inequality_matrix, const casadi::DM &edges_are_on) const{
-  // int num_rows = obstacles_inequality_matrix.size1();
   for(int index_obst=0; index_obst<this->max_number_obstacles; index_obst++){
     for(int index_edge=0; index_edge<this->max_number_verteces_per_obstacles; index_edge++){
-      int index_row = index_obst*this->max_number_obstacles + index_edge; // TODO check again !!!!!!!!!!!!!
-      if((double)edges_are_on(index_obst, index_edge) > 0.5){
+      int index_row = index_obst*this->max_number_verteces_per_obstacles + index_edge;
+      bool edge_is_on = (double)edges_are_on(index_obst, index_edge) > 0.5;
+      if(edge_is_on){
         double a1 = (double)obstacles_inequality_matrix(index_row, 0);
         double a2 = (double)obstacles_inequality_matrix(index_row, 1);
         double a_abs = sqrt(pow(a1,2)+pow(a2,2));
-        std::cout << "a_abs: " << a_abs << "\n";
-        a_abs = 1.0;
         for(int index_col=0; index_col<3; index_col++)
           obstacles_inequality_matrix(index_row, index_col) = obstacles_inequality_matrix(index_row, index_col) / a_abs;
       }
