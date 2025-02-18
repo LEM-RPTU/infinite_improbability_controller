@@ -82,7 +82,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
         A_and_b = casadi.horzcat(A, b)
         obstacles_inequality_matrix = casadi.vertcat(obstacles_inequality_matrix, A_and_b)
     obstacles_are_on = casadi.SX.sym("obstacles_are_on", max_number_obstacles)
-    verteces_are_on = casadi.SX.sym("verteces_are_on", max_number_obstacles, max_number_verteces_per_obstacles)
+    edges_are_on = casadi.SX.sym("edges_are_on", max_number_obstacles, max_number_verteces_per_obstacles)
 
     # -------------decision variables and parameter -------------
     # 
@@ -100,7 +100,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
                     casadi_utility.reshape_to_n_columns(weight_k, 1),
                     casadi_utility.reshape_to_n_columns(obstacles_inequality_matrix, 1),
                     casadi_utility.reshape_to_n_columns(obstacles_are_on, 1),
-                    casadi_utility.reshape_to_n_columns(verteces_are_on, 1))
+                    casadi_utility.reshape_to_n_columns(edges_are_on, 1))
 
 
     # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -138,6 +138,62 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
         glb.append(-max_angular_acceleration)
         gub.append(max_angular_acceleration)
     # 
+    # polygons
+    sigmoid_scaling_const = 1 #15.0
+    def sigmoid(x):
+        return 1/(1+casadi.exp(-x))
+    for k in range(1, N+1): # k = 1 ... N
+        position = positions[:,k]
+        all_obstacles = casadi.SX.zeros(1)
+        for index_obst in range(max_number_obstacles):
+            obst = casadi.SX.ones(1)
+            A_obst = A_list[index_obst]
+            b_obst = b_list[index_obst]
+            for index_edge in range(max_number_verteces_per_obstacles):
+                a = A_obst[index_edge,:]
+                b = b_obst[index_edge,:]
+                edge_is_on = edges_are_on[index_obst, index_edge]
+                edge = (1-edge_is_on) + edge_is_on * sigmoid(sigmoid_scaling_const * (b - a @ position) )
+                obst = obst * edge
+            obst = obst * obstacles_are_on[index_obst]
+            all_obstacles = all_obstacles + obst
+            # debugging:
+            if(index_obst == 0):
+                print(f"all_obstacles: {all_obstacles}")
+                jac = casadi.jacobian(all_obstacles, position)
+                print(jac)
+                jac_func = casadi.Function("jac_func", [A_obst, b_obst, obstacles_are_on[0], edges_are_on[0,:], position], [jac])
+                A_o = casadi.DM.zeros(8,2)
+                b_o = casadi.DM.zeros(8,1)
+                row = casadi.DM([8.21465, -2.34704, -25.6015]).T
+                A_o[0,:] = row[0,0:2]
+                b_o[0,0] = row[0,2]
+                row = casadi.DM([-1.17352, 5.86761, 33.4802]).T
+                A_o[1,:] = row[0,0:2]
+                b_o[1,0] = row[0,2]
+                row = casadi.DM([-7.04113, -3.52056, 37.5673]).T
+                A_o[2,:] = row[0,0:2]
+                b_o[2,0] = row[0,2]
+                print(A_o)
+                print(b_o)
+                o_on = casadi.DM.ones(1)
+                e_on = casadi.DM.zeros(1,8)
+                e_on[0,0] = 1.0
+                e_on[0,1] = 1.0
+                e_on[0,2] = 1.0
+                p_ig = casadi.DM.zeros(2,1)
+                jac_return = jac_func(A_o, b_o, o_on, e_on, p_ig)
+                print("jac_return: ")
+                print(jac_return)
+                all_o_func = casadi.Function("all_o_func", [A_obst, b_obst, obstacles_are_on[0], edges_are_on[0,:], position], [all_obstacles])
+                p_test = casadi.DM.zeros(2,1)
+                all_o_return = all_o_func(A_o, b_o, o_on, e_on, p_test)
+                print("all_o_return: ")
+                print(all_o_return)
+        g = casadi.vertcat(g, all_obstacles)
+        glb.append(-1e6)
+        gub.append(0.25)
+        # TODO: implement as soft constraint
 
 
 
@@ -226,7 +282,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     weight_k_in = casadi.MX.sym('weight_k_input', 1, N+1)
     obstacles_inequality_matrix_in = casadi.MX.sym('obstacles_inequality_matrix_in', max_number_obstacles*max_number_verteces_per_obstacles, 3)
     obstacles_are_on_in = casadi.MX.sym("obstacles_are_on_in", max_number_obstacles)
-    verteces_are_on_in = casadi.MX.sym("verteces_are_on_in", max_number_obstacles, max_number_verteces_per_obstacles)
+    edges_are_on_in = casadi.MX.sym("edges_are_on_in", max_number_obstacles, max_number_verteces_per_obstacles)
     # 
     init_guess = casadi.vertcat(casadi_utility.reshape_to_n_columns(states_except_initial_ig, 1),
                          casadi_utility.reshape_to_n_columns(control_inputs_ig, 1),)
@@ -236,7 +292,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
                        casadi_utility.reshape_to_n_columns(weight_k_in, 1),
                        casadi_utility.reshape_to_n_columns(obstacles_inequality_matrix_in, 1),
                        casadi_utility.reshape_to_n_columns(obstacles_are_on_in, 1),
-                       casadi_utility.reshape_to_n_columns(verteces_are_on_in, 1))
+                       casadi_utility.reshape_to_n_columns(edges_are_on_in, 1))
     
     # Call the solver symbolically
     sym_result = solver(x0=init_guess, lbg=glb, ubg=gub, p=param_in)
@@ -268,7 +324,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     
     # create casadi function
     mpc_cycle_func = casadi.Function('mpc_cycle_func',
-                              [initial_state_in, reference_points_in, reference_velocity_in, states_ig, control_inputs_ig, weight_k_in, obstacles_inequality_matrix_in, obstacles_are_on_in, verteces_are_on_in],
+                              [initial_state_in, reference_points_in, reference_velocity_in, states_ig, control_inputs_ig, weight_k_in, obstacles_inequality_matrix_in, obstacles_are_on_in, edges_are_on_in],
                               [opt_control_inputs, opt_states, next_states_ig, next_control_inputs_ig])
     
     # serialize casadi function
@@ -300,8 +356,8 @@ if __name__ == "__main__":
     arg_parser.add_argument("--w_avoid_getting_stuck",    type=float, default=1.0)
     arg_parser.add_argument("--mpc_file_name",            type=str, default="mpc")
     arg_parser.add_argument("--kinematic_file_name",      type=str, default="kinematic")
-    arg_parser.add_argument("--max_number_obstacles",     type=int, default=1)
-    arg_parser.add_argument("--max_number_verteces_per_obstacles", type=int, default=3)
+    arg_parser.add_argument("--max_number_obstacles",     type=int, default=8)
+    arg_parser.add_argument("--max_number_verteces_per_obstacles", type=int, default=8)
     args = arg_parser.parse_args()
 
     create_mpc_problem(
