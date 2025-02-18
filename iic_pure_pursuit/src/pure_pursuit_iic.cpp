@@ -212,7 +212,6 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   costmap_converter_msgs::msg::ObstacleArrayMsg obstacles = *(costmap_converter_->getObstacles());
   obstacles.obstacles.clear(); // TODO: for degub only --------------------------------------------------------------------------------------------------
   add_test_polygon(obstacles);
-  std::cout << "\n\nnew cycle\ngot " << (int)obstacles.obstacles.size() << " obstacles\nwith " << obstacles.obstacles[0].polygon.points.size() << " edges\n";
   marker_pub_->publish(obstacleArrayMsg_to_Marker(frame_id_, obstacles));
   if(frame_id_ != "map")
     RCLCPP_ERROR(logger, "the parameter 'global_frame' of the local_costmap has to be 'map', but currently it is set to '%s'. (This should be implemented in the future)", frame_id_.c_str());
@@ -221,14 +220,12 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   double minimum_distance_between_vertices = intra_proc_node->get_parameter("PolygonDBSMCCH.convex_hull_min_pt_separation").as_double();
   minimum_distance_between_vertices = std::max<double>(minimum_distance_between_vertices, 0.02); // define a minimum even if the parameter is defined as 0.0
   expressAllObstaclesAsPolygons(obstacles, minimum_distance_between_vertices);
-  // double min_angle = 80.0 * M_PI/180.0 ; // TODO: make parameter
-  // removeSmallAnglesInPolygons(obstacles, minimum_distance_between_vertices, min_angle);
+  double min_angle = 80.0 * M_PI/180.0 ; // TODO: make parameter
+  removeSmallAnglesInPolygons(obstacles, minimum_distance_between_vertices, min_angle);
   // TODO: check whether the points go counterclockwise around the (convex) polygon. Otherwise invert the order.
   sort_obstacles_by_distance(obstacles, pose_in_map); // for later priotisising the close obstacles, if the number of considered obstacles is limited
   double min_distance_to_polygon = 0.3; // TODO: calculate this variable based on costmap (based on parameter footprint and footprint_padding)
-  std::cout << "obstacles.obstacles[0].polygon.points.size(): " << obstacles.obstacles[0].polygon.points.size() << "\n";
   auto expanded_obstacles = getExpandedObstacles(obstacles, min_distance_to_polygon);
-  std::cout << "expanded_obstacles.obstacles.size(): " << (int)expanded_obstacles.obstacles.size() << "\nexpanded_obstacles.obstacles[0].polygon.points.size(): " << expanded_obstacles.obstacles[0].polygon.points.size() << "\n";
   auto expanded_obstacles_as_marker = obstacleArrayMsg_to_Marker(frame_id_, expanded_obstacles);
   expanded_obstacles_as_marker.color.r = 1.0;
   expanded_obstacles_as_marker.color.g = 0.0;
@@ -237,7 +234,7 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   casadi::DM obstacles_are_on = casadi::DM::zeros(this->max_number_obstacles);
   casadi::DM edges_are_on = casadi::DM::zeros(this->max_number_obstacles, this->max_number_verteces_per_obstacles);
   casadi::DM obstacles_inequality_matrix = get_obstacles_inequality_matrix(expanded_obstacles, obstacles_are_on, edges_are_on);
-  std::cout << "\n\nobstacles_inequality_matrix" << obstacles_inequality_matrix << "\nobstacles_are_on: " << obstacles_are_on << "\nedges_are_on: " << edges_are_on;
+  norm_obstacles_inequality_matrix(obstacles_inequality_matrix, edges_are_on);
   // TODO: norm inequality (same slope on all edges)
 
 
@@ -600,7 +597,6 @@ casadi::DM PurePursuitIIC::get_obstacles_inequality_matrix(const costmap_convert
     casadi::DM A = casadi::DM::zeros(this->max_number_verteces_per_obstacles, 2); // some of the last may stay unused, but the dimension has to be always as defined in the MPC problem
     casadi::DM b = casadi::DM::zeros(this->max_number_verteces_per_obstacles, 1);
     int number_considered_verteces = std::min<int>(this->max_number_verteces_per_obstacles, obst.polygon.points.size());
-    std::cout << "obst.polygon.points.size(): " << obst.polygon.points.size() << "\nnumber_considered_verteces: " << number_considered_verteces << std::endl;
     for(int index_vertex=0; index_vertex<number_considered_verteces; index_vertex++){
       edges_are_on(index_obst, index_vertex) = 1.0;
       auto vertex          = index_point_vector_with_wrap_around(obst.polygon.points, index_vertex);
@@ -622,6 +618,25 @@ casadi::DM PurePursuitIIC::get_obstacles_inequality_matrix(const costmap_convert
     obstacles_inequality_matrix = casadi::DM::vertcat({obstacles_inequality_matrix, zeros_to_correct_dimesion});
   }
   return obstacles_inequality_matrix;
+}
+
+
+void PurePursuitIIC::norm_obstacles_inequality_matrix(casadi::DM &obstacles_inequality_matrix, const casadi::DM &edges_are_on) const{
+  // int num_rows = obstacles_inequality_matrix.size1();
+  for(int index_obst=0; index_obst<this->max_number_obstacles; index_obst++){
+    for(int index_edge=0; index_edge<this->max_number_verteces_per_obstacles; index_edge++){
+      int index_row = index_obst*this->max_number_obstacles + index_edge; // TODO check again !!!!!!!!!!!!!
+      if((double)edges_are_on(index_obst, index_edge) > 0.5){
+        double a1 = (double)obstacles_inequality_matrix(index_row, 0);
+        double a2 = (double)obstacles_inequality_matrix(index_row, 1);
+        double a_abs = sqrt(pow(a1,2)+pow(a2,2));
+        std::cout << "a_abs: " << a_abs << "\n";
+        a_abs = 1.0;
+        for(int index_col=0; index_col<3; index_col++)
+          obstacles_inequality_matrix(index_row, index_col) = obstacles_inequality_matrix(index_row, index_col) / a_abs;
+      }
+    }
+  }
 }
 
 

@@ -139,7 +139,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
         gub.append(max_angular_acceleration)
     # 
     # polygons
-    sigmoid_scaling_const = 1 #15.0
+    sigmoid_scaling_const = 7
     def sigmoid(x):
         return 1/(1+casadi.exp(-x))
     for k in range(1, N+1): # k = 1 ... N
@@ -157,39 +157,6 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
                 obst = obst * edge
             obst = obst * obstacles_are_on[index_obst]
             all_obstacles = all_obstacles + obst
-            # debugging:
-            if(index_obst == 0):
-                print(f"all_obstacles: {all_obstacles}")
-                jac = casadi.jacobian(all_obstacles, position)
-                print(jac)
-                jac_func = casadi.Function("jac_func", [A_obst, b_obst, obstacles_are_on[0], edges_are_on[0,:], position], [jac])
-                A_o = casadi.DM.zeros(8,2)
-                b_o = casadi.DM.zeros(8,1)
-                row = casadi.DM([8.21465, -2.34704, -25.6015]).T
-                A_o[0,:] = row[0,0:2]
-                b_o[0,0] = row[0,2]
-                row = casadi.DM([-1.17352, 5.86761, 33.4802]).T
-                A_o[1,:] = row[0,0:2]
-                b_o[1,0] = row[0,2]
-                row = casadi.DM([-7.04113, -3.52056, 37.5673]).T
-                A_o[2,:] = row[0,0:2]
-                b_o[2,0] = row[0,2]
-                print(A_o)
-                print(b_o)
-                o_on = casadi.DM.ones(1)
-                e_on = casadi.DM.zeros(1,8)
-                e_on[0,0] = 1.0
-                e_on[0,1] = 1.0
-                e_on[0,2] = 1.0
-                p_ig = casadi.DM.zeros(2,1)
-                jac_return = jac_func(A_o, b_o, o_on, e_on, p_ig)
-                print("jac_return: ")
-                print(jac_return)
-                all_o_func = casadi.Function("all_o_func", [A_obst, b_obst, obstacles_are_on[0], edges_are_on[0,:], position], [all_obstacles])
-                p_test = casadi.DM.zeros(2,1)
-                all_o_return = all_o_func(A_o, b_o, o_on, e_on, p_test)
-                print("all_o_return: ")
-                print(all_o_return)
         g = casadi.vertcat(g, all_obstacles)
         glb.append(-1e6)
         gub.append(0.25)
