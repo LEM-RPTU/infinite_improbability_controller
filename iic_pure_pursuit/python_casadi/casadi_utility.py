@@ -1,4 +1,5 @@
 import casadi
+from typing import List
 
 def reshape_to_n_columns(casadi_sx: casadi.SX, number_columns: int):
     size = casadi_sx.size()
@@ -23,3 +24,16 @@ def reshape_to_column_major_matrix(casadi_mx: casadi.MX, rows, columns) -> casad
     else:
         return casadi.reshape(casadi_mx, rows, columns)
     
+def split_and_reshape_solution_according_to_template(solution: casadi.MX, template_list: List[casadi.SX]):
+    return_list = []
+    remaining_solution = solution
+    for template in template_list:
+        num_rows = template.size1()
+        num_cols = template.size2()
+        num_entries = num_rows * num_cols
+        desired_part_of_solution, remaining_solution = split_casadi_mx(remaining_solution, num_entries)
+        desired_part_reshaped = reshape_to_column_major_matrix(desired_part_of_solution, num_rows, num_cols)
+        return_list.append(desired_part_reshaped)
+    if(remaining_solution.size1() != 0):
+        raise ValueError("After seperating 'sym_opt' into its components (like optimal states and inputs), there has to be nothing left in 'sym_opt'")
+    return tuple(return_list)

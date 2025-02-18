@@ -34,40 +34,30 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     N = length_prediction_horizon
     # for all variables, the column-index corresponds to k (even if k=0 is not used)
     #
-    # States:
-    # [(x_k, y_k), (x_{k+1}, y_{k+1}), ... (x_{k+N}, y_{k+N})]
-    positions = casadi.SX.sym('positions', 2, N+1) 
-    # [heading_angle_k, heading_angle_{k+1}, ... heading_angle_{k+N}]
-    heading_angles = casadi.SX.sym('heading_angles', 1, N+1)
-    # [linear_velocity_k, linear_velocity_{k+1}, ... linear_velocity_{k+N}]
-    linear_velocities = casadi.SX.sym('linear_velocities', 1, N+1)
-    # [angular_velocity_k, angular_velocity_{k+1}, ... angular_velocity_{k+N}]
-    angular_velocities = casadi.SX.sym('angular_velocities', 1, N+1)
-    # now, put all states in one vector:
-    states = casadi.vertcat(positions, heading_angles, linear_velocities, angular_velocities) 
-    # 
-    # Initial State:
+    # States (for k+0 ... k+N):
+    states = casadi.SX.sym("states", state_dimension, N+1)
+    positions_x        = states[kinematic_information.state_index["x"],:]
+    positions_y        = states[kinematic_information.state_index["y"],:]
+    heading_angles     = states[kinematic_information.state_index["heading_angle"],:]
+    linear_velocities  = states[kinematic_information.state_index["linear_velocity"],:]
+    angular_velocities = states[kinematic_information.state_index["angular_velocity"],:]
+    positions = casadi.vertcat(positions_x, positions_y)
     initial_state = states[:, 0]
     states_except_initial = states[:, 1:]
     #
-    # Inputs:
-    # [linear_acceleration_k, linear_acceleration_{k+1}, ... linear_acceleration_{k+N-1}]
-    linear_accelerations = casadi.SX.sym('linear_accelerations', 1, N)
-    # [angular_acceleration_k, angular_acceleration_{k+1}, ... angular_acceleration_{k+N-1}]
-    angular_accelerations = casadi.SX.sym('angular_accelerations', 1, N)
-    # now, put all inputs in one vector:
-    control_inputs = casadi.vertcat(linear_accelerations, angular_accelerations) # for k = 0 ... N-1
+    # Inputs (for k+0 ... k+N-1):
+    control_inputs = casadi.SX.sym("control_inputs", input_dimension, N)
+    linear_accelerations  = control_inputs[kinematic_information.input_index["linear_acceleration"],:]
+    angular_accelerations = control_inputs[kinematic_information.input_index["angular_acceleration"],:]
     #
     # System Parameters:
     system_parameters = casadi.SX.sym('system_parameters', parameter_dimension)
 
     # -------------Reference related-------------
     # 
-    # Reference:
-    # [(x_ref_k, y_ref_k), (x_ref_{k+1}, y_ref_{k+1}), ... (x_ref_{k+N}, y_ref_{k+N})]
-    reference_points = casadi.SX.sym('reference_points', 2, N+1) 
-    # [linear_velocity_ref_k, linear_velocity_ref_{k+1}, ... linear_velocity_ref_{k+N}]
-    reference_velocities = casadi.SX.sym('reference_velocities', 1, N+1) 
+    # Reference (for k+0 ... k+N):
+    reference_points = casadi.SX.sym('reference_points', 2, N+1) # x- and y-koordinates
+    reference_velocities = casadi.SX.sym('reference_velocities', 1, N+1) # linear velocities
 
     # -------------Obstacles related-------------
     #
@@ -90,17 +80,19 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     weight_k = casadi.SX.sym('weight_k', 1, N+1)
     #     
     # decision variables
-    decision_variables = casadi.vertcat(casadi_utility.reshape_to_n_columns(states_except_initial, 1),
-                      casadi_utility.reshape_to_n_columns(control_inputs, 1),)
+    decision_variables = casadi.vertcat(
+        casadi_utility.reshape_to_n_columns(states_except_initial, 1),
+        casadi_utility.reshape_to_n_columns(control_inputs, 1))
     #
     # (Casadi) Parameters (not to be confused with kinematic parameters!)
-    param = casadi.vertcat(initial_state,
-                    casadi_utility.reshape_to_n_columns(reference_points, 1),
-                    casadi_utility.reshape_to_n_columns(reference_velocities, 1),
-                    casadi_utility.reshape_to_n_columns(weight_k, 1),
-                    casadi_utility.reshape_to_n_columns(obstacles_inequality_matrix, 1),
-                    casadi_utility.reshape_to_n_columns(obstacles_are_on, 1),
-                    casadi_utility.reshape_to_n_columns(edges_are_on, 1))
+    param = casadi.vertcat(
+        initial_state,
+        casadi_utility.reshape_to_n_columns(reference_points, 1),
+        casadi_utility.reshape_to_n_columns(reference_velocities, 1),
+        casadi_utility.reshape_to_n_columns(weight_k, 1),
+        casadi_utility.reshape_to_n_columns(obstacles_inequality_matrix, 1),
+        casadi_utility.reshape_to_n_columns(obstacles_are_on, 1),
+        casadi_utility.reshape_to_n_columns(edges_are_on, 1))
 
 
     # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -251,36 +243,25 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     obstacles_are_on_in = casadi.MX.sym("obstacles_are_on_in", max_number_obstacles)
     edges_are_on_in = casadi.MX.sym("edges_are_on_in", max_number_obstacles, max_number_verteces_per_obstacles)
     # 
-    init_guess = casadi.vertcat(casadi_utility.reshape_to_n_columns(states_except_initial_ig, 1),
-                         casadi_utility.reshape_to_n_columns(control_inputs_ig, 1),)
-    param_in = casadi.vertcat(initial_state_in,
-                       casadi_utility.reshape_to_n_columns(reference_points_in, 1),
-                       casadi_utility.reshape_to_n_columns(reference_velocity_in, 1),
-                       casadi_utility.reshape_to_n_columns(weight_k_in, 1),
-                       casadi_utility.reshape_to_n_columns(obstacles_inequality_matrix_in, 1),
-                       casadi_utility.reshape_to_n_columns(obstacles_are_on_in, 1),
-                       casadi_utility.reshape_to_n_columns(edges_are_on_in, 1))
+    init_guess = casadi.vertcat(
+        casadi_utility.reshape_to_n_columns(states_except_initial_ig, 1),
+        casadi_utility.reshape_to_n_columns(control_inputs_ig, 1),)
+    param_in = casadi.vertcat(
+        initial_state_in,
+        casadi_utility.reshape_to_n_columns(reference_points_in, 1),
+        casadi_utility.reshape_to_n_columns(reference_velocity_in, 1),
+        casadi_utility.reshape_to_n_columns(weight_k_in, 1),
+        casadi_utility.reshape_to_n_columns(obstacles_inequality_matrix_in, 1),
+        casadi_utility.reshape_to_n_columns(obstacles_are_on_in, 1),
+        casadi_utility.reshape_to_n_columns(edges_are_on_in, 1))
     
     # Call the solver symbolically
     sym_result = solver(x0=init_guess, lbg=glb, ubg=gub, p=param_in)
     sym_opt = sym_result["x"]
       
     # Postprocess solution (sym_opt)
-    #
-    # Solution States
-    states_dimension_over_prediction_horizon = state_dimension*length_prediction_horizon 
-    opt_states_except_initial, remaining_sym_opt = casadi_utility.split_casadi_mx(sym_opt, states_dimension_over_prediction_horizon) 
-    opt_states_except_initial = casadi_utility.reshape_to_column_major_matrix(opt_states_except_initial, state_dimension, length_prediction_horizon)
-    #
-    # Solution Inputs
-    control_inputs_dimension_over_prediction_horizon = input_dimension*length_prediction_horizon
-    opt_control_inputs, remaining_sym_opt = casadi_utility.split_casadi_mx(remaining_sym_opt, control_inputs_dimension_over_prediction_horizon)
-    opt_control_inputs = casadi_utility.reshape_to_column_major_matrix(opt_control_inputs, input_dimension, length_prediction_horizon)
-
-    # if the dimension of the sym_opt != N*n + N*m then there is something wrong 
-    # and the rest of the sym_opt is not empty, hence raise value Error
-    if(remaining_sym_opt.size()[0] != 0):
-        raise ValueError("After seperating 'sym_opt' into optimal states and inputs, the has to be nothing left in 'sym_opt'")
+    template_for_seperation = [states_except_initial, control_inputs] # this has to be defined according to 'decision_variables' and 'init_guess'. It has to be complete and in the same order
+    opt_states_except_initial, opt_control_inputs = casadi_utility.split_and_reshape_solution_according_to_template(sym_opt, template_for_seperation) # return values match the order of template
     opt_states = casadi.horzcat(initial_state_in, opt_states_except_initial)
 
     # create initial guess for next cycle
@@ -290,9 +271,10 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     # next_states_ig = horzcat(opt_states[:, 1:], discrete_ssm(opt_states[:, -1], MX.zeros(2,1)))
     
     # create casadi function
-    mpc_cycle_func = casadi.Function('mpc_cycle_func',
-                              [initial_state_in, reference_points_in, reference_velocity_in, states_ig, control_inputs_ig, weight_k_in, obstacles_inequality_matrix_in, obstacles_are_on_in, edges_are_on_in],
-                              [opt_control_inputs, opt_states, next_states_ig, next_control_inputs_ig])
+    mpc_cycle_func = casadi.Function(
+        'mpc_cycle_func',
+        [initial_state_in, reference_points_in, reference_velocity_in, states_ig, control_inputs_ig, weight_k_in, obstacles_inequality_matrix_in, obstacles_are_on_in, edges_are_on_in],
+        [opt_control_inputs, opt_states, next_states_ig, next_control_inputs_ig])
     
     # serialize casadi function
     directory = os.path.dirname(os.path.realpath(__file__))
