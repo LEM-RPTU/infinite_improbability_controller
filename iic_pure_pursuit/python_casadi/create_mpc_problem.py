@@ -17,7 +17,7 @@ import casadi_utility
 
 
 def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_prediction_horizon, state_const_tolerance, max_linear_velocity,
-                       max_angular_velocity, max_linear_acceleration, max_angular_acceleration, w_pos, w_lin_vel, w_lin_acc, w_ang_acc, 
+                       max_angular_velocity, max_linear_acceleration, max_angular_acceleration, w_pos, w_heading, w_lin_vel, w_lin_acc, w_ang_acc, 
                        w_radius, w_avoid_getting_stuck, mpc_file_name, kinematic_file_name, max_number_obstacles:int, max_number_verteces_per_obstacles:int):
 
     # -------------System related-------------
@@ -58,6 +58,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     # Reference (for k+0 ... k+N):
     reference_points = casadi.SX.sym('reference_points', 2, N+1) # x- and y-koordinates
     reference_velocities = casadi.SX.sym('reference_velocities', 1, N+1) # linear velocities
+    reference_heading_angles = casadi.SX.sym("reference_heading_angles", 1, N+1)
 
     # -------------Obstacles related-------------
     #
@@ -92,7 +93,8 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
         casadi_utility.reshape_to_n_columns(weight_k, 1),
         casadi_utility.reshape_to_n_columns(obstacles_inequality_matrix, 1),
         casadi_utility.reshape_to_n_columns(obstacles_are_on, 1),
-        casadi_utility.reshape_to_n_columns(edges_are_on, 1))
+        casadi_utility.reshape_to_n_columns(edges_are_on, 1),
+        casadi_utility.reshape_to_n_columns(reference_heading_angles, 1))
 
 
     # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -164,9 +166,11 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     # 
     # Least Square Regulator ("standard" quadratic MPC formulation)
     # (x-x_ref)^T Q (x-x_ref) + u^T R u
-    ref_states = casadi.vertcat(reference_points, casadi.SX.zeros(1, N+1), reference_velocities, casadi.SX.zeros(1, N+1))
+    ref_states = casadi.vertcat(reference_points, reference_heading_angles, reference_velocities, casadi.SX.zeros(1, N+1))
+    normed_states = casadi.vertcat(positions, heading_angles, linear_velocities, angular_velocities) # the actual state space model depends on the kinematic, but the MPC should behave similar for all robots
+    normed_inputs = casadi.vertcat(linear_accelerations, angular_accelerations)
     def Q(k):
-        q = casadi.diag(casadi.SX([w_pos, w_pos, 0, w_lin_vel, 0]))
+        q = casadi.diag(casadi.SX([w_pos, w_pos, w_heading, w_lin_vel, 0]))
         q[0,0] *= weight_k[k]
         q[1,1] *= weight_k[k]
         return q
@@ -175,8 +179,12 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     cost += control_inputs[:,0].T @ R @ control_inputs[:,0] 
     # states[:,0] is a const -> no reason to include in optimization
     for k in range(1, N): # k = 1 ... N-1
-        cost += ((states[:,k]-ref_states[:,k]).T @ Q(k) @ (states[:,k]-ref_states[:,k]) +
-                control_inputs[:,k].T @ R @ control_inputs[:,k])
+        state_error_k = normed_states[:,k]-ref_states[:,k]
+        heading_error_angle = state_error_k[2,0]
+        heading_error_quaternion_z = casadi.sin(heading_error_angle / 2.0)
+        state_error_k[2,0] = heading_error_quaternion_z # because the corresponding part of the cost funtion has to be periodic with 2pi
+        cost += (state_error_k.T @ Q(k) @ state_error_k +
+                normed_inputs[:,k].T @ R @ normed_inputs[:,k])
     cost += (states[:,N]-ref_states[:,N]).T @ S @ (states[:,N]-ref_states[:,N])
     # 
     # Additional Costs
@@ -242,6 +250,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     obstacles_inequality_matrix_in = casadi.MX.sym('obstacles_inequality_matrix_in', max_number_obstacles*max_number_verteces_per_obstacles, 3)
     obstacles_are_on_in = casadi.MX.sym("obstacles_are_on_in", max_number_obstacles)
     edges_are_on_in = casadi.MX.sym("edges_are_on_in", max_number_obstacles, max_number_verteces_per_obstacles)
+    reference_heading_angles_in = casadi.MX.sym("reference_heading_angles_in", 1, N+1)
     # 
     init_guess = casadi.vertcat(
         casadi_utility.reshape_to_n_columns(states_except_initial_ig, 1),
@@ -253,7 +262,8 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
         casadi_utility.reshape_to_n_columns(weight_k_in, 1),
         casadi_utility.reshape_to_n_columns(obstacles_inequality_matrix_in, 1),
         casadi_utility.reshape_to_n_columns(obstacles_are_on_in, 1),
-        casadi_utility.reshape_to_n_columns(edges_are_on_in, 1))
+        casadi_utility.reshape_to_n_columns(edges_are_on_in, 1),
+        casadi_utility.reshape_to_n_columns(reference_heading_angles_in, 1))
     
     # Call the solver symbolically
     sym_result = solver(x0=init_guess, lbg=glb, ubg=gub, p=param_in)
@@ -273,7 +283,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     # create casadi function
     mpc_cycle_func = casadi.Function(
         'mpc_cycle_func',
-        [initial_state_in, reference_points_in, reference_velocity_in, states_ig, control_inputs_ig, weight_k_in, obstacles_inequality_matrix_in, obstacles_are_on_in, edges_are_on_in],
+        [initial_state_in, reference_points_in, reference_velocity_in, states_ig, control_inputs_ig, weight_k_in, obstacles_inequality_matrix_in, obstacles_are_on_in, edges_are_on_in, reference_heading_angles_in],
         [opt_control_inputs, opt_states, next_states_ig, next_control_inputs_ig])
     
     # serialize casadi function
@@ -298,6 +308,7 @@ if __name__ == "__main__":
     arg_parser.add_argument("--max_linear_acceleration",  type=float, default=1.0)
     arg_parser.add_argument("--max_angular_acceleration", type=float, default=1.0)
     arg_parser.add_argument("--w_pos",                    type=float, default=1.0)
+    arg_parser.add_argument("--w_heading",                type=float, default=1.0)
     arg_parser.add_argument("--w_lin_vel",                type=float, default=1.0)
     arg_parser.add_argument("--w_lin_acc",                type=float, default=1.0)
     arg_parser.add_argument("--w_ang_acc",                type=float, default=1.0)
@@ -320,6 +331,7 @@ if __name__ == "__main__":
         max_linear_acceleration   = args.max_linear_acceleration,
         max_angular_acceleration  = args.max_angular_acceleration,
         w_pos                     = args.w_pos,
+        w_heading                 = args.w_heading,
         w_lin_vel                 = args.w_lin_vel,
         w_lin_acc                 = args.w_lin_acc,
         w_ang_acc                 = args.w_ang_acc,

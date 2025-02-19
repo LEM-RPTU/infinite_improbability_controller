@@ -29,6 +29,7 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".max_linear_acceleration", rclcpp::ParameterValue(0.7));
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".max_angular_acceleration", rclcpp::ParameterValue(0.1));
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".w_pos", rclcpp::ParameterValue(100.0));
+  nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".w_heading", rclcpp::ParameterValue(10.0));
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".w_lin_vel", rclcpp::ParameterValue(10.0));
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".w_lin_acc", rclcpp::ParameterValue(1.0e+4));
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".w_ang_acc", rclcpp::ParameterValue(500.0));
@@ -69,6 +70,7 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->mpc_parameters.max_linear_acceleration = node->get_parameter(this->plugin_name + ".max_linear_acceleration").as_double();
   this->mpc_parameters.max_angular_acceleration = node->get_parameter(this->plugin_name + ".max_angular_acceleration").as_double();
   this->mpc_parameters.weight_position = node->get_parameter(this->plugin_name + ".w_pos").as_double();
+  this->mpc_parameters.weight_heading = node->get_parameter(this->plugin_name + ".w_heading").as_double();
   this->mpc_parameters.weight_linear_velocity = node->get_parameter(this->plugin_name + ".w_lin_vel").as_double();
   this->mpc_parameters.weight_linear_acceleration = node->get_parameter(this->plugin_name + ".w_lin_acc").as_double();
   this->mpc_parameters.weight_angular_acceleration = node->get_parameter(this->plugin_name + ".w_ang_acc").as_double();
@@ -183,7 +185,10 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   }
 
   // get reference poses
-  nav_msgs::msg::Path referencePoses = this->get_reference_poses_from_global_plan(pose_in_map);
+  std::vector<bool> goal_pose_should_be_reached_at_given_step;
+  nav_msgs::msg::Path referencePoses = this->get_reference_poses_from_global_plan(pose_in_map, goal_pose_should_be_reached_at_given_step);
+  casadi::DM reference_heading_angles = iic::get_reference_heading_angles(referencePoses, goal_pose_should_be_reached_at_given_step);
+  this->relevant_poses_of_global_plan_pub_->publish(referencePoses);
 
   // determine weights depending on waypoints.
   casadi::DM weights_k = casadi::DM::ones(this->length_prediction_horizon + 1);
@@ -210,8 +215,8 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
 
   // detect obstacles as polygons
   costmap_converter_msgs::msg::ObstacleArrayMsg obstacles = *(costmap_converter_->getObstacles());
-  obstacles.obstacles.clear(); // TODO: for degub only --------------------------------------------------------------------------------------------------
-  add_test_polygon(obstacles);
+  // obstacles.obstacles.clear(); // TODO: for degub only --------------------------------------------------------------------------------------------------
+  add_test_polygon(obstacles); // TODO: for degub only --------------------------------------------------------------------------------------------------
   marker_pub_->publish(obstacleArrayMsg_to_Marker(frame_id_, obstacles));
   if(frame_id_ != "map")
     RCLCPP_ERROR(logger, "the parameter 'global_frame' of the local_costmap has to be 'map', but currently it is set to '%s'. (This should be implemented in the future)", frame_id_.c_str());
@@ -239,7 +244,7 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
 
 
   // solve MPC problem
-  std::vector<casadi::DM> solver_inputs = {initial_state, reference_points, reference_velocity, states_initial_guess, control_inputs_initial_guess, weights_k, obstacles_inequality_matrix, obstacles_are_on, edges_are_on};
+  std::vector<casadi::DM> solver_inputs = {initial_state, reference_points, reference_velocity, states_initial_guess, control_inputs_initial_guess, weights_k, obstacles_inequality_matrix, obstacles_are_on, edges_are_on, reference_heading_angles};
   std::vector<casadi::DM> solver_outputs = {};
   mpcSolver_.call(solver_inputs, solver_outputs);
   casadi::DM optimal_control_inputs = solver_outputs[0];
@@ -326,8 +331,9 @@ void PurePursuitIIC::store_waypoints(const nav2_iic_interfaces::srv::GiveWaypoin
  *
  * @param pose_in_map The current pose of the robot in the map frame.
  */
-nav_msgs::msg::Path PurePursuitIIC::get_reference_poses_from_global_plan(const geometry_msgs::msg::PoseStamped &pose_in_map) const{
+nav_msgs::msg::Path PurePursuitIIC::get_reference_poses_from_global_plan(const geometry_msgs::msg::PoseStamped &pose_in_map, std::vector<bool> &goal_pose_should_be_reached_at_given_step) const{
   nav_msgs::msg::Path referencePoses;
+  goal_pose_should_be_reached_at_given_step.clear();
   int planLength = this->global_plan.poses.size();
   /** find the closest pose of the global plan to the current pose.
     This is the reference position for k=0
@@ -349,6 +355,7 @@ nav_msgs::msg::Path PurePursuitIIC::get_reference_poses_from_global_plan(const g
   //fill up referencePoses with poses, so that the distance between them matches the desired distance
   referencePoses.header.frame_id = "map";
   referencePoses.poses.push_back(global_plan.poses[indexClosest]); // reference position for k=0
+  goal_pose_should_be_reached_at_given_step.push_back(false);
   double desired_distance = desired_velocity * this->mpc_cycle_time;
   double path_length = 0.0; // length in meter (not number of entries)
   int k = 1; // already found reference for k=0, so I start at k=1
@@ -356,6 +363,7 @@ nav_msgs::msg::Path PurePursuitIIC::get_reference_poses_from_global_plan(const g
     path_length += nav2_util::geometry_utils::euclidean_distance(global_plan.poses[i], global_plan.poses[i-1]);
     if(path_length > k * desired_distance){
       referencePoses.poses.push_back(global_plan.poses[i]);
+      goal_pose_should_be_reached_at_given_step.push_back(false);
       k++;
     }else{
       // nothing
@@ -364,8 +372,8 @@ nav_msgs::msg::Path PurePursuitIIC::get_reference_poses_from_global_plan(const g
   // if global_plan_ is too short, fill up until we have N+1 reference points
   while(referencePoses.poses.size() < (unsigned long int)length_prediction_horizon + 1){ 
     referencePoses.poses.push_back(global_plan.poses[planLength-1]);
+    goal_pose_should_be_reached_at_given_step.push_back(true);
   }
-  this->relevant_poses_of_global_plan_pub_->publish(referencePoses);
   return referencePoses;
 }
 

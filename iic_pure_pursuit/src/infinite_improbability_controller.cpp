@@ -46,7 +46,7 @@ void increase_weigths_k_at_waypoints(casadi::DM &weights_k, const double weights
     }
 }
 
-// solving MPC problem
+
 double get_heading_angle(geometry_msgs::msg::PoseStamped stamped_pose){
   double pi = 3.14159265359; // 355.0 / 113.0;
   double qz = stamped_pose.pose.orientation.z;
@@ -61,6 +61,8 @@ double get_heading_angle(geometry_msgs::msg::PoseStamped stamped_pose){
   }
   return heading_angle;
 }
+
+
 /* 
  * This function corrects the heading of the initial guess of states to be within the interval [0, 2pi].
  *
@@ -78,6 +80,8 @@ void set_initial_heading_between_zero_and_two_pi(casadi::DM &states_initial_gues
     states_initial_guess(2, i) += correction_offset;
   }
 }
+
+
 bool transformPose(const std::shared_ptr<tf2_ros::Buffer> tf, const std::string frame, const geometry_msgs::msg::PoseStamped & in_pose, geometry_msgs::msg::PoseStamped & out_pose, const rclcpp::Duration & transform_tolerance){
   // Implementation taken as is fron nav_2d_utils in nav2_dwb_controller
   if (in_pose.header.frame_id == frame) {
@@ -107,6 +111,7 @@ bool transformPose(const std::shared_ptr<tf2_ros::Buffer> tf, const std::string 
   }
   return false;
 }
+
 
 // copied from geometry_utils.hpp but now for Point32
 /**
@@ -142,12 +147,22 @@ double euclidean_distance(const geometry_msgs::msg::Point32 & pos1, const geomet
   return std::hypot(dx, dy);
 }
 
+
 geometry_msgs::msg::Vector3 get_vector_from_point_to_point(const geometry_msgs::msg::Point32 & from_point, const geometry_msgs::msg::Point32 & to_point){
   geometry_msgs::msg::Vector3 vec;
   vec.x = to_point.x - from_point.x;
   vec.y = to_point.y - from_point.y;
   return vec;
 }
+
+
+geometry_msgs::msg::Vector3 get_vector_from_point_to_point(const geometry_msgs::msg::Point & from_point, const geometry_msgs::msg::Point & to_point){
+  geometry_msgs::msg::Vector3 vec;
+  vec.x = to_point.x - from_point.x;
+  vec.y = to_point.y - from_point.y;
+  return vec;
+}
+
 
 geometry_msgs::msg::Vector3 get_normed_vector_from_point_to_point(const geometry_msgs::msg::Point32 & start_point, const geometry_msgs::msg::Point32 & end_point){
   geometry_msgs::msg::Vector3 vec;
@@ -158,5 +173,53 @@ geometry_msgs::msg::Vector3 get_normed_vector_from_point_to_point(const geometry
   vec.y = dy / abs;
   return vec;
 }
+
+
+casadi::DM get_reference_heading_angles(nav_msgs::msg::Path &referencePoses, const std::vector<bool> &goal_pose_should_be_reached_at_given_step){
+  // TODO: Here could be one further exception:
+  // If a time step corresponds to a waypoint, maybe we want the orientation of the corresponding waypoint
+  casadi::DM reference_heading_angles = casadi::DM::zeros(1, referencePoses.poses.size());
+  for(int i=0; i<referencePoses.poses.size(); i++){
+    if(goal_pose_should_be_reached_at_given_step[i]){
+      // If 'i' corresponds to a point, where we plan to have reached the final goal-pose already, the corresponding referencePose already has a more meaningful orientation. Just keep it!
+      reference_heading_angles(0,i) = get_heading_angle(referencePoses.poses[i]);
+      continue;
+    }
+    geometry_msgs::msg::Point previous_point;
+    geometry_msgs::msg::Point next_point;
+    if((i-1) >= 0)
+      previous_point = referencePoses.poses[i-1].pose.position;
+    else
+      previous_point = referencePoses.poses[0].pose.position;
+    if((i+1) <= (referencePoses.poses.size()-1))
+      next_point = referencePoses.poses[i+1].pose.position;
+    else
+      next_point = referencePoses.poses.back().pose.position;
+    geometry_msgs::msg::Vector3 direction_vec = get_vector_from_point_to_point(previous_point, next_point);
+    double reference_heading_angle = get_angle_of_vector(direction_vec);
+    reference_heading_angles(0,i) = reference_heading_angle;
+    referencePoses.poses[i].pose.orientation = heading_angle_to_quaternion(reference_heading_angle);
+  }
+  return reference_heading_angles;
+}
+
+
+double get_angle_of_vector(const geometry_msgs::msg::Vector3 &vector){
+  double angle = atan2(vector.y, vector.x);
+  if(angle < 0.0)
+    angle += 2*M_PI;
+  return angle;
+}
+
+
+geometry_msgs::msg::Quaternion heading_angle_to_quaternion(double heading_angle){
+  geometry_msgs::msg::Quaternion quaternion;
+  quaternion.w = cos(heading_angle / 2.0);
+  quaternion.x = 0.0;
+  quaternion.y = 0.0;
+  quaternion.z = sin(heading_angle / 2.0);
+  return quaternion;
+}
+
 
 }

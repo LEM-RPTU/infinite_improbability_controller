@@ -15,6 +15,7 @@ struct MPCParameters {
     double max_linear_acceleration;
     double max_angular_acceleration;
     double weight_position;        
+    double weight_heading;        
     double weight_linear_velocity;   
     double weight_linear_acceleration; 
     double weight_angular_acceleration;

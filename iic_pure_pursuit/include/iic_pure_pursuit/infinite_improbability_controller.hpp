@@ -15,6 +15,10 @@ bool transformPose(const std::shared_ptr<tf2_ros::Buffer> tf, const std::string 
 double euclidean_distance(const geometry_msgs::msg::Point32 & pos1, const geometry_msgs::msg::Point32 & pos2, const bool is_3d = false);
 double euclidean_distance(const geometry_msgs::msg::Point32 & pos1, const geometry_msgs::msg::Point & pos2, const bool is_3d = false);
 geometry_msgs::msg::Vector3 get_vector_from_point_to_point(const geometry_msgs::msg::Point32 & from_point, const geometry_msgs::msg::Point32 & to_point);
+geometry_msgs::msg::Vector3 get_vector_from_point_to_point(const geometry_msgs::msg::Point & from_point, const geometry_msgs::msg::Point & to_point);
 geometry_msgs::msg::Vector3 get_normed_vector_from_point_to_point(const geometry_msgs::msg::Point32 & start_point, const geometry_msgs::msg::Point32 & end_point);
+casadi::DM get_reference_heading_angles(nav_msgs::msg::Path &referencePoses, const std::vector<bool> &goal_pose_should_be_reached_at_given_step);
+double get_angle_of_vector(const geometry_msgs::msg::Vector3 &vector);
+geometry_msgs::msg::Quaternion heading_angle_to_quaternion(double heading_angle);
 } //namespace iic
 #endif // INFINITE_IMPROBABILITY_CONTROLLER_HPP

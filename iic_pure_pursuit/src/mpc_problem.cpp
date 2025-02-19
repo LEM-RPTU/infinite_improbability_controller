@@ -23,6 +23,7 @@ bool create_mpc_problem(MPCParameters mpc_params, std::string python_script_path
     python_args += " --max_linear_acceleration " + num_2_str(mpc_params.max_linear_acceleration);
     python_args += " --max_angular_acceleration " + num_2_str(mpc_params.max_angular_acceleration);
     python_args += " --w_pos " + num_2_str(mpc_params.weight_position);
+    python_args += " --w_heading " + num_2_str(mpc_params.weight_heading);
     python_args += " --w_lin_vel " + num_2_str(mpc_params.weight_linear_velocity);
     python_args += " --w_lin_acc " + num_2_str(mpc_params.weight_linear_acceleration);
     python_args += " --w_ang_acc " + num_2_str(mpc_params.weight_angular_acceleration);
