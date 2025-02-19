@@ -18,7 +18,7 @@ import casadi_utility
 
 def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_prediction_horizon, state_const_tolerance, max_linear_velocity,
                        max_angular_velocity, max_linear_acceleration, max_angular_acceleration, w_pos, w_heading, w_lin_vel, w_lin_acc, w_ang_acc, 
-                       w_radius, w_avoid_getting_stuck, mpc_file_name, kinematic_file_name, max_number_obstacles:int, max_number_verteces_per_obstacles:int):
+                       w_radius, w_avoid_getting_stuck, w_slag_static_obstacles, mpc_file_name, kinematic_file_name, max_number_obstacles:int, max_number_verteces_per_obstacles:int):
 
     # -------------System related-------------
     # x_{k+i+1} = f(x_{k+i}, u_{k+i}, p) 
@@ -77,13 +77,18 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
 
     # -------------decision variables and parameter -------------
     # 
-    # Weights:
+    # further decision variables:
     weight_k = casadi.SX.sym('weight_k', 1, N+1)
+    slag_variable_static_obstacles = casadi.SX.sym("slag_variable_static_obstacles", 1)
     #     
     # decision variables
     decision_variables = casadi.vertcat(
         casadi_utility.reshape_to_n_columns(states_except_initial, 1),
-        casadi_utility.reshape_to_n_columns(control_inputs, 1))
+        casadi_utility.reshape_to_n_columns(control_inputs, 1),
+        slag_variable_static_obstacles)
+    # decision_variables = casadi.vertcat(
+    #     casadi_utility.reshape_to_n_columns(states_except_initial, 1),
+    #     casadi_utility.reshape_to_n_columns(control_inputs, 1))
     #
     # (Casadi) Parameters (not to be confused with kinematic parameters!)
     param = casadi.vertcat(
@@ -151,10 +156,11 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
                 obst = obst * edge
             obst = obst * obstacles_are_on[index_obst]
             all_obstacles = all_obstacles + obst
-        g = casadi.vertcat(g, all_obstacles)
+        g = casadi.vertcat(g, all_obstacles - slag_variable_static_obstacles)
+        obstacle_function_threshold = 0.25
         glb.append(-1e6)
-        gub.append(0.25)
-        # TODO: implement as soft constraint
+        gub.append(obstacle_function_threshold)
+        # TODO: consider setting an upper limit on slag_variable_static_obstacles. E.g. slag_variable_static_obstacles < 0.65 to ensure, that we always have all_obstacles < 0.25+0.65. If otherwise the upper bound is raised to 1.0, the constraint is completly ignored.
 
 
 
@@ -207,6 +213,15 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     heading_vector_normed = casadi.vertcat(casadi.cos(heading_angles[0]), casadi.sin(heading_angles[0]))
     cos_angle_between_vec = casadi.dot(direction_vector_normed, heading_vector_normed)
     cost += w_avoid_getting_stuck * N * 1/(2.0*cos_angle_between_vec**2 + 0.1*casadi.fabs(angular_velocities[1]) + 1e-6)**2
+    #
+    # 3. soft constraint of static obstacle avoidance
+    cost += w_slag_static_obstacles * N * slag_variable_static_obstacles**2
+    # TODO: It would be better to calculate based on slag_variable_static_obstacles how much (by how many meter) the constraint is violated and punish that distance. Otherwise (with slag_variable_static_obstacles**2) there is only a small difference between a large and an even larger violation, since sigmoid(0.95) and sigmopid(0.99) correspond to way different violations.
+    # Alternative to try later:
+    # def inverse_sigmoid(x):
+    #     return -casadi.log(1/x - 1)
+    # violation_distance = inverse_sigmoid(obstacle_function_threshold + slag_variable_static_obstacles) / sigmoid_scaling_const
+    # cost += w_slag_static_obstacles * N * violation_distance**2
     
 
 
@@ -254,7 +269,8 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     # 
     init_guess = casadi.vertcat(
         casadi_utility.reshape_to_n_columns(states_except_initial_ig, 1),
-        casadi_utility.reshape_to_n_columns(control_inputs_ig, 1),)
+        casadi_utility.reshape_to_n_columns(control_inputs_ig, 1),
+        casadi.MX(0.0))
     param_in = casadi.vertcat(
         initial_state_in,
         casadi_utility.reshape_to_n_columns(reference_points_in, 1),
@@ -270,8 +286,8 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     sym_opt = sym_result["x"]
       
     # Postprocess solution (sym_opt)
-    template_for_seperation = [states_except_initial, control_inputs] # this has to be defined according to 'decision_variables' and 'init_guess'. It has to be complete and in the same order
-    opt_states_except_initial, opt_control_inputs = casadi_utility.split_and_reshape_solution_according_to_template(sym_opt, template_for_seperation) # return values match the order of template
+    template_for_seperation = [states_except_initial, control_inputs, slag_variable_static_obstacles] # this has to be defined according to 'decision_variables' and 'init_guess'. It has to be complete and in the same order
+    opt_states_except_initial, opt_control_inputs, opt_slag_variable_static_obstacles = casadi_utility.split_and_reshape_solution_according_to_template(sym_opt, template_for_seperation) # return values match the order of template
     opt_states = casadi.horzcat(initial_state_in, opt_states_except_initial)
 
     # create initial guess for next cycle
@@ -314,6 +330,7 @@ if __name__ == "__main__":
     arg_parser.add_argument("--w_ang_acc",                type=float, default=1.0)
     arg_parser.add_argument("--w_radius",                 type=float, default=1.0)
     arg_parser.add_argument("--w_avoid_getting_stuck",    type=float, default=1.0)
+    arg_parser.add_argument("--w_slag_static_obstacles",  type=float, default=1.0e6)
     arg_parser.add_argument("--mpc_file_name",            type=str, default="mpc")
     arg_parser.add_argument("--kinematic_file_name",      type=str, default="kinematic")
     arg_parser.add_argument("--max_number_obstacles",     type=int, default=8)
@@ -337,6 +354,7 @@ if __name__ == "__main__":
         w_ang_acc                 = args.w_ang_acc,
         w_radius                  = args.w_radius,
         w_avoid_getting_stuck     = args.w_avoid_getting_stuck,
+        w_slag_static_obstacles   = args.w_slag_static_obstacles,
         mpc_file_name             = args.mpc_file_name,
         kinematic_file_name       = args.kinematic_file_name,
         max_number_obstacles      = args.max_number_obstacles,

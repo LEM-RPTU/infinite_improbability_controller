@@ -23,6 +23,7 @@ struct MPCParameters {
     double weight_angular_acceleration;
     double weight_radius;          
     double weight_avoid_getting_stuck; 
+    double weight_slag_static_obstacles; 
     std::string mpc_file_name;
     std::string kinematic_file_name; 
     int max_number_obstacles;

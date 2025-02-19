@@ -35,6 +35,7 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".w_ang_acc", rclcpp::ParameterValue(500.0));
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".w_radius", rclcpp::ParameterValue(0.0));
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".w_avoid_getting_stuck", rclcpp::ParameterValue(10.0));
+  nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".w_slag_static_obstacles", rclcpp::ParameterValue(1.0e6));
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".w_k_at_waypoints", rclcpp::ParameterValue(300.0));
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".max_number_obstacles", rclcpp::ParameterValue(8));
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".max_number_verteces_per_obstacles", rclcpp::ParameterValue(8));
@@ -74,6 +75,7 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->mpc_parameters.weight_angular_acceleration = node->get_parameter(this->plugin_name + ".w_ang_acc").as_double();
   this->mpc_parameters.weight_radius = node->get_parameter(this->plugin_name + ".w_radius").as_double();
   this->mpc_parameters.weight_avoid_getting_stuck = node->get_parameter(this->plugin_name + ".w_avoid_getting_stuck").as_double();
+  this->mpc_parameters.weight_slag_static_obstacles = node->get_parameter(this->plugin_name + ".w_slag_static_obstacles").as_double();
   this->mpc_parameters.use_runge_kutta_4 = node->get_parameter(this->plugin_name + ".use_rk4").as_bool();
   this->mpc_parameters.use_max_cpu_time = node->get_parameter(this->plugin_name + ".use_max_cpu_time").as_bool();
   this->mpc_parameters.max_number_obstacles = node->get_parameter(this->plugin_name + ".max_number_obstacles").as_int();
