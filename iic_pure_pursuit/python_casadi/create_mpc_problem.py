@@ -242,7 +242,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     # - 'opt_*' is optimal (result of optimization)
     initial_state_in = casadi.MX.sym('initial_state_in', state_dimension)
     reference_points_in = casadi.MX.sym('reference_points_in', 2, N+1)
-    reference_velocity_in = casadi.MX.sym('reference_velocity_in', 1, N+1)
+    reference_velocities_in = casadi.MX.sym('reference_velocities_in', 1, N+1)
     states_ig = casadi.MX.sym('states_ig', state_dimension, N+1)
     states_except_initial_ig = states_ig[:, 1:]
     control_inputs_ig = casadi.MX.sym('control_inputs_ig', input_dimension, N)
@@ -258,7 +258,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     param_in = casadi.vertcat(
         initial_state_in,
         casadi_utility.reshape_to_n_columns(reference_points_in, 1),
-        casadi_utility.reshape_to_n_columns(reference_velocity_in, 1),
+        casadi_utility.reshape_to_n_columns(reference_velocities_in, 1),
         casadi_utility.reshape_to_n_columns(weight_k_in, 1),
         casadi_utility.reshape_to_n_columns(obstacles_inequality_matrix_in, 1),
         casadi_utility.reshape_to_n_columns(obstacles_are_on_in, 1),
@@ -283,7 +283,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     # create casadi function
     mpc_cycle_func = casadi.Function(
         'mpc_cycle_func',
-        [initial_state_in, reference_points_in, reference_velocity_in, states_ig, control_inputs_ig, weight_k_in, obstacles_inequality_matrix_in, obstacles_are_on_in, edges_are_on_in, reference_heading_angles_in],
+        [initial_state_in, reference_points_in, reference_velocities_in, states_ig, control_inputs_ig, weight_k_in, obstacles_inequality_matrix_in, obstacles_are_on_in, edges_are_on_in, reference_heading_angles_in],
         [opt_control_inputs, opt_states, next_states_ig, next_control_inputs_ig])
     
     # serialize casadi function

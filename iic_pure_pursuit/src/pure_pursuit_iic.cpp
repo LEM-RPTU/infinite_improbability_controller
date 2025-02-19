@@ -184,11 +184,19 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
     initial_state = state_at_start_of_cycle;
   }
 
-  // get reference poses
+  // get reference for: position, heading, velocity
   std::vector<bool> goal_pose_should_be_reached_at_given_step;
   nav_msgs::msg::Path referencePoses = this->get_reference_poses_from_global_plan(pose_in_map, goal_pose_should_be_reached_at_given_step);
   casadi::DM reference_heading_angles = iic::get_reference_heading_angles(referencePoses, goal_pose_should_be_reached_at_given_step);
   this->relevant_poses_of_global_plan_pub_->publish(referencePoses);
+  casadi::DM reference_velocity = casadi::DM::ones(1, length_prediction_horizon + 1);
+  for(int k=0; k<(length_prediction_horizon+1); k++){
+    if(goal_pose_should_be_reached_at_given_step[k])
+      reference_velocity(0,k) = 0.0;
+    else
+      reference_velocity(0,k) = this->desired_velocity;
+  }
+  std::cout << "reference_velocity: " << reference_velocity << "\n";
 
   // determine weights depending on waypoints.
   casadi::DM weights_k = casadi::DM::ones(this->length_prediction_horizon + 1);
@@ -207,10 +215,6 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   for(int k=0; k<(length_prediction_horizon+1); k++){
     reference_points(0,k) = referencePoses.poses[k].pose.position.x;
     reference_points(1,k) = referencePoses.poses[k].pose.position.y;
-  }
-  casadi::DM reference_velocity = casadi::DM::ones(1, length_prediction_horizon + 1);
-  for(int k=0; k<(length_prediction_horizon+1); k++){
-    reference_velocity(0,k) = this->desired_velocity;
   }
 
   // detect obstacles as polygons
