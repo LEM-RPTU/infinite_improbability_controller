@@ -44,7 +44,6 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->compensate_computation_time = node->get_parameter(this->plugin_name + ".compensate_computation_time").as_bool();
   this->expected_computation_time = node->get_parameter(this->plugin_name + ".expected_computation_time").as_double();
   this->desired_velocity = node->get_parameter(this->plugin_name + ".desired_velocity").as_double();
-  this->reference_velocity.assign(this->length_prediction_horizon, this->desired_velocity);
   this->mpc_file_name = node->get_parameter(this->plugin_name + ".mpc_file_name").as_string();
   this->kinematic_file_name = node->get_parameter(this->plugin_name + ".kinematic_file_name").as_string();
   this->mpc_cycle_time = 1.0 / node->get_parameter("controller_frequency").as_double();
@@ -63,7 +62,6 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->mpc_parameters.prediction_horizon = this->length_prediction_horizon;
   this->mpc_parameters.mpc_file_name = this->mpc_file_name;
   this->mpc_parameters.kinematic_file_name = this->kinematic_file_name;
-  this->mpc_parameters.weight_k_at_waypoints = node->get_parameter(this->plugin_name + ".w_k_at_waypoints").as_double();;
   this->mpc_parameters.state_const_tolerance = node->get_parameter(this->plugin_name + ".state_const_tolerance").as_double();
   this->mpc_parameters.max_linear_velocity = node->get_parameter(this->plugin_name + ".max_linear_velocity").as_double();
   this->mpc_parameters.max_angular_velocity = node->get_parameter(this->plugin_name + ".max_angular_velocity").as_double();
@@ -196,7 +194,6 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
     else
       reference_velocity(0,k) = this->desired_velocity;
   }
-  std::cout << "reference_velocity: " << reference_velocity << "\n";
 
   // determine weights depending on waypoints.
   casadi::DM weights_k = casadi::DM::ones(this->length_prediction_horizon + 1);
@@ -244,7 +241,6 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   casadi::DM edges_are_on = casadi::DM::zeros(this->max_number_obstacles, this->max_number_verteces_per_obstacles);
   casadi::DM obstacles_inequality_matrix = get_obstacles_inequality_matrix(expanded_obstacles, obstacles_are_on, edges_are_on);
   norm_obstacles_inequality_matrix(obstacles_inequality_matrix, edges_are_on);
-  // TODO: norm inequality (same slope on all edges)
 
 
   // solve MPC problem

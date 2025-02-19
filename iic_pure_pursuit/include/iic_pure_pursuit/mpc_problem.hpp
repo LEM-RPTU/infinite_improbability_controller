@@ -7,9 +7,11 @@
 
 namespace mpc_problem{
 struct MPCParameters {
+    double mpc_cycle_time;    
+    bool use_runge_kutta_4; // false is Euler-Method   
+    bool use_max_cpu_time;  
     unsigned int prediction_horizon;
     double state_const_tolerance;
-    double desired_velocity;
     double max_linear_velocity;
     double max_angular_velocity;
     double max_linear_acceleration;
@@ -21,10 +23,6 @@ struct MPCParameters {
     double weight_angular_acceleration;
     double weight_radius;          
     double weight_avoid_getting_stuck; 
-    double weight_k_at_waypoints;    
-    double mpc_cycle_time;    
-    bool use_runge_kutta_4; // false is Euler-Method   
-    bool use_max_cpu_time;  
     std::string mpc_file_name;
     std::string kinematic_file_name; 
     int max_number_obstacles;

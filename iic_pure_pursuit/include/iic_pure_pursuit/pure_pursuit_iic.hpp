@@ -90,7 +90,6 @@ protected:
   double vel_angular_at_end_of_computation;
   double currently_applied_acceleration_linear;
   double currently_applied_acceleration_angular;
-  std::vector<double> reference_velocity;
   casadi::DM states_initial_guess;
   casadi::DM control_inputs_initial_guess;
   nav_msgs::msg::Path waypoints;
