@@ -28,6 +28,7 @@ struct MPCParameters {
     std::string kinematic_file_name; 
     int max_number_obstacles;
     int max_number_verteces_per_obstacles;
+    double sigmoid_scaling_const;
 };
 bool create_mpc_problem(MPCParameters mpc_params, std::string python_script_path);
 casadi::Function load_casadi_function(std::string casadi_file_path);

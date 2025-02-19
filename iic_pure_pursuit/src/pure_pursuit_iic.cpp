@@ -39,6 +39,7 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".w_k_at_waypoints", rclcpp::ParameterValue(300.0));
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".max_number_obstacles", rclcpp::ParameterValue(8));
   nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".max_number_verteces_per_obstacles", rclcpp::ParameterValue(8));
+  nav2_util::declare_parameter_if_not_declared(node, this->plugin_name + ".sigmoid_scaling_const", rclcpp::ParameterValue(7.0));
 
   // set all class attributss
   this->length_prediction_horizon = node->get_parameter(this->plugin_name + ".length_prediction_horizon").as_int();
@@ -80,6 +81,7 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->mpc_parameters.use_max_cpu_time = node->get_parameter(this->plugin_name + ".use_max_cpu_time").as_bool();
   this->mpc_parameters.max_number_obstacles = node->get_parameter(this->plugin_name + ".max_number_obstacles").as_int();
   this->mpc_parameters.max_number_verteces_per_obstacles = node->get_parameter(this->plugin_name + ".max_number_verteces_per_obstacles").as_int();
+  this->mpc_parameters.sigmoid_scaling_const = node->get_parameter(this->plugin_name + ".sigmoid_scaling_const").as_double();
 
   // all OS path variables 
   std::filesystem::path iic_pure_pursuit_share = std::filesystem::path(ament_index_cpp::get_package_share_directory("iic_pure_pursuit"));

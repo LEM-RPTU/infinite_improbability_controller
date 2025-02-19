@@ -18,7 +18,8 @@ import casadi_utility
 
 def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_prediction_horizon, state_const_tolerance, max_linear_velocity,
                        max_angular_velocity, max_linear_acceleration, max_angular_acceleration, w_pos, w_heading, w_lin_vel, w_lin_acc, w_ang_acc, 
-                       w_radius, w_avoid_getting_stuck, w_slag_static_obstacles, mpc_file_name, kinematic_file_name, max_number_obstacles:int, max_number_verteces_per_obstacles:int):
+                       w_radius, w_avoid_getting_stuck, w_slag_static_obstacles, mpc_file_name, kinematic_file_name,
+                       max_number_obstacles:int, max_number_verteces_per_obstacles:int, sigmoid_scaling_const):
 
     # -------------System related-------------
     # x_{k+i+1} = f(x_{k+i}, u_{k+i}, p) 
@@ -86,9 +87,6 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
         casadi_utility.reshape_to_n_columns(states_except_initial, 1),
         casadi_utility.reshape_to_n_columns(control_inputs, 1),
         slag_variable_static_obstacles)
-    # decision_variables = casadi.vertcat(
-    #     casadi_utility.reshape_to_n_columns(states_except_initial, 1),
-    #     casadi_utility.reshape_to_n_columns(control_inputs, 1))
     #
     # (Casadi) Parameters (not to be confused with kinematic parameters!)
     param = casadi.vertcat(
@@ -138,7 +136,6 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
         gub.append(max_angular_acceleration)
     # 
     # polygons
-    sigmoid_scaling_const = 7
     def sigmoid(x):
         return 1/(1+casadi.exp(-x))
     for k in range(1, N+1): # k = 1 ... N
@@ -335,6 +332,7 @@ if __name__ == "__main__":
     arg_parser.add_argument("--kinematic_file_name",      type=str, default="kinematic")
     arg_parser.add_argument("--max_number_obstacles",     type=int, default=8)
     arg_parser.add_argument("--max_number_verteces_per_obstacles", type=int, default=8)
+    arg_parser.add_argument("--sigmoid_scaling_const",    type=float, default=7.0)
     args = arg_parser.parse_args()
 
     create_mpc_problem(
@@ -359,4 +357,5 @@ if __name__ == "__main__":
         kinematic_file_name       = args.kinematic_file_name,
         max_number_obstacles      = args.max_number_obstacles,
         max_number_verteces_per_obstacles   = args.max_number_verteces_per_obstacles,
+        sigmoid_scaling_const     = args.sigmoid_scaling_const,
     )

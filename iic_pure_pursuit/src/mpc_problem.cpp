@@ -34,6 +34,7 @@ bool create_mpc_problem(MPCParameters mpc_params, std::string python_script_path
     python_args += " --kinematic_file_name " + mpc_params.kinematic_file_name;
     python_args += " --max_number_obstacles " + num_2_str(mpc_params.max_number_obstacles);
     python_args += " --max_number_verteces_per_obstacles " + num_2_str(mpc_params.max_number_verteces_per_obstacles);
+    python_args += " --sigmoid_scaling_const " + num_2_str(mpc_params.sigmoid_scaling_const);
     std::string python_file_with_arguments = python_script_path+python_args;
     //
     int returnCode = system(("python3 "+python_file_with_arguments).c_str());
