@@ -34,6 +34,6 @@ def split_and_reshape_solution_according_to_template(solution: casadi.MX, templa
         desired_part_of_solution, remaining_solution = split_casadi_mx(remaining_solution, num_entries)
         desired_part_reshaped = reshape_to_column_major_matrix(desired_part_of_solution, num_rows, num_cols)
         return_list.append(desired_part_reshaped)
-    if(remaining_solution.size1() != 0):
+    if(not remaining_solution.is_empty()):
         raise ValueError("After seperating 'sym_opt' into its components (like optimal states and inputs), there has to be nothing left in 'sym_opt'")
     return tuple(return_list)
