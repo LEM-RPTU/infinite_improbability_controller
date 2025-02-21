@@ -54,5 +54,35 @@ std::string num_2_str(double num){
     oss << num;
     return oss.str();
 }
+MPCParameters::MPCParameters(rclcpp_lifecycle::LifecycleNode::WeakPtr node_weak_ptr, std::string plugin_name){
+    this->node = node_weak_ptr;
+    this->plugin_name = plugin_name;
+}
+MPCParameters::MPCParameters(){}
+void MPCParameters::get_parameters(){
+  auto node_shared_ptr = this->node.lock();
+  this->mpc_cycle_time = 1.0 / node_shared_ptr->get_parameter("controller_frequency").as_double();
+  this->prediction_horizon = node_shared_ptr->get_parameter(this->plugin_name + ".length_prediction_horizon").as_int();
+  this->mpc_file_name = node_shared_ptr->get_parameter(this->plugin_name + ".mpc_file_name").as_string();
+  this->kinematic_file_name = node_shared_ptr->get_parameter(this->plugin_name + ".kinematic_file_name").as_string();
+  this->state_const_tolerance = node_shared_ptr->get_parameter(this->plugin_name + ".state_const_tolerance").as_double();
+  this->max_linear_velocity = node_shared_ptr->get_parameter(this->plugin_name + ".max_linear_velocity").as_double();
+  this->max_angular_velocity = node_shared_ptr->get_parameter(this->plugin_name + ".max_angular_velocity").as_double();
+  this->max_linear_acceleration = node_shared_ptr->get_parameter(this->plugin_name + ".max_linear_acceleration").as_double();
+  this->max_angular_acceleration = node_shared_ptr->get_parameter(this->plugin_name + ".max_angular_acceleration").as_double();
+  this->weight_position = node_shared_ptr->get_parameter(this->plugin_name + ".w_pos").as_double();
+  this->weight_heading = node_shared_ptr->get_parameter(this->plugin_name + ".w_heading").as_double();
+  this->weight_linear_velocity = node_shared_ptr->get_parameter(this->plugin_name + ".w_lin_vel").as_double();
+  this->weight_linear_acceleration = node_shared_ptr->get_parameter(this->plugin_name + ".w_lin_acc").as_double();
+  this->weight_angular_acceleration = node_shared_ptr->get_parameter(this->plugin_name + ".w_ang_acc").as_double();
+  this->weight_radius = node_shared_ptr->get_parameter(this->plugin_name + ".w_radius").as_double();
+  this->weight_avoid_getting_stuck = node_shared_ptr->get_parameter(this->plugin_name + ".w_avoid_getting_stuck").as_double();
+  this->weight_slag_static_obstacles = node_shared_ptr->get_parameter(this->plugin_name + ".w_slag_static_obstacles").as_double();
+  this->use_runge_kutta_4 = node_shared_ptr->get_parameter(this->plugin_name + ".use_rk4").as_bool();
+  this->use_max_cpu_time = node_shared_ptr->get_parameter(this->plugin_name + ".use_max_cpu_time").as_bool();
+  this->max_number_obstacles = node_shared_ptr->get_parameter(this->plugin_name + ".max_number_obstacles").as_int();
+  this->max_number_verteces_per_obstacles = node_shared_ptr->get_parameter(this->plugin_name + ".max_number_verteces_per_obstacles").as_int();
+  this->sigmoid_scaling_const = node_shared_ptr->get_parameter(this->plugin_name + ".sigmoid_scaling_const").as_double();
+}
 } // namespace mpc_problem
 

@@ -60,28 +60,8 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->max_number_verteces_per_obstacles = node->get_parameter(this->plugin_name + ".max_number_verteces_per_obstacles").as_int();
 
   // fill struct with parameters that will be handed over to the python script
-  this->mpc_parameters.mpc_cycle_time = this->mpc_cycle_time;  
-  this->mpc_parameters.prediction_horizon = this->length_prediction_horizon;
-  this->mpc_parameters.mpc_file_name = this->mpc_file_name;
-  this->mpc_parameters.kinematic_file_name = this->kinematic_file_name;
-  this->mpc_parameters.state_const_tolerance = node->get_parameter(this->plugin_name + ".state_const_tolerance").as_double();
-  this->mpc_parameters.max_linear_velocity = node->get_parameter(this->plugin_name + ".max_linear_velocity").as_double();
-  this->mpc_parameters.max_angular_velocity = node->get_parameter(this->plugin_name + ".max_angular_velocity").as_double();
-  this->mpc_parameters.max_linear_acceleration = node->get_parameter(this->plugin_name + ".max_linear_acceleration").as_double();
-  this->mpc_parameters.max_angular_acceleration = node->get_parameter(this->plugin_name + ".max_angular_acceleration").as_double();
-  this->mpc_parameters.weight_position = node->get_parameter(this->plugin_name + ".w_pos").as_double();
-  this->mpc_parameters.weight_heading = node->get_parameter(this->plugin_name + ".w_heading").as_double();
-  this->mpc_parameters.weight_linear_velocity = node->get_parameter(this->plugin_name + ".w_lin_vel").as_double();
-  this->mpc_parameters.weight_linear_acceleration = node->get_parameter(this->plugin_name + ".w_lin_acc").as_double();
-  this->mpc_parameters.weight_angular_acceleration = node->get_parameter(this->plugin_name + ".w_ang_acc").as_double();
-  this->mpc_parameters.weight_radius = node->get_parameter(this->plugin_name + ".w_radius").as_double();
-  this->mpc_parameters.weight_avoid_getting_stuck = node->get_parameter(this->plugin_name + ".w_avoid_getting_stuck").as_double();
-  this->mpc_parameters.weight_slag_static_obstacles = node->get_parameter(this->plugin_name + ".w_slag_static_obstacles").as_double();
-  this->mpc_parameters.use_runge_kutta_4 = node->get_parameter(this->plugin_name + ".use_rk4").as_bool();
-  this->mpc_parameters.use_max_cpu_time = node->get_parameter(this->plugin_name + ".use_max_cpu_time").as_bool();
-  this->mpc_parameters.max_number_obstacles = node->get_parameter(this->plugin_name + ".max_number_obstacles").as_int();
-  this->mpc_parameters.max_number_verteces_per_obstacles = node->get_parameter(this->plugin_name + ".max_number_verteces_per_obstacles").as_int();
-  this->mpc_parameters.sigmoid_scaling_const = node->get_parameter(this->plugin_name + ".sigmoid_scaling_const").as_double();
+  this->mpc_parameters = mpc_problem::MPCParameters(this->node, this->plugin_name);
+  this->mpc_parameters.get_parameters();
 
   // all OS path variables 
   std::filesystem::path iic_pure_pursuit_share = std::filesystem::path(ament_index_cpp::get_package_share_directory("iic_pure_pursuit"));
