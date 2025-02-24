@@ -12,7 +12,7 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->logger = node->get_logger(); 
   this->clock = node->get_clock();  
 
-  this->mpc_parameters = mpc_problem::MPCParameters(this->node, this->plugin_name);
+  this->mpc_parameters = iic_pure_pursuit::ParameterHandler(this->node, this->plugin_name);
   this->mpc_parameters.declare_parameters();
   this->mpc_parameters.load_parameters();
 
@@ -164,7 +164,7 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   // detect obstacles as polygons
   costmap_converter_msgs::msg::ObstacleArrayMsg obstacles = *(costmap_converter_->getObstacles());
   // obstacles.obstacles.clear(); // TODO: for degub only --------------------------------------------------------------------------------------------------
-  add_test_polygon(obstacles); // TODO: for degub only --------------------------------------------------------------------------------------------------
+  // add_test_polygon(obstacles); // TODO: for degub only --------------------------------------------------------------------------------------------------
   marker_pub_->publish(obstacleArrayMsg_to_Marker(frame_id_, obstacles));
   if(frame_id_ != "map")
     RCLCPP_ERROR(logger, "the parameter 'global_frame' of the local_costmap has to be 'map', but currently it is set to '%s'. (This should be implemented in the future)", frame_id_.c_str());
@@ -177,7 +177,7 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   removeSmallAnglesInPolygons(obstacles, minimum_distance_between_vertices, min_angle);
   // TODO: check whether the points go counterclockwise around the (convex) polygon. Otherwise invert the order.
   sort_obstacles_by_distance(obstacles, pose_in_map); // for later priotisising the close obstacles, if the number of considered obstacles is limited
-  double min_distance_to_polygon = 0.3; // TODO: calculate this variable based on costmap (based on parameter footprint and footprint_padding)
+  double min_distance_to_polygon = 0.7; // TODO: calculate this variable based on costmap (based on parameter footprint and footprint_padding)
   auto expanded_obstacles = getExpandedObstacles(obstacles, min_distance_to_polygon);
   auto expanded_obstacles_as_marker = obstacleArrayMsg_to_Marker(frame_id_, expanded_obstacles);
   expanded_obstacles_as_marker.color.r = 1.0;

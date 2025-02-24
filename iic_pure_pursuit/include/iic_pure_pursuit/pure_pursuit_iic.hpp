@@ -86,7 +86,7 @@ protected:
   casadi::DM control_inputs_initial_guess;
   nav_msgs::msg::Path waypoints;
 
-  mpc_problem::MPCParameters mpc_parameters;
+  iic_pure_pursuit::ParameterHandler mpc_parameters;
   mpc_problem::KinematicInformation kinematic_info;
   casadi::Function mpcSolver_;
   casadi::Function kinematicModel_;
