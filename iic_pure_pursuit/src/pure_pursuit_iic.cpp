@@ -72,6 +72,7 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   std::filesystem::path kinematic_casadi_file = std::filesystem::path(kinematic_file_name + ".casadi");
   std::filesystem::path mpc_file_path = iic_pure_pursuit_share / python_script_dir / mpc_casadi_file;
   std::filesystem::path kinematic_file_path = iic_pure_pursuit_share / python_script_dir / kinematic_casadi_file;
+  std::filesystem::path kinematic_info_path = iic_pure_pursuit_share / python_script_dir / "kinematic_info.yaml";
 
   // create casadi function file using python_file located in python_script_dir
   bool success_saving_mpc_problem = mpc_problem::create_mpc_problem(mpc_parameters, script_path.string());
@@ -80,6 +81,9 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
     RCLCPP_INFO(this->logger, "Successfully called %s to create MPC problem", script_path.string().c_str());
     this->mpcSolver_ = mpc_problem::load_casadi_function(mpc_file_path.string());
     this->kinematicModel_ = mpc_problem::load_casadi_function(kinematic_file_path.string());
+    this->kinematic_info = mpc_problem::KinematicInformation();
+    this->kinematic_info.load_from_config(kinematic_info_path.string());
+    this->kinematic_info.print();
   }else{
     RCLCPP_FATAL(this->logger, "Could not create casadi function file saving to %s", script_path.string().c_str());
     //TODO: node should shut down elegantly here, throw exception?

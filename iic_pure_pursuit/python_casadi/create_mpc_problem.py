@@ -274,7 +274,8 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
         casadi_utility.reshape_to_n_columns(obstacles_inequality_matrix_in, 1),
         casadi_utility.reshape_to_n_columns(obstacles_are_on_in, 1),
         casadi_utility.reshape_to_n_columns(edges_are_on_in, 1),
-        casadi_utility.reshape_to_n_columns(reference_heading_angles_in, 1))
+        casadi_utility.reshape_to_n_columns(reference_heading_angles_in, 1)
+    )
     
     # Call the solver symbolically
     sym_result = solver(x0=init_guess, lbg=glb, ubg=gub, p=param_in)

@@ -7,6 +7,23 @@
 #include <casadi/casadi.hpp>
 
 namespace mpc_problem{
+class KinematicInformation{
+    public:
+        std::string name;
+        float sample_time;
+        int state_dimension;
+        int input_dimension;
+        int parameter_dimension;
+        std::map<std::string, int> state_index;
+        std::map<std::string, int> input_index;
+        std::map<std::string, int> parameter_index;
+
+        // Load from custom config file
+        void load_from_config(const std::string& filename);
+        void print() const;
+    private:
+        void parse_index(const std::string& value, std::map<std::string, int>& index);
+};
 
 class MPCParameters {
     public:
