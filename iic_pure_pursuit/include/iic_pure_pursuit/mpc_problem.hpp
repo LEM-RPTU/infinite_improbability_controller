@@ -3,6 +3,7 @@
 
 #include <string>
 #include "rclcpp/rclcpp.hpp"
+#include <nlohmann/json.hpp>
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
 #include <casadi/casadi.hpp>
 

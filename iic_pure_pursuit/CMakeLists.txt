@@ -27,6 +27,7 @@ find_package(rclcpp_lifecycle REQUIRED)
 find_package(costmap_converter REQUIRED)
 find_package(visualization_msgs REQUIRED)
 find_package(casadi REQUIRED)
+find_package(nlohmann_json REQUIRED)
 
 nav2_package()
 
@@ -60,6 +61,7 @@ set(dependencies
   rclcpp_lifecycle
   costmap_converter
   visualization_msgs
+  nlohmann_json
 )
 
 ament_target_dependencies(iic_pure_pursuit

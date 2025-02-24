@@ -83,7 +83,6 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
     this->kinematicModel_ = mpc_problem::load_casadi_function(kinematic_file_path.string());
     this->kinematic_info = mpc_problem::KinematicInformation();
     this->kinematic_info.load_from_config(kinematic_info_path.string());
-    this->kinematic_info.print();
   }else{
     RCLCPP_FATAL(this->logger, "Could not create casadi function file saving to %s", script_path.string().c_str());
     //TODO: node should shut down elegantly here, throw exception?

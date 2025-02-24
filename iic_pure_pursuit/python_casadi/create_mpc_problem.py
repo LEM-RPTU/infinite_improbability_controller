@@ -26,7 +26,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     # parameters p \in R^l, l = parameter_dimension
     # 
     discrete_ssm, kinematic_information = differential.differential_drive_model(use_rk4)
-    kinematic_information.print()
+    kinematic_information.sample_time = mpc_cycle_time
     state_dimension = kinematic_information.state_dimension
     input_dimension = kinematic_information.input_dimension
     parameter_dimension = kinematic_information.parameter_dimension

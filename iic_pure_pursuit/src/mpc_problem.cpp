@@ -2,23 +2,22 @@
 
 namespace mpc_problem{
     void mpc_problem::KinematicInformation::load_from_config(const std::string &filename){
-        std::ifstream file(filename);
-        std::string line;
-        while (std::getline(file, line)) {
-            std::istringstream iss(line);
-            std::string key, value;
-            std::getline(iss, key, ':');
-            std::getline(iss, value);
-            key.erase(std::remove(key.begin(), key.end(), ' '), key.end()); 
-
-            if (key == "name") name = value.substr(1);
-            else if (key == "sample_time") sample_time = std::stof(value);
-            else if (key == "state_dimension") state_dimension = std::stoi(value);
-            else if (key == "input_dimension") input_dimension = std::stoi(value);
-            else if (key == "parameter_dimension") parameter_dimension = std::stoi(value);
-            else if (key == "state_index") parse_index(value, state_index);
-            else if (key == "input_index") parse_index(value, input_index);
-            else if (key == "parameter_index") parse_index(value, parameter_index);
+        std::ifstream ifs(filename);
+        nlohmann::json json_file = nlohmann::json::parse(ifs);
+        std::cout << json_file.dump() << std::endl;
+        this->name = json_file["name"].get<std::string>();
+        this->sample_time = json_file["sample_time"].get<float>();
+        this->state_dimension = json_file["state_dimension"].get<int>();
+        this->input_dimension = json_file["input_dimension"].get<int>();
+        this->parameter_dimension = json_file["parameter_dimension"].get<int>();
+        for (auto& [key, value] : json_file["state_index"].items()) {
+            this->state_index[key] = value.get<int>();
+        }
+        for (auto& [key, value] : json_file["input_index"].items()) {
+            this->input_index[key] = value.get<int>();
+        }
+        for (auto& [key, value] : json_file["parameter_index"].items()) {
+            this->parameter_index[key] = value.get<int>();
         }
     }
     
