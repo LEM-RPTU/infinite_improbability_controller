@@ -72,7 +72,7 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   std::filesystem::path kinematic_casadi_file = std::filesystem::path(kinematic_file_name + ".casadi");
   std::filesystem::path mpc_file_path = iic_pure_pursuit_share / python_script_dir / mpc_casadi_file;
   std::filesystem::path kinematic_file_path = iic_pure_pursuit_share / python_script_dir / kinematic_casadi_file;
-  std::filesystem::path kinematic_info_path = iic_pure_pursuit_share / python_script_dir / "kinematic_information.json";
+  std::filesystem::path kinematic_info_path = iic_pure_pursuit_share / python_script_dir / std::filesystem::path(kinematic_file_name + ".json");
 
   // create casadi function file using python_file located in python_script_dir
   bool success_saving_mpc_problem = mpc_problem::create_mpc_problem(mpc_parameters, script_path.string());
@@ -83,6 +83,7 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
     this->kinematicModel_ = mpc_problem::load_casadi_function(kinematic_file_path.string());
     this->kinematic_info = mpc_problem::KinematicInformation();
     this->kinematic_info.load_from_config(kinematic_info_path.string());
+    this->kinematic_info.check_for_necessary_entries(this->logger);
   }else{
     RCLCPP_FATAL(this->logger, "Could not create casadi function file saving to %s", script_path.string().c_str());
     //TODO: node should shut down elegantly here, throw exception?
@@ -139,33 +140,32 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
 
   // estimate state at end of this cycle to compensate for computation time
   casadi::DM initial_state;
-  casadi::DM state_at_start_of_cycle = casadi::DM::zeros(5);
-  state_at_start_of_cycle(0) = pose_in_map.pose.position.x;
-  state_at_start_of_cycle(1) = pose_in_map.pose.position.y;
-  state_at_start_of_cycle(2) = iic::get_heading_angle(pose_in_map);
+  casadi::DM state_at_start_of_cycle = casadi::DM::zeros(this->kinematic_info.state_dimension);
+  state_at_start_of_cycle(this->kinematic_info.state_index["x"]) = pose_in_map.pose.position.x;
+  state_at_start_of_cycle(this->kinematic_info.state_index["y"]) = pose_in_map.pose.position.y;
+  state_at_start_of_cycle(this->kinematic_info.state_index["heading_angle"]) = iic::get_heading_angle(pose_in_map);
   if(this->compensate_computation_time){
-    state_at_start_of_cycle(3) = vel_linear_at_end_of_computation - this->expected_computation_time * this->currently_applied_acceleration_linear;
-    state_at_start_of_cycle(4) = vel_angular_at_end_of_computation - this->expected_computation_time * this->currently_applied_acceleration_angular;
-    casadi::DM control_inputs = casadi::DM::zeros(2);
-    control_inputs(0) = this->currently_applied_acceleration_linear;
-    control_inputs(1) = this->currently_applied_acceleration_angular;
-    casadi::DM kinematic_params = casadi::DM::zeros(0);
+    state_at_start_of_cycle(this->kinematic_info.state_index["linear_velocity"]) = vel_linear_at_end_of_computation - this->expected_computation_time * this->currently_applied_acceleration_linear;
+    state_at_start_of_cycle(this->kinematic_info.state_index["angular_velocity"]) = vel_angular_at_end_of_computation - this->expected_computation_time * this->currently_applied_acceleration_angular;
+    casadi::DM control_inputs = casadi::DM::zeros(this->kinematic_info.input_dimension);
+    control_inputs(this->kinematic_info.input_index["linear_acceleration"]) = this->currently_applied_acceleration_linear;
+    control_inputs(this->kinematic_info.input_index["angular_acceleration"]) = this->currently_applied_acceleration_angular;
+    casadi::DM kinematic_params = casadi::DM::zeros(this->kinematic_info.parameter_dimension);
     std::vector<casadi::DM> kinematic_model_inputs = {state_at_start_of_cycle, control_inputs, this->expected_computation_time, kinematic_params};
     std::vector<casadi::DM> kinematic_model_outputs;
     this->kinematicModel_.call(kinematic_model_inputs, kinematic_model_outputs);
-    casadi::DM state_at_ed_of_cycle = kinematic_model_outputs[0];
-    // TODO: put this simulation / estimation in a seperate function and maybe simulate state_at_ed_of_cycle in multiple but therefore smaller time steps for better precision
-    state_at_ed_of_cycle(3) = vel_linear_at_end_of_computation; // should be more precise, since simulating with the kinematicModel_ is only an estimation
-    state_at_ed_of_cycle(4) = vel_angular_at_end_of_computation;
-    double pi = 3.14159265359;
-    state_at_ed_of_cycle(2) = std::fmod((double)state_at_ed_of_cycle(2)+2.0*pi, 2.0*pi); // heading_angle in interval [0, 2pi]
-    initial_state = state_at_ed_of_cycle;
-    pose_in_map.pose.position.x = (double)initial_state(0);
-    pose_in_map.pose.position.y = (double)initial_state(1);
-    // TODO: also update pose_in_map.pose.orientation based on heading_angle for completness (not used yet)
+    casadi::DM state_at_end_of_cycle = kinematic_model_outputs[0];
+    // TODO: put this simulation / estimation in a seperate function and maybe simulate state_at_end_of_cycle in multiple but therefore smaller time steps for better precision
+    state_at_end_of_cycle(this->kinematic_info.state_index["linear_velocity"]) = vel_linear_at_end_of_computation; // should be more precise, since simulating with the kinematicModel_ is only an estimation
+    state_at_end_of_cycle(this->kinematic_info.state_index["angular_velocity"]) = vel_angular_at_end_of_computation;
+    state_at_end_of_cycle(this->kinematic_info.state_index["heading_angle"]) = std::fmod((double)state_at_end_of_cycle(this->kinematic_info.state_index["heading_angle"])+2.0*M_PI, 2.0*M_PI); // heading_angle in interval [0, 2pi]
+    initial_state = state_at_end_of_cycle;
+    pose_in_map.pose.position.x = (double)initial_state(this->kinematic_info.state_index["x"]);
+    pose_in_map.pose.position.y = (double)initial_state(this->kinematic_info.state_index["y"]);
+    // TODO: also update pose_in_map.pose.orientation based on heading_angle for completeness (not used yet)
   }else{
-    state_at_start_of_cycle(3) = vel_linear_at_end_of_computation;
-    state_at_start_of_cycle(4) = vel_angular_at_end_of_computation;
+    state_at_start_of_cycle(this->kinematic_info.state_index["linear_velocity"]) = vel_linear_at_end_of_computation;
+    state_at_start_of_cycle(this->kinematic_info.state_index["angular_velocity"]) = vel_angular_at_end_of_computation;
     initial_state = state_at_start_of_cycle;
   }
 
@@ -238,8 +238,8 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   casadi::DM optimal_states = solver_outputs[1];
   casadi::DM next_states_initial_guess = solver_outputs[2];
   casadi::DM next_control_inputs_initial_guess = solver_outputs[3];
-  double optimal_vel_linear_for_k_1  = (double)optimal_states(3, 1);
-  double optimal_vel_angular_for_k_1 = (double)optimal_states(4, 1);
+  double optimal_vel_linear_for_k_1  = (double)optimal_states(this->kinematic_info.state_index["linear_velocity"], 1);
+  double optimal_vel_angular_for_k_1 = (double)optimal_states(this->kinematic_info.state_index["angular_velocity"], 1);
   geometry_msgs::msg::TwistStamped cmd_vel;
   cmd_vel.twist.linear.x = optimal_vel_linear_for_k_1;
   cmd_vel.twist.angular.z = optimal_vel_angular_for_k_1;
@@ -249,8 +249,8 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   control_inputs_initial_guess = next_control_inputs_initial_guess;
   vel_linear_at_end_of_computation = optimal_vel_linear_for_k_1;
   vel_angular_at_end_of_computation = optimal_vel_angular_for_k_1;
-  currently_applied_acceleration_linear = (double)optimal_control_inputs(0,0);
-  currently_applied_acceleration_angular = (double)optimal_control_inputs(1,0);
+  currently_applied_acceleration_linear = (double)optimal_control_inputs(this->kinematic_info.input_index["linear_acceleration"],0);
+  currently_applied_acceleration_angular = (double)optimal_control_inputs(this->kinematic_info.input_index["angular_acceleration"],0);
 
   // convert and publish local plan
   nav_msgs::msg::Path local_plan;
@@ -258,9 +258,9 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
     geometry_msgs::msg::PoseStamped pose;
     pose.header.frame_id = "map";
     pose.header.stamp = this->node.lock()->get_clock()->now();
-    pose.pose.position.x = (double)optimal_states(0,k);
-    pose.pose.position.y = (double)optimal_states(1,k);
-    double heading_angle = (double)optimal_states(3,k);
+    pose.pose.position.x = (double)optimal_states(this->kinematic_info.state_index["x"],k);
+    pose.pose.position.y = (double)optimal_states(this->kinematic_info.state_index["y"],k);
+    double heading_angle = (double)optimal_states(this->kinematic_info.state_index["heading_angle"],k);
     pose.pose.orientation.w = cos(heading_angle/2.0);
     pose.pose.orientation.z = sin(heading_angle/2.0);
     local_plan.poses.push_back(pose);

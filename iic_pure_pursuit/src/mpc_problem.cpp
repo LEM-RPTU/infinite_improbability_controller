@@ -1,7 +1,12 @@
 #include "iic_pure_pursuit/mpc_problem.hpp"
 
 namespace mpc_problem{
-    void mpc_problem::KinematicInformation::load_from_config(const std::string &filename){
+    KinematicInformation::KinematicInformation(){
+        this->necessary_states = {"x", "y", "heading_angle", "linear_velocity", "angular_velocity"};
+        this->necessary_inputs = {"linear_acceleration", "angular_acceleration"};
+    }
+
+    void KinematicInformation::load_from_config(const std::string &filename){
         std::ifstream ifs(filename);
         nlohmann::json json_file = nlohmann::json::parse(ifs);
         std::cout << json_file.dump() << std::endl;
@@ -21,7 +26,7 @@ namespace mpc_problem{
         }
     }
     
-    void mpc_problem::KinematicInformation::print() const{
+    void KinematicInformation::print() const{
         std::cout << "Kinematic Model Information:\n";
         std::cout << "Name: " << name << "\n";
         std::cout << "Sample Time: " << sample_time << "\n";
@@ -41,7 +46,7 @@ namespace mpc_problem{
         }  
     }
     
-    void mpc_problem::KinematicInformation::parse_index(const std::string &value, std::map<std::string, int> &index){
+    void KinematicInformation::parse_index(const std::string &value, std::map<std::string, int> &index){
         std::istringstream iss(value);
         std::string pair;
         while (std::getline(iss, pair, ',')) {
@@ -52,6 +57,23 @@ namespace mpc_problem{
             pair_ss >> val;
             key.erase(std::remove(key.begin(), key.end(), ' '), key.end());
             index[key] = val;
+        }
+    }
+
+    void KinematicInformation::check_for_necessary_entries(rclcpp::Logger &logger) const{
+        // bool state_missing = false;
+        for(const std::string &state_key : this->necessary_states){
+            if(this->state_index.find(state_key) == this->state_index.end()){
+                // state_missing = true;
+                RCLCPP_FATAL(logger, "Kinematic information needs to define the state index of '%s'", state_key.c_str());
+            }
+        }
+        // bool input_missing = false;
+        for(const std::string &input_key : this->necessary_inputs){
+            if(this->input_index.find(input_key) == this->input_index.end()){
+                // input_missing = true;
+                RCLCPP_FATAL(logger, "Kinematic information needs to define the input index of '%s'", input_key.c_str());
+            }
         }
     }
 

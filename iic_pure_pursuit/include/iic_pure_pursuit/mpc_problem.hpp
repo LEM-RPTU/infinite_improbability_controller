@@ -10,6 +10,7 @@
 namespace mpc_problem{
 class KinematicInformation{
     public:
+        KinematicInformation();
         std::string name;
         float sample_time;
         int state_dimension;
@@ -22,8 +23,11 @@ class KinematicInformation{
         // Load from custom config file
         void load_from_config(const std::string& filename);
         void print() const;
+        void check_for_necessary_entries(rclcpp::Logger &logger) const;
     private:
         void parse_index(const std::string& value, std::map<std::string, int>& index);
+        std::vector<std::string> necessary_states;
+        std::vector<std::string> necessary_inputs;
 };
 
 class MPCParameters {
