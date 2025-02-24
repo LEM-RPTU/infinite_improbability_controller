@@ -12,30 +12,30 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->logger = node->get_logger(); 
   this->clock = node->get_clock();  
 
-  this->mpc_parameters = iic_pure_pursuit::ParameterHandler(this->node, this->plugin_name);
-  this->mpc_parameters.declare_parameters();
-  this->mpc_parameters.load_parameters();
+  this->params = iic_pure_pursuit::ParameterHandler(this->node, this->plugin_name);
+  this->params.declare_parameters();
+  this->params.load_parameters();
 
   // set all class attributss
   this->vel_linear_at_end_of_computation = 0.0;
   this->vel_angular_at_end_of_computation = 0.0;
   this->waypoints = nav_msgs::msg::Path();
-  this->states_initial_guess = casadi::DM::zeros(5, this->mpc_parameters.length_prediction_horizon+1);
-  this->control_inputs_initial_guess = casadi::DM::zeros(2, this->mpc_parameters.length_prediction_horizon);
+  this->states_initial_guess = casadi::DM::zeros(5, this->params.length_prediction_horizon+1);
+  this->control_inputs_initial_guess = casadi::DM::zeros(2, this->params.length_prediction_horizon);
 
   // all OS path variables 
   std::filesystem::path iic_pure_pursuit_share = std::filesystem::path(ament_index_cpp::get_package_share_directory("iic_pure_pursuit"));
   std::filesystem::path python_script_dir = std::filesystem::path("python_casadi");
   std::filesystem::path python_file = std::filesystem::path("create_mpc_problem.py");
   std::filesystem::path script_path = iic_pure_pursuit_share / python_script_dir / python_file;
-  std::filesystem::path mpc_casadi_file = std::filesystem::path(this->mpc_parameters.mpc_file_name + ".casadi");
-  std::filesystem::path kinematic_casadi_file = std::filesystem::path(this->mpc_parameters.kinematic_file_name + ".casadi");
+  std::filesystem::path mpc_casadi_file = std::filesystem::path(this->params.mpc_file_name + ".casadi");
+  std::filesystem::path kinematic_casadi_file = std::filesystem::path(this->params.kinematic_file_name + ".casadi");
   std::filesystem::path mpc_file_path = iic_pure_pursuit_share / python_script_dir / mpc_casadi_file;
   std::filesystem::path kinematic_file_path = iic_pure_pursuit_share / python_script_dir / kinematic_casadi_file;
-  std::filesystem::path kinematic_info_path = iic_pure_pursuit_share / python_script_dir / std::filesystem::path(this->mpc_parameters.kinematic_file_name + ".json");
+  std::filesystem::path kinematic_info_path = iic_pure_pursuit_share / python_script_dir / std::filesystem::path(this->params.kinematic_file_name + ".json");
 
   // create casadi function file using python_file located in python_script_dir
-  bool success_saving_mpc_problem = mpc_problem::create_mpc_problem(mpc_parameters, script_path.string());
+  bool success_saving_mpc_problem = mpc_problem::create_mpc_problem(params, script_path.string());
   // load casadi_file file located in python_script_dir
   if(success_saving_mpc_problem){
     RCLCPP_INFO(this->logger, "Successfully called %s to create MPC problem", script_path.string().c_str());
@@ -104,14 +104,14 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   state_at_start_of_cycle(this->kinematic_info.state_index["x"]) = pose_in_map.pose.position.x;
   state_at_start_of_cycle(this->kinematic_info.state_index["y"]) = pose_in_map.pose.position.y;
   state_at_start_of_cycle(this->kinematic_info.state_index["heading_angle"]) = iic::get_heading_angle(pose_in_map);
-  if(this->mpc_parameters.compensate_computation_time){
-    state_at_start_of_cycle(this->kinematic_info.state_index["linear_velocity"]) = vel_linear_at_end_of_computation - this->mpc_parameters.expected_computation_time * this->currently_applied_acceleration_linear;
-    state_at_start_of_cycle(this->kinematic_info.state_index["angular_velocity"]) = vel_angular_at_end_of_computation - this->mpc_parameters.expected_computation_time * this->currently_applied_acceleration_angular;
+  if(this->params.compensate_computation_time){
+    state_at_start_of_cycle(this->kinematic_info.state_index["linear_velocity"]) = vel_linear_at_end_of_computation - this->params.expected_computation_time * this->currently_applied_acceleration_linear;
+    state_at_start_of_cycle(this->kinematic_info.state_index["angular_velocity"]) = vel_angular_at_end_of_computation - this->params.expected_computation_time * this->currently_applied_acceleration_angular;
     casadi::DM control_inputs = casadi::DM::zeros(this->kinematic_info.input_dimension);
     control_inputs(this->kinematic_info.input_index["linear_acceleration"]) = this->currently_applied_acceleration_linear;
     control_inputs(this->kinematic_info.input_index["angular_acceleration"]) = this->currently_applied_acceleration_angular;
     casadi::DM kinematic_params = casadi::DM::zeros(this->kinematic_info.parameter_dimension);
-    std::vector<casadi::DM> kinematic_model_inputs = {state_at_start_of_cycle, control_inputs, this->mpc_parameters.expected_computation_time, kinematic_params};
+    std::vector<casadi::DM> kinematic_model_inputs = {state_at_start_of_cycle, control_inputs, this->params.expected_computation_time, kinematic_params};
     std::vector<casadi::DM> kinematic_model_outputs;
     this->kinematicModel_.call(kinematic_model_inputs, kinematic_model_outputs);
     casadi::DM state_at_end_of_cycle = kinematic_model_outputs[0];
@@ -134,29 +134,29 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   nav_msgs::msg::Path referencePoses = this->get_reference_poses_from_global_plan(pose_in_map, goal_pose_should_be_reached_at_given_step);
   casadi::DM reference_heading_angles = iic::get_reference_heading_angles(referencePoses, goal_pose_should_be_reached_at_given_step);
   this->relevant_poses_of_global_plan_pub_->publish(referencePoses);
-  casadi::DM reference_velocity = casadi::DM::ones(1, this->mpc_parameters.length_prediction_horizon + 1);
-  for(int k=0; k<(this->mpc_parameters.length_prediction_horizon+1); k++){
+  casadi::DM reference_velocity = casadi::DM::ones(1, this->params.length_prediction_horizon + 1);
+  for(int k=0; k<(this->params.length_prediction_horizon+1); k++){
     if(goal_pose_should_be_reached_at_given_step[k])
       reference_velocity(0,k) = 0.0;
     else
-      reference_velocity(0,k) = this->mpc_parameters.desired_velocity;
+      reference_velocity(0,k) = this->params.desired_velocity;
   }
 
   // determine weights depending on waypoints.
-  casadi::DM weights_k = casadi::DM::ones(this->mpc_parameters.length_prediction_horizon + 1);
+  casadi::DM weights_k = casadi::DM::ones(this->params.length_prediction_horizon + 1);
   bool navigating_through_waypoints = this->waypoints.poses.size() > 0;
   if(navigating_through_waypoints){
-    iic::increase_weigths_k_at_waypoints(weights_k, this->mpc_parameters.w_k_at_waypoints, this->mpc_parameters.length_prediction_horizon, this->mpc_parameters.mpc_cycle_time, this->waypoints, referencePoses, this->mpc_parameters.desired_velocity);
+    iic::increase_weigths_k_at_waypoints(weights_k, this->params.w_k_at_waypoints, this->params.length_prediction_horizon, this->params.mpc_cycle_time, this->waypoints, referencePoses, this->params.desired_velocity);
   }else{
     // nothing
   }
   
   // correct heading of initial guess of states to be within [0, 2pi]
   // initial_guess passed by reference
-  iic::set_initial_heading_between_zero_and_two_pi(states_initial_guess, this->mpc_parameters.length_prediction_horizon); 
+  iic::set_initial_heading_between_zero_and_two_pi(states_initial_guess, this->params.length_prediction_horizon); 
   // 
-  casadi::DM reference_points = casadi::DM::ones(2, this->mpc_parameters.length_prediction_horizon + 1);
-  for(int k=0; k<(this->mpc_parameters.length_prediction_horizon+1); k++){
+  casadi::DM reference_points = casadi::DM::ones(2, this->params.length_prediction_horizon + 1);
+  for(int k=0; k<(this->params.length_prediction_horizon+1); k++){
     reference_points(0,k) = referencePoses.poses[k].pose.position.x;
     reference_points(1,k) = referencePoses.poses[k].pose.position.y;
   }
@@ -184,8 +184,8 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   expanded_obstacles_as_marker.color.g = 0.0;
   expanded_obstacles_as_marker.color.b = 0.0;
   marker_pub_expanded_obstacles->publish(expanded_obstacles_as_marker);
-  casadi::DM obstacles_are_on = casadi::DM::zeros(this->mpc_parameters.max_number_obstacles);
-  casadi::DM edges_are_on = casadi::DM::zeros(this->mpc_parameters.max_number_obstacles, this->mpc_parameters.max_number_verteces_per_obstacles);
+  casadi::DM obstacles_are_on = casadi::DM::zeros(this->params.max_number_obstacles);
+  casadi::DM edges_are_on = casadi::DM::zeros(this->params.max_number_obstacles, this->params.max_number_verteces_per_obstacles);
   casadi::DM obstacles_inequality_matrix = get_obstacles_inequality_matrix(expanded_obstacles, obstacles_are_on, edges_are_on);
   norm_obstacles_inequality_matrix(obstacles_inequality_matrix, edges_are_on);
 
@@ -214,7 +214,7 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
 
   // convert and publish local plan
   nav_msgs::msg::Path local_plan;
-  for(int k=0; k<(this->mpc_parameters.length_prediction_horizon+1); k++){
+  for(int k=0; k<(this->params.length_prediction_horizon+1); k++){
     geometry_msgs::msg::PoseStamped pose;
     pose.header.frame_id = "map";
     pose.header.stamp = this->node.lock()->get_clock()->now();
@@ -237,8 +237,8 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   computation_time_pub_->publish(computation_time_msg);
 
   // wait if computation was faster than expected
-  if(this->mpc_parameters.compensate_computation_time){
-    std::chrono::microseconds expected_computation_time_duration((int)(this->mpc_parameters.expected_computation_time / (1e-6)));
+  if(this->params.compensate_computation_time){
+    std::chrono::microseconds expected_computation_time_duration((int)(this->params.expected_computation_time / (1e-6)));
     std::this_thread::sleep_until(begin_cycle + expected_computation_time_duration);
   }else{
     // nothing
@@ -254,13 +254,13 @@ void PurePursuitIIC::setPlan(const nav_msgs::msg::Path &path){
 
 void PurePursuitIIC::setSpeedLimit(const double & speed_limit, const bool & percentage){
   if (speed_limit == nav2_costmap_2d::NO_SPEED_LIMIT) {
-    this->mpc_parameters.desired_velocity = node.lock()->get_parameter(this->plugin_name + ".desired_velocity").as_double();
+    this->params.desired_velocity = node.lock()->get_parameter(this->plugin_name + ".desired_velocity").as_double();
   }else{
     if (percentage){
       // speed limit is passed as percentage, but 50.0 is 50%, not 0.5 is 50%, hence divide by 100. Some design-decision, huh ...?
-      this->mpc_parameters.desired_velocity = (speed_limit/100.0) * node.lock()->get_parameter(this->plugin_name + ".desired_velocity").as_double();
+      this->params.desired_velocity = (speed_limit/100.0) * node.lock()->get_parameter(this->plugin_name + ".desired_velocity").as_double();
     }else{
-      this->mpc_parameters.desired_velocity = speed_limit;
+      this->params.desired_velocity = speed_limit;
     }
   }
 }
@@ -303,10 +303,10 @@ nav_msgs::msg::Path PurePursuitIIC::get_reference_poses_from_global_plan(const g
   referencePoses.header.frame_id = "map";
   referencePoses.poses.push_back(global_plan.poses[indexClosest]); // reference position for k=0
   goal_pose_should_be_reached_at_given_step.push_back(false);
-  double desired_distance = this->mpc_parameters.desired_velocity * this->mpc_parameters.mpc_cycle_time;
+  double desired_distance = this->params.desired_velocity * this->params.mpc_cycle_time;
   double path_length = 0.0; // length in meter (not number of entries)
   int k = 1; // already found reference for k=0, so I start at k=1
-  for(int i = indexClosest+1; ((i < planLength) & (k <= this->mpc_parameters.length_prediction_horizon)); i++){
+  for(int i = indexClosest+1; ((i < planLength) & (k <= this->params.length_prediction_horizon)); i++){
     path_length += nav2_util::geometry_utils::euclidean_distance(global_plan.poses[i], global_plan.poses[i-1]);
     if(path_length > k * desired_distance){
       referencePoses.poses.push_back(global_plan.poses[i]);
@@ -317,7 +317,7 @@ nav_msgs::msg::Path PurePursuitIIC::get_reference_poses_from_global_plan(const g
     }
   }
   // if global_plan_ is too short, fill up until we have N+1 reference points
-  while(referencePoses.poses.size() < (unsigned long int)this->mpc_parameters.length_prediction_horizon + 1){ 
+  while(referencePoses.poses.size() < (unsigned long int)this->params.length_prediction_horizon + 1){ 
     referencePoses.poses.push_back(global_plan.poses[planLength-1]);
     goal_pose_should_be_reached_at_given_step.push_back(true);
   }
@@ -545,13 +545,13 @@ double PurePursuitIIC::shortest_distance(const costmap_converter_msgs::msg::Obst
 casadi::DM PurePursuitIIC::get_obstacles_inequality_matrix(const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, casadi::DM &obstacles_are_on, casadi::DM &edges_are_on) const{
   //assuming that the vertecex are given in counterlockwise order
   casadi::DM obstacles_inequality_matrix = casadi::DM::zeros(0, 3);
-  int number_considered_obst = std::min<int>(this->mpc_parameters.max_number_obstacles, obstacles.obstacles.size());
+  int number_considered_obst = std::min<int>(this->params.max_number_obstacles, obstacles.obstacles.size());
   for(int index_obst=0; index_obst<number_considered_obst; index_obst++){
     const auto &obst = obstacles.obstacles[index_obst];
     obstacles_are_on(index_obst) = 1.0;
-    casadi::DM A = casadi::DM::zeros(this->mpc_parameters.max_number_verteces_per_obstacles, 2); // some of the last may stay unused, but the dimension has to be always as defined in the MPC problem
-    casadi::DM b = casadi::DM::zeros(this->mpc_parameters.max_number_verteces_per_obstacles, 1);
-    int number_considered_verteces = std::min<int>(this->mpc_parameters.max_number_verteces_per_obstacles, obst.polygon.points.size());
+    casadi::DM A = casadi::DM::zeros(this->params.max_number_verteces_per_obstacles, 2); // some of the last may stay unused, but the dimension has to be always as defined in the MPC problem
+    casadi::DM b = casadi::DM::zeros(this->params.max_number_verteces_per_obstacles, 1);
+    int number_considered_verteces = std::min<int>(this->params.max_number_verteces_per_obstacles, obst.polygon.points.size());
     for(int index_vertex=0; index_vertex<number_considered_verteces; index_vertex++){
       edges_are_on(index_obst, index_vertex) = 1.0;
       auto vertex          = index_point_vector_with_wrap_around(obst.polygon.points, index_vertex);
@@ -567,9 +567,9 @@ casadi::DM PurePursuitIIC::get_obstacles_inequality_matrix(const costmap_convert
     obstacles_inequality_matrix = casadi::DM::vertcat({obstacles_inequality_matrix, A_and_b});
   }
   // fill up the matrix to have the right dimension
-  int number_unused_obstacle_constraints = this->mpc_parameters.max_number_obstacles - obstacles.obstacles.size();
+  int number_unused_obstacle_constraints = this->params.max_number_obstacles - obstacles.obstacles.size();
   if(number_unused_obstacle_constraints > 0){
-    casadi::DM zeros_to_correct_dimesion = casadi::DM::zeros(number_unused_obstacle_constraints*this->mpc_parameters.max_number_verteces_per_obstacles, 3);
+    casadi::DM zeros_to_correct_dimesion = casadi::DM::zeros(number_unused_obstacle_constraints*this->params.max_number_verteces_per_obstacles, 3);
     obstacles_inequality_matrix = casadi::DM::vertcat({obstacles_inequality_matrix, zeros_to_correct_dimesion});
   }
   return obstacles_inequality_matrix;
@@ -577,9 +577,9 @@ casadi::DM PurePursuitIIC::get_obstacles_inequality_matrix(const costmap_convert
 
 
 void PurePursuitIIC::norm_obstacles_inequality_matrix(casadi::DM &obstacles_inequality_matrix, const casadi::DM &edges_are_on) const{
-  for(int index_obst=0; index_obst<this->mpc_parameters.max_number_obstacles; index_obst++){
-    for(int index_edge=0; index_edge<this->mpc_parameters.max_number_verteces_per_obstacles; index_edge++){
-      int index_row = index_obst*this->mpc_parameters.max_number_verteces_per_obstacles + index_edge;
+  for(int index_obst=0; index_obst<this->params.max_number_obstacles; index_obst++){
+    for(int index_edge=0; index_edge<this->params.max_number_verteces_per_obstacles; index_edge++){
+      int index_row = index_obst*this->params.max_number_verteces_per_obstacles + index_edge;
       bool edge_is_on = (double)edges_are_on(index_obst, index_edge) > 0.5;
       if(edge_is_on){
         double a1 = (double)obstacles_inequality_matrix(index_row, 0);

@@ -36,11 +36,10 @@
 #include "pluginlib/class_list_macros.hpp"
 // Costmap Converter
 #include "costmap_converter/costmap_to_polygons.h"
-
 // local headers
-//#include "matrix_conversions.hpp"
 #include "mpc_problem.hpp"
 #include "infinite_improbability_controller.hpp"
+#include "iic_pure_pursuit/parameter_handler.hpp"
 
 namespace nav2_iic{
 
@@ -86,7 +85,7 @@ protected:
   casadi::DM control_inputs_initial_guess;
   nav_msgs::msg::Path waypoints;
 
-  iic_pure_pursuit::ParameterHandler mpc_parameters;
+  iic_pure_pursuit::ParameterHandler params;
   mpc_problem::KinematicInformation kinematic_info;
   casadi::Function mpcSolver_;
   casadi::Function kinematicModel_;
