@@ -96,6 +96,7 @@ protected:
 
   // Parameters, that we give to the casadi-solver
   mpc_problem::MPCParameters mpc_parameters;
+  mpc_problem::KinematicInformation kinematic_info;
   double desired_velocity;
   double weight_k_at_waypoints;
   std::string mpc_file_name;

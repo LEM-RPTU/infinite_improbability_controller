@@ -1,6 +1,60 @@
 #include "iic_pure_pursuit/mpc_problem.hpp"
 
 namespace mpc_problem{
+    void mpc_problem::KinematicInformation::load_from_config(const std::string &filename){
+        std::ifstream ifs(filename);
+        nlohmann::json json_file = nlohmann::json::parse(ifs);
+        std::cout << json_file.dump() << std::endl;
+        this->name = json_file["name"].get<std::string>();
+        this->sample_time = json_file["sample_time"].get<float>();
+        this->state_dimension = json_file["state_dimension"].get<int>();
+        this->input_dimension = json_file["input_dimension"].get<int>();
+        this->parameter_dimension = json_file["parameter_dimension"].get<int>();
+        for (auto& [key, value] : json_file["state_index"].items()) {
+            this->state_index[key] = value.get<int>();
+        }
+        for (auto& [key, value] : json_file["input_index"].items()) {
+            this->input_index[key] = value.get<int>();
+        }
+        for (auto& [key, value] : json_file["parameter_index"].items()) {
+            this->parameter_index[key] = value.get<int>();
+        }
+    }
+    
+    void mpc_problem::KinematicInformation::print() const{
+        std::cout << "Kinematic Model Information:\n";
+        std::cout << "Name: " << name << "\n";
+        std::cout << "Sample Time: " << sample_time << "\n";
+        std::cout << "State Dimension: " << state_dimension << "\n";
+        std::cout << "Input Dimension: " << input_dimension << "\n";
+        std::cout << "States:\n";
+        for (const auto& [key, value] : state_index) {
+            std::cout << "State Index[" << value << "]: " << key << "\n";
+        }
+        std::cout << "Inputs:\n";
+        for (const auto& [key, value] : input_index) {
+            std::cout << "Input Index[" << value << "]: " << key << "\n";
+        }
+        std::cout << "Parameters:\n";
+        for (const auto& [key, value] : parameter_index) {
+            std::cout << "Parameter Index[" << value << "]: " << key << "\n";
+        }  
+    }
+    
+    void mpc_problem::KinematicInformation::parse_index(const std::string &value, std::map<std::string, int> &index){
+        std::istringstream iss(value);
+        std::string pair;
+        while (std::getline(iss, pair, ',')) {
+            std::istringstream pair_ss(pair);
+            std::string key;
+            int val;
+            std::getline(pair_ss, key, '=');
+            pair_ss >> val;
+            key.erase(std::remove(key.begin(), key.end(), ' '), key.end());
+            index[key] = val;
+        }
+    }
+
 bool create_mpc_problem(MPCParameters mpc_params, std::string python_script_path){
     std::string python_args = "";
     if(mpc_params.use_runge_kutta_4){
@@ -36,7 +90,6 @@ bool create_mpc_problem(MPCParameters mpc_params, std::string python_script_path
     python_args += " --max_number_verteces_per_obstacles " + num_2_str(mpc_params.max_number_verteces_per_obstacles);
     python_args += " --sigmoid_scaling_const " + num_2_str(mpc_params.sigmoid_scaling_const);
     std::string python_file_with_arguments = python_script_path+python_args;
-    //
     int returnCode = system(("python3 "+python_file_with_arguments).c_str());
     if (returnCode != 0){
         return false;
@@ -85,4 +138,5 @@ void MPCParameters::get_parameters(){
   this->sigmoid_scaling_const = node_shared_ptr->get_parameter(this->plugin_name + ".sigmoid_scaling_const").as_double();
 }
 } // namespace mpc_problem
+
 

@@ -1,15 +1,13 @@
 #!/usr/bin/env python3
 
-#from casadi import *
-#from casadi.tools import *
 import casadi
-import numpy as np
-import yaml
+import json
+from dataclasses import asdict
 import os
-import sys
 import argparse
 from kinematics import differential
 import casadi_utility
+
 
 # attention: indexing of SX like in numpy (not like in casadi with matlab) [firstEntry : (lastEntry+1)]
 # common function for casadi: vertcat, horzcat, reshape, transpose, .size, SX.ones, SX.zeros, SX.eye, diag(SX([3, 5])), operator @ for matrix multiplication
@@ -28,7 +26,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     # parameters p \in R^l, l = parameter_dimension
     # 
     discrete_ssm, kinematic_information = differential.differential_drive_model(use_rk4)
-    kinematic_information.print()
+    kinematic_information.sample_time = mpc_cycle_time
     state_dimension = kinematic_information.state_dimension
     input_dimension = kinematic_information.input_dimension
     parameter_dimension = kinematic_information.parameter_dimension
@@ -276,7 +274,8 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
         casadi_utility.reshape_to_n_columns(obstacles_inequality_matrix_in, 1),
         casadi_utility.reshape_to_n_columns(obstacles_are_on_in, 1),
         casadi_utility.reshape_to_n_columns(edges_are_on_in, 1),
-        casadi_utility.reshape_to_n_columns(reference_heading_angles_in, 1))
+        casadi_utility.reshape_to_n_columns(reference_heading_angles_in, 1)
+    )
     
     # Call the solver symbolically
     sym_result = solver(x0=init_guess, lbg=glb, ubg=gub, p=param_in)
@@ -301,6 +300,8 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     
     # serialize casadi function
     directory = os.path.dirname(os.path.realpath(__file__))
+    with open(os.path.join(directory, "kinematic_information" + ".json"), "w") as kinematic_information_file:
+        json.dump(asdict(kinematic_information), kinematic_information_file)
     mpc_cycle_func.save(os.path.join(directory, mpc_file_name + ".casadi"))
     discrete_ssm.save(os.path.join(directory, kinematic_file_name + ".casadi"))
     return mpc_cycle_func
