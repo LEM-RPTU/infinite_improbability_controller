@@ -68,9 +68,6 @@ protected:
   rclcpp::Logger logger {rclcpp::get_logger("PurePursuitIIC")};
   rclcpp::Clock::SharedPtr clock;
 
-  //double desired_linear_vel_;
-  //double lookahead_dist_;
-  //double max_angular_vel_;
   rclcpp::Duration transform_tolerance {0, 0};
 
   nav_msgs::msg::Path global_plan;
@@ -81,11 +78,6 @@ protected:
   rclcpp::Service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>::SharedPtr give_waypoints_to_mpc_srv;
   rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr local_path_pub;
 
-  double mpc_cycle_time;
-  int length_prediction_horizon;
-  bool compensate_computation_time;
-  double expected_computation_time;
-
   double vel_linear_at_end_of_computation;
   double vel_angular_at_end_of_computation;
   double currently_applied_acceleration_linear;
@@ -94,17 +86,10 @@ protected:
   casadi::DM control_inputs_initial_guess;
   nav_msgs::msg::Path waypoints;
 
-  // Parameters, that we give to the casadi-solver
   mpc_problem::MPCParameters mpc_parameters;
   mpc_problem::KinematicInformation kinematic_info;
-  double desired_velocity;
-  double weight_k_at_waypoints;
-  std::string mpc_file_name;
-  std::string kinematic_file_name;
   casadi::Function mpcSolver_;
   casadi::Function kinematicModel_;
-  int max_number_obstacles;
-  int max_number_verteces_per_obstacles;
 
   // for costmap converter
   rclcpp::Node::SharedPtr intra_proc_node;

@@ -79,7 +79,7 @@ namespace mpc_problem{
 
 bool create_mpc_problem(MPCParameters mpc_params, std::string python_script_path){
     std::string python_args = "";
-    if(mpc_params.use_runge_kutta_4){
+    if(mpc_params.use_rk4){
         python_args += " --use_rk4";
     }
     else{
@@ -92,20 +92,20 @@ bool create_mpc_problem(MPCParameters mpc_params, std::string python_script_path
         // 
     }
     python_args += " --mpc_cycle_time " + num_2_str(mpc_params.mpc_cycle_time);
-    python_args += " --length_prediction_horizon " + num_2_str(mpc_params.prediction_horizon);
+    python_args += " --length_prediction_horizon " + num_2_str(mpc_params.length_prediction_horizon);
     python_args += " --state_const_tolerance " + num_2_str(mpc_params.state_const_tolerance);
     python_args += " --max_linear_velocity " + num_2_str(mpc_params.max_linear_velocity);
     python_args += " --max_angular_velocity " + num_2_str(mpc_params.max_angular_velocity);
     python_args += " --max_linear_acceleration " + num_2_str(mpc_params.max_linear_acceleration);
     python_args += " --max_angular_acceleration " + num_2_str(mpc_params.max_angular_acceleration);
-    python_args += " --w_pos " + num_2_str(mpc_params.weight_position);
-    python_args += " --w_heading " + num_2_str(mpc_params.weight_heading);
-    python_args += " --w_lin_vel " + num_2_str(mpc_params.weight_linear_velocity);
-    python_args += " --w_lin_acc " + num_2_str(mpc_params.weight_linear_acceleration);
-    python_args += " --w_ang_acc " + num_2_str(mpc_params.weight_angular_acceleration);
-    python_args += " --w_radius " + num_2_str(mpc_params.weight_radius);
-    python_args += " --w_avoid_getting_stuck " + num_2_str(mpc_params.weight_avoid_getting_stuck);
-    python_args += " --w_slag_static_obstacles " + num_2_str(mpc_params.weight_slag_static_obstacles);
+    python_args += " --w_pos " + num_2_str(mpc_params.w_pos);
+    python_args += " --w_heading " + num_2_str(mpc_params.w_heading);
+    python_args += " --w_lin_vel " + num_2_str(mpc_params.w_lin_vel);
+    python_args += " --w_lin_acc " + num_2_str(mpc_params.w_lin_acc);
+    python_args += " --w_ang_acc " + num_2_str(mpc_params.w_ang_acc);
+    python_args += " --w_radius " + num_2_str(mpc_params.w_radius);
+    python_args += " --w_avoid_getting_stuck " + num_2_str(mpc_params.w_avoid_getting_stuck);
+    python_args += " --w_slag_static_obstacles " + num_2_str(mpc_params.w_slag_static_obstacles);
     python_args += " --mpc_file_name " + mpc_params.mpc_file_name;
     python_args += " --kinematic_file_name " + mpc_params.kinematic_file_name;
     python_args += " --max_number_obstacles " + num_2_str(mpc_params.max_number_obstacles);
@@ -134,27 +134,62 @@ MPCParameters::MPCParameters(rclcpp_lifecycle::LifecycleNode::WeakPtr node_weak_
     this->plugin_name = plugin_name;
 }
 MPCParameters::MPCParameters(){}
-void MPCParameters::get_parameters(){
+void MPCParameters::declare_parameters(){
+  auto node_shared_ptr = this->node.lock();
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, "controller_frequency", rclcpp::ParameterValue(2.0));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".transform_tolerance", rclcpp::ParameterValue(0.1));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".length_prediction_horizon", rclcpp::ParameterValue(15));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".use_rk4", rclcpp::ParameterValue(true));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".use_max_cpu_time", rclcpp::ParameterValue(true));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".compensate_computation_time", rclcpp::ParameterValue(true));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".expected_computation_time", rclcpp::ParameterValue(50e-3));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".mpc_file_name", rclcpp::ParameterValue("mpc_problem"));   
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".kinematic_file_name", rclcpp::ParameterValue("kinematic"));   
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".state_const_tolerance", rclcpp::ParameterValue(1.0e-9));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".desired_velocity", rclcpp::ParameterValue(0.5));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".max_linear_velocity", rclcpp::ParameterValue(0.7));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".max_angular_velocity", rclcpp::ParameterValue(0.3));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".max_linear_acceleration", rclcpp::ParameterValue(0.7));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".max_angular_acceleration", rclcpp::ParameterValue(0.1));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".w_pos", rclcpp::ParameterValue(100.0));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".w_heading", rclcpp::ParameterValue(10.0));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".w_lin_vel", rclcpp::ParameterValue(10.0));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".w_lin_acc", rclcpp::ParameterValue(1.0e+4));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".w_ang_acc", rclcpp::ParameterValue(500.0));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".w_radius", rclcpp::ParameterValue(0.0));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".w_avoid_getting_stuck", rclcpp::ParameterValue(10.0));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".w_slag_static_obstacles", rclcpp::ParameterValue(1.0e6));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".w_k_at_waypoints", rclcpp::ParameterValue(300.0));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".max_number_obstacles", rclcpp::ParameterValue(8));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".max_number_verteces_per_obstacles", rclcpp::ParameterValue(8));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".sigmoid_scaling_const", rclcpp::ParameterValue(7.0));
+}
+void MPCParameters::load_parameters(){
   auto node_shared_ptr = this->node.lock();
   this->mpc_cycle_time = 1.0 / node_shared_ptr->get_parameter("controller_frequency").as_double();
-  this->prediction_horizon = node_shared_ptr->get_parameter(this->plugin_name + ".length_prediction_horizon").as_int();
+  this->transform_tolerance = node_shared_ptr->get_parameter(this->plugin_name + ".transform_tolerance").as_double();
+  this->length_prediction_horizon = node_shared_ptr->get_parameter(this->plugin_name + ".length_prediction_horizon").as_int();
+  this->use_rk4 = node_shared_ptr->get_parameter(this->plugin_name + ".use_rk4").as_bool();
+  this->use_max_cpu_time = node_shared_ptr->get_parameter(this->plugin_name + ".use_max_cpu_time").as_bool();
+  this->compensate_computation_time = node_shared_ptr->get_parameter(this->plugin_name + ".compensate_computation_time").as_bool();
+  this->expected_computation_time = node_shared_ptr->get_parameter(this->plugin_name + ".expected_computation_time").as_double();
   this->mpc_file_name = node_shared_ptr->get_parameter(this->plugin_name + ".mpc_file_name").as_string();
   this->kinematic_file_name = node_shared_ptr->get_parameter(this->plugin_name + ".kinematic_file_name").as_string();
   this->state_const_tolerance = node_shared_ptr->get_parameter(this->plugin_name + ".state_const_tolerance").as_double();
+  this->desired_velocity = node_shared_ptr->get_parameter(this->plugin_name + ".desired_velocity").as_double();
   this->max_linear_velocity = node_shared_ptr->get_parameter(this->plugin_name + ".max_linear_velocity").as_double();
   this->max_angular_velocity = node_shared_ptr->get_parameter(this->plugin_name + ".max_angular_velocity").as_double();
   this->max_linear_acceleration = node_shared_ptr->get_parameter(this->plugin_name + ".max_linear_acceleration").as_double();
   this->max_angular_acceleration = node_shared_ptr->get_parameter(this->plugin_name + ".max_angular_acceleration").as_double();
-  this->weight_position = node_shared_ptr->get_parameter(this->plugin_name + ".w_pos").as_double();
-  this->weight_heading = node_shared_ptr->get_parameter(this->plugin_name + ".w_heading").as_double();
-  this->weight_linear_velocity = node_shared_ptr->get_parameter(this->plugin_name + ".w_lin_vel").as_double();
-  this->weight_linear_acceleration = node_shared_ptr->get_parameter(this->plugin_name + ".w_lin_acc").as_double();
-  this->weight_angular_acceleration = node_shared_ptr->get_parameter(this->plugin_name + ".w_ang_acc").as_double();
-  this->weight_radius = node_shared_ptr->get_parameter(this->plugin_name + ".w_radius").as_double();
-  this->weight_avoid_getting_stuck = node_shared_ptr->get_parameter(this->plugin_name + ".w_avoid_getting_stuck").as_double();
-  this->weight_slag_static_obstacles = node_shared_ptr->get_parameter(this->plugin_name + ".w_slag_static_obstacles").as_double();
-  this->use_runge_kutta_4 = node_shared_ptr->get_parameter(this->plugin_name + ".use_rk4").as_bool();
-  this->use_max_cpu_time = node_shared_ptr->get_parameter(this->plugin_name + ".use_max_cpu_time").as_bool();
+  this->w_pos = node_shared_ptr->get_parameter(this->plugin_name + ".w_pos").as_double();
+  this->w_heading = node_shared_ptr->get_parameter(this->plugin_name + ".w_heading").as_double();
+  this->w_lin_vel = node_shared_ptr->get_parameter(this->plugin_name + ".w_lin_vel").as_double();
+  this->w_lin_acc = node_shared_ptr->get_parameter(this->plugin_name + ".w_lin_acc").as_double();
+  this->w_ang_acc = node_shared_ptr->get_parameter(this->plugin_name + ".w_ang_acc").as_double();
+  this->w_radius = node_shared_ptr->get_parameter(this->plugin_name + ".w_radius").as_double();
+  this->w_avoid_getting_stuck = node_shared_ptr->get_parameter(this->plugin_name + ".w_avoid_getting_stuck").as_double();
+  this->w_slag_static_obstacles = node_shared_ptr->get_parameter(this->plugin_name + ".w_slag_static_obstacles").as_double();
+  this->w_k_at_waypoints = node_shared_ptr->get_parameter(this->plugin_name + ".w_k_at_waypoints").as_double();
   this->max_number_obstacles = node_shared_ptr->get_parameter(this->plugin_name + ".max_number_obstacles").as_int();
   this->max_number_verteces_per_obstacles = node_shared_ptr->get_parameter(this->plugin_name + ".max_number_verteces_per_obstacles").as_int();
   this->sigmoid_scaling_const = node_shared_ptr->get_parameter(this->plugin_name + ".sigmoid_scaling_const").as_double();

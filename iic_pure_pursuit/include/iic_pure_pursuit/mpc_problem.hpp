@@ -3,6 +3,7 @@
 
 #include <string>
 #include "rclcpp/rclcpp.hpp"
+#include "nav2_util/node_utils.hpp"
 #include <nlohmann/json.hpp>
 #include "rclcpp_lifecycle/lifecycle_node.hpp"
 #include <casadi/casadi.hpp>
@@ -32,26 +33,30 @@ class KinematicInformation{
 
 class MPCParameters {
     public:
-
-        double mpc_cycle_time;    
-        bool use_runge_kutta_4; // false is Euler-Method   
-        bool use_max_cpu_time;  
-        unsigned int prediction_horizon;
+        double mpc_cycle_time;
+        double transform_tolerance;
+        int length_prediction_horizon;
+        bool use_rk4;  // false is Euler-Method
+        bool use_max_cpu_time;
+        bool compensate_computation_time;
+        double expected_computation_time;
+        std::string mpc_file_name;
+        std::string kinematic_file_name;
         double state_const_tolerance;
+        double desired_velocity;
         double max_linear_velocity;
         double max_angular_velocity;
         double max_linear_acceleration;
         double max_angular_acceleration;
-        double weight_position;        
-        double weight_heading;        
-        double weight_linear_velocity;   
-        double weight_linear_acceleration; 
-        double weight_angular_acceleration;
-        double weight_radius;          
-        double weight_avoid_getting_stuck; 
-        double weight_slag_static_obstacles; 
-        std::string mpc_file_name;
-        std::string kinematic_file_name; 
+        double w_pos;
+        double w_heading;
+        double w_lin_vel;
+        double w_lin_acc;
+        double w_ang_acc;
+        double w_radius;
+        double w_avoid_getting_stuck;
+        double w_slag_static_obstacles;
+        double w_k_at_waypoints;
         int max_number_obstacles;
         int max_number_verteces_per_obstacles;
         double sigmoid_scaling_const;
@@ -61,7 +66,8 @@ class MPCParameters {
 
         MPCParameters(rclcpp_lifecycle::LifecycleNode::WeakPtr node_weak_ptr, std::string plugin_name);
         MPCParameters();
-        void get_parameters();
+        void declare_parameters();
+        void load_parameters();
 };
 
 bool create_mpc_problem(MPCParameters mpc_params, std::string python_script_path);
