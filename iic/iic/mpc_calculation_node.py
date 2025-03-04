@@ -62,7 +62,6 @@ class MpcCalculationNode(Node):
         self.lidar_sub = self.create_subscription(LaserScan, 'scan', self.store_lidar, 10)
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
-        self.test_pub = self.create_publisher(Path, 'test_pub', 10) # TODO: only for testing. Remove this later again
 
         self.init_vel = np.array([[0], [0]])
         self.vel_at_start_of_cycle = np.array([[0], [0]])
@@ -160,7 +159,6 @@ class MpcCalculationNode(Node):
                 test_ps.pose.position.y = so[1]
                 static_obst_path.poses.append(test_ps)
             static_obst_np = np.array(static_obst).T
-            self.test_pub.publish(static_obst_path) # TODO: only for testing. Remove this later again
         else:
             static_obst_np = np.ones((2, self.number_static_obst)) * 1e6
 
