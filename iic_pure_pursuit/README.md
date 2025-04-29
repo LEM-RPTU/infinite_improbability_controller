@@ -11,6 +11,8 @@ Template for a combined ROS 2 package which includes C++ and Python source code.
 
 ## About this repository
 
+TODO: make useful `README.md`!!!
+
 This repository contains an exemplary ROS2 package which contains C++ and Python source code. More precisely, it is a C++ package which is extended by Python code and the necessary modifications when building. This package demonstrates this by including a publisher which is written in C++ and a subscriber which is written in Python. Good additional manuals to this can be found here:
 - [Create a ROS2 package for Both Python and Cpp Nodes](https://roboticsbackend.com/ros2-package-for-both-python-and-cpp-nodes/)
 - [ament_cmake_python user documentation](https://docs.ros.org/en/humble/How-To-Guides/Ament-CMake-Python-Documentation.html)
