@@ -113,6 +113,22 @@ bool transformPose(const std::shared_ptr<tf2_ros::Buffer> tf, const std::string 
 }
 
 
+bool transformPath(const std::shared_ptr<tf2_ros::Buffer> tf, const std::string frame, nav_msgs::msg::Path & in_path, nav_msgs::msg::Path & out_path, const rclcpp::Duration & transform_tolerance){
+  out_path.header.frame_id = frame;
+  out_path.poses.clear();
+  bool success = true;
+  for(geometry_msgs::msg::PoseStamped & in_pose : in_path.poses){
+    in_pose.header = in_path.header; // the header of individual poses in a path are not filled normally. Only the header of the whole path is used.
+    geometry_msgs::msg::PoseStamped out_pose;
+    success = success && transformPose(tf, frame, in_pose, out_pose, transform_tolerance);
+    out_path.poses.push_back(out_pose);
+  }
+  if(out_path.poses.size() > 0)
+    out_path.header = out_path.poses[0].header;
+  return success;
+}
+
+
 // copied from geometry_utils.hpp but now for Point32
 /**
  * @brief Get the euclidean distance between 2 geometry_msgs::Point32

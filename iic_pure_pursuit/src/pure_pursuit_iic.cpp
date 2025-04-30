@@ -95,15 +95,17 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   std::chrono::steady_clock::time_point begin_cycle = std::chrono::steady_clock::now();
 
   // transform current pose
-  geometry_msgs::msg::PoseStamped pose_in_map;
-  iic::transformPose(tf, "map", pose, pose_in_map, this->transform_tolerance);
+  geometry_msgs::msg::PoseStamped pose_in_planning_frame;
+  iic::transformPose(tf, this->frame_id_, pose, pose_in_planning_frame, this->transform_tolerance);
+  iic::transformPath(tf, this->frame_id_, this->global_plan, this->global_plan_in_planning_frame, this->transform_tolerance); // even if the global_plan stayed the same between the cycles, the transformation could have changed in the meantime
+  iic::transformPath(tf, this->frame_id_, this->waypoints, this->waypoints_in_planning_frame, this->transform_tolerance); // even if the waypoints stayed the same between the cycles, the transformation could have changed in the meantime
 
   // estimate state at end of this cycle to compensate for computation time
   casadi::DM initial_state;
   casadi::DM state_at_start_of_cycle = casadi::DM::zeros(this->kinematic_info.state_dimension);
-  state_at_start_of_cycle(this->kinematic_info.state_index["x"]) = pose_in_map.pose.position.x;
-  state_at_start_of_cycle(this->kinematic_info.state_index["y"]) = pose_in_map.pose.position.y;
-  state_at_start_of_cycle(this->kinematic_info.state_index["heading_angle"]) = iic::get_heading_angle(pose_in_map);
+  state_at_start_of_cycle(this->kinematic_info.state_index["x"]) = pose_in_planning_frame.pose.position.x;
+  state_at_start_of_cycle(this->kinematic_info.state_index["y"]) = pose_in_planning_frame.pose.position.y;
+  state_at_start_of_cycle(this->kinematic_info.state_index["heading_angle"]) = iic::get_heading_angle(pose_in_planning_frame);
   if(this->params.compensate_computation_time){
     state_at_start_of_cycle(this->kinematic_info.state_index["linear_velocity"]) = vel_linear_at_end_of_computation - this->params.expected_computation_time * this->currently_applied_acceleration_linear;
     state_at_start_of_cycle(this->kinematic_info.state_index["angular_velocity"]) = vel_angular_at_end_of_computation - this->params.expected_computation_time * this->currently_applied_acceleration_angular;
@@ -120,9 +122,9 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
     state_at_end_of_cycle(this->kinematic_info.state_index["angular_velocity"]) = vel_angular_at_end_of_computation;
     state_at_end_of_cycle(this->kinematic_info.state_index["heading_angle"]) = std::fmod((double)state_at_end_of_cycle(this->kinematic_info.state_index["heading_angle"])+2.0*M_PI, 2.0*M_PI); // heading_angle in interval [0, 2pi]
     initial_state = state_at_end_of_cycle;
-    pose_in_map.pose.position.x = (double)initial_state(this->kinematic_info.state_index["x"]);
-    pose_in_map.pose.position.y = (double)initial_state(this->kinematic_info.state_index["y"]);
-    // TODO: also update pose_in_map.pose.orientation based on heading_angle for completeness (not used yet)
+    pose_in_planning_frame.pose.position.x = (double)initial_state(this->kinematic_info.state_index["x"]);
+    pose_in_planning_frame.pose.position.y = (double)initial_state(this->kinematic_info.state_index["y"]);
+    // TODO: also update pose_in_planning_frame.pose.orientation based on heading_angle for completeness (not used yet)
   }else{
     state_at_start_of_cycle(this->kinematic_info.state_index["linear_velocity"]) = vel_linear_at_end_of_computation;
     state_at_start_of_cycle(this->kinematic_info.state_index["angular_velocity"]) = vel_angular_at_end_of_computation;
@@ -131,7 +133,7 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
 
   // get reference for: position, heading, velocity
   std::vector<bool> goal_pose_should_be_reached_at_given_step;
-  nav_msgs::msg::Path referencePoses = this->get_reference_poses_from_global_plan(pose_in_map, goal_pose_should_be_reached_at_given_step);
+  nav_msgs::msg::Path referencePoses = this->get_reference_poses_from_global_plan(pose_in_planning_frame, goal_pose_should_be_reached_at_given_step);
   casadi::DM reference_heading_angles = iic::get_reference_heading_angles(referencePoses, goal_pose_should_be_reached_at_given_step);
   this->relevant_poses_of_global_plan_pub_->publish(referencePoses);
   casadi::DM reference_velocity = casadi::DM::ones(1, this->params.length_prediction_horizon + 1);
@@ -144,9 +146,9 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
 
   // determine weights depending on waypoints.
   casadi::DM weights_k = casadi::DM::ones(this->params.length_prediction_horizon + 1);
-  bool navigating_through_waypoints = this->waypoints.poses.size() > 0;
+  bool navigating_through_waypoints = this->waypoints_in_planning_frame.poses.size() > 0;
   if(navigating_through_waypoints){
-    iic::increase_weigths_k_at_waypoints(weights_k, this->params.w_k_at_waypoints, this->params.length_prediction_horizon, this->params.mpc_cycle_time, this->waypoints, referencePoses, this->params.desired_velocity);
+    iic::increase_weigths_k_at_waypoints(weights_k, this->params.w_k_at_waypoints, this->params.length_prediction_horizon, this->params.mpc_cycle_time, this->waypoints_in_planning_frame, referencePoses, this->params.desired_velocity);
   }else{
     // nothing
   }
@@ -166,17 +168,13 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   // obstacles.obstacles.clear(); // TODO: for degub only --------------------------------------------------------------------------------------------------
   // add_test_polygon(obstacles); // TODO: for degub only --------------------------------------------------------------------------------------------------
   marker_pub_->publish(obstacleArrayMsg_to_Marker(frame_id_, obstacles));
-  if(frame_id_ != "map")
-    RCLCPP_ERROR(logger, "the parameter 'global_frame' of the local_costmap has to be 'map', but currently it is set to '%s'. (This should be implemented in the future)", frame_id_.c_str());
-  // if(obstacles.obstacles[0].header.frame_id != frame_id_)
-  //   RCLCPP_ERROR(logger, "The obstacles (from costmap_converter) are given in frame '%s'. If this error happens, I have implement converting every point of the received obstacles", obstacles.obstacles[0].header.frame_id.c_str());
   double minimum_distance_between_vertices = intra_proc_node->get_parameter("PolygonDBSMCCH.convex_hull_min_pt_separation").as_double();
   minimum_distance_between_vertices = std::max<double>(minimum_distance_between_vertices, 0.02); // define a minimum even if the parameter is defined as 0.0
   expressAllObstaclesAsPolygons(obstacles, minimum_distance_between_vertices);
   double min_angle = 80.0 * M_PI/180.0 ; // TODO: make parameter
   removeSmallAnglesInPolygons(obstacles, minimum_distance_between_vertices, min_angle);
   // TODO: check whether the points go counterclockwise around the (convex) polygon. Otherwise invert the order.
-  sort_obstacles_by_distance(obstacles, pose_in_map); // for later priotisising the close obstacles, if the number of considered obstacles is limited
+  sort_obstacles_by_distance(obstacles, pose_in_planning_frame); // for later priotisising the close obstacles, if the number of considered obstacles is limited
   double min_distance_to_polygon = 0.7; // TODO: calculate this variable based on costmap (based on parameter footprint and footprint_padding)
   auto expanded_obstacles = getExpandedObstacles(obstacles, min_distance_to_polygon);
   auto expanded_obstacles_as_marker = obstacleArrayMsg_to_Marker(frame_id_, expanded_obstacles);
@@ -216,7 +214,7 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   nav_msgs::msg::Path local_plan;
   for(int k=0; k<(this->params.length_prediction_horizon+1); k++){
     geometry_msgs::msg::PoseStamped pose;
-    pose.header.frame_id = "map";
+    pose.header.frame_id = this->frame_id_;
     pose.header.stamp = this->node.lock()->get_clock()->now();
     pose.pose.position.x = (double)optimal_states(this->kinematic_info.state_index["x"],k);
     pose.pose.position.y = (double)optimal_states(this->kinematic_info.state_index["y"],k);
@@ -225,7 +223,7 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
     pose.pose.orientation.z = sin(heading_angle/2.0);
     local_plan.poses.push_back(pose);
   }
-  local_plan.header.frame_id = "map";
+  local_plan.header.frame_id = this->frame_id_;
   local_plan.header.stamp = this->node.lock()->get_clock()->now();
   local_path_pub->publish(local_plan);
 
@@ -254,11 +252,11 @@ void PurePursuitIIC::setPlan(const nav_msgs::msg::Path &path){
 
 void PurePursuitIIC::setSpeedLimit(const double & speed_limit, const bool & percentage){
   if (speed_limit == nav2_costmap_2d::NO_SPEED_LIMIT) {
-    this->params.desired_velocity = node.lock()->get_parameter(this->plugin_name + ".desired_velocity").as_double();
+    this->params.desired_velocity = this->params.desired_velocity;
   }else{
     if (percentage){
       // speed limit is passed as percentage, but 50.0 is 50%, not 0.5 is 50%, hence divide by 100. Some design-decision, huh ...?
-      this->params.desired_velocity = (speed_limit/100.0) * node.lock()->get_parameter(this->plugin_name + ".desired_velocity").as_double();
+      this->params.desired_velocity = (speed_limit/100.0) * this->params.desired_velocity;
     }else{
       this->params.desired_velocity = speed_limit;
     }
@@ -276,19 +274,19 @@ void PurePursuitIIC::store_waypoints(const nav2_iic_interfaces::srv::GiveWaypoin
  * This function selects and times these poses based on the current robot position 
  * and a reference velocity to provide time-spaced poses for Model Predictive Control (MPC).
  *
- * @param pose_in_map The current pose of the robot in the map frame.
+ * @param pose_in_planning_frame The current pose of the robot in the map frame.
  */
-nav_msgs::msg::Path PurePursuitIIC::get_reference_poses_from_global_plan(const geometry_msgs::msg::PoseStamped &pose_in_map, std::vector<bool> &goal_pose_should_be_reached_at_given_step) const{
+nav_msgs::msg::Path PurePursuitIIC::get_reference_poses_from_global_plan(const geometry_msgs::msg::PoseStamped &pose_in_planning_frame, std::vector<bool> &goal_pose_should_be_reached_at_given_step) const{
   nav_msgs::msg::Path referencePoses;
   goal_pose_should_be_reached_at_given_step.clear();
-  int planLength = this->global_plan.poses.size();
+  int planLength = this->global_plan_in_planning_frame.poses.size();
   /** find the closest pose of the global plan to the current pose.
     This is the reference position for k=0
   */  
   int indexClosest = 0;
   double smallestDist = 1e9;
   for (int i = 0; i < planLength; i++){
-    double dist = nav2_util::geometry_utils::euclidean_distance(global_plan.poses[i].pose, pose_in_map.pose);
+    double dist = nav2_util::geometry_utils::euclidean_distance(this->global_plan_in_planning_frame.poses[i].pose, pose_in_planning_frame.pose);
     if (dist < smallestDist){
       indexClosest = i;
       smallestDist = dist;
@@ -300,16 +298,16 @@ nav_msgs::msg::Path PurePursuitIIC::get_reference_poses_from_global_plan(const g
     }
   }
   //fill up referencePoses with poses, so that the distance between them matches the desired distance
-  referencePoses.header.frame_id = "map";
-  referencePoses.poses.push_back(global_plan.poses[indexClosest]); // reference position for k=0
+  referencePoses.header.frame_id = this->frame_id_;
+  referencePoses.poses.push_back(this->global_plan_in_planning_frame.poses[indexClosest]); // reference position for k=0
   goal_pose_should_be_reached_at_given_step.push_back(false);
   double desired_distance = this->params.desired_velocity * this->params.mpc_cycle_time;
   double path_length = 0.0; // length in meter (not number of entries)
   int k = 1; // already found reference for k=0, so I start at k=1
   for(int i = indexClosest+1; ((i < planLength) & (k <= this->params.length_prediction_horizon)); i++){
-    path_length += nav2_util::geometry_utils::euclidean_distance(global_plan.poses[i], global_plan.poses[i-1]);
+    path_length += nav2_util::geometry_utils::euclidean_distance(this->global_plan_in_planning_frame.poses[i], this->global_plan_in_planning_frame.poses[i-1]);
     if(path_length > k * desired_distance){
-      referencePoses.poses.push_back(global_plan.poses[i]);
+      referencePoses.poses.push_back(this->global_plan_in_planning_frame.poses[i]);
       goal_pose_should_be_reached_at_given_step.push_back(false);
       k++;
     }else{
@@ -318,7 +316,7 @@ nav_msgs::msg::Path PurePursuitIIC::get_reference_poses_from_global_plan(const g
   }
   // if global_plan_ is too short, fill up until we have N+1 reference points
   while(referencePoses.poses.size() < (unsigned long int)this->params.length_prediction_horizon + 1){ 
-    referencePoses.poses.push_back(global_plan.poses[planLength-1]);
+    referencePoses.poses.push_back(this->global_plan_in_planning_frame.poses[planLength-1]);
     goal_pose_should_be_reached_at_given_step.push_back(true);
   }
   return referencePoses;
@@ -524,20 +522,20 @@ void PurePursuitIIC::removeSmallAnglesInPolygons(costmap_converter_msgs::msg::Ob
 }
 
 
-void PurePursuitIIC::sort_obstacles_by_distance(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, const geometry_msgs::msg::PoseStamped pose_in_map) const {
+void PurePursuitIIC::sort_obstacles_by_distance(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, const geometry_msgs::msg::PoseStamped pose_in_planning_frame) const {
   // atribute `radius` is not needed any more. Temporarily store smallest distance in there for sorting
   for(auto &obst : obstacles.obstacles)
-    obst.radius = shortest_distance(obst, pose_in_map);
+    obst.radius = shortest_distance(obst, pose_in_planning_frame);
   std::sort(obstacles.obstacles.begin(), obstacles.obstacles.end(), [](costmap_converter_msgs::msg::ObstacleMsg obst_1, costmap_converter_msgs::msg::ObstacleMsg obst_2){return obst_1.radius < obst_2.radius;});
   for(auto &obst : obstacles.obstacles)
     obst.radius = 0.0;
 }
 
 
-double PurePursuitIIC::shortest_distance(const costmap_converter_msgs::msg::ObstacleMsg &obstacle, const geometry_msgs::msg::PoseStamped &pose_in_map) const {
-  double smallest_dist = iic::euclidean_distance(obstacle.polygon.points[0], pose_in_map.pose.position);
+double PurePursuitIIC::shortest_distance(const costmap_converter_msgs::msg::ObstacleMsg &obstacle, const geometry_msgs::msg::PoseStamped &pose_in_planning_frame) const {
+  double smallest_dist = iic::euclidean_distance(obstacle.polygon.points[0], pose_in_planning_frame.pose.position);
   for(auto &vertex : obstacle.polygon.points)
-    smallest_dist = std::min(smallest_dist, iic::euclidean_distance(vertex, pose_in_map.pose.position));
+    smallest_dist = std::min(smallest_dist, iic::euclidean_distance(vertex, pose_in_planning_frame.pose.position));
   return smallest_dist;
 }
 

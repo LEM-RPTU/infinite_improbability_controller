@@ -70,6 +70,7 @@ protected:
   rclcpp::Duration transform_tolerance {0, 0};
 
   nav_msgs::msg::Path global_plan;
+  nav_msgs::msg::Path global_plan_in_planning_frame;
 
   std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<nav_msgs::msg::Path>> relevant_poses_of_global_plan_pub_;
   std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<std_msgs::msg::Float64>> computation_time_pub_;
@@ -84,6 +85,7 @@ protected:
   casadi::DM states_initial_guess;
   casadi::DM control_inputs_initial_guess;
   nav_msgs::msg::Path waypoints;
+  nav_msgs::msg::Path waypoints_in_planning_frame;
 
   iic_pure_pursuit::ParameterHandler params;
   mpc_problem::KinematicInformation kinematic_info;

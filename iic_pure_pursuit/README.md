@@ -79,6 +79,7 @@ Source for that is [here](https://github.com/zehuilu/Tutorial-on-CasADi-with-CPP
 
 nächsten TODOs von mir:
 - testen ob Aussuchen der Wegpunkte so funktioniert wie es soll
+- in iic::increase_weigths_k_at_waypoints() iteriere ich in for loop bis einschließlich `i<=(length_prediction_horizon+1)`, aber die Indizes sollten doch nur [0, ... N] gehen (N+1 Einträge). Würde erwarten, dass das Programm abstürzt bei so einem Fehler. Prüfen ob es stimmt oder korrigieren!
 
 Hi, paar Gedanken bzgl. MPC-Problem:
 - Wir machen ja das Einstellen der ganzen Parameter zur Laufzeit wieder rückgängig. Ich glaub auf Dauer würde ich gerne die Maximal- und Soll-Geschwindigkeit als casadi-Parameter lassen. Grund: ein controller-plugin soll auch die Function setSpeedLimit() haben (siehe [hier](https://github.com/ros-navigation/navigation2/blob/main/nav2_core/include/nav2_core/controller.hpp)).
