@@ -16,13 +16,6 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->params.declare_parameters();
   this->params.load_parameters();
 
-  // set all class attributss
-  this->vel_linear_at_end_of_computation = 0.0;
-  this->vel_angular_at_end_of_computation = 0.0;
-  this->waypoints = nav_msgs::msg::Path();
-  this->states_initial_guess = casadi::DM::zeros(5, this->params.length_prediction_horizon+1);
-  this->control_inputs_initial_guess = casadi::DM::zeros(2, this->params.length_prediction_horizon);
-
   // all OS path variables 
   std::filesystem::path iic_pure_pursuit_share = std::filesystem::path(ament_index_cpp::get_package_share_directory("iic_pure_pursuit"));
   std::filesystem::path python_script_dir = std::filesystem::path("python_casadi");
@@ -54,6 +47,13 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   computation_time_pub_ = node->create_publisher<std_msgs::msg::Float64>("computation_time", 1);
   give_waypoints_to_mpc_srv = node->create_service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>("give_waypoints_to_mpc", std::bind(&PurePursuitIIC::store_waypoints, this, std::placeholders::_1, std::placeholders::_2));
   local_path_pub = node->create_publisher<nav_msgs::msg::Path>("local_plan", 10);
+
+  // set all other class attributss
+  this->vel_linear_at_end_of_computation = 0.0;
+  this->vel_angular_at_end_of_computation = 0.0;
+  this->waypoints = nav_msgs::msg::Path();
+  this->states_initial_guess = casadi::DM::zeros(this->kinematic_info.state_dimension, this->params.length_prediction_horizon+1);
+  this->control_inputs_initial_guess = casadi::DM::zeros(this->kinematic_info.input_dimension, this->params.length_prediction_horizon);
 
   // initializing costmap converter
   std::string odom_topic = "odom"; // TODO: make parameter
@@ -94,7 +94,7 @@ void PurePursuitIIC::deactivate(){
 geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const geometry_msgs::msg::PoseStamped &pose, const geometry_msgs::msg::Twist &, nav2_core::GoalChecker *){
   std::chrono::steady_clock::time_point begin_cycle = std::chrono::steady_clock::now();
 
-  // transform current pose
+  // transform current pose, global plan and waypoints
   geometry_msgs::msg::PoseStamped pose_in_planning_frame;
   iic::transformPose(tf, this->frame_id_, pose, pose_in_planning_frame, this->transform_tolerance);
   iic::transformPath(tf, this->frame_id_, this->global_plan, this->global_plan_in_planning_frame, this->transform_tolerance); // even if the global_plan stayed the same between the cycles, the transformation could have changed in the meantime

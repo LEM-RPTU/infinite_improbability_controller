@@ -253,5 +253,20 @@ double get_conservative_min_distance_to_obstacles(std::shared_ptr<nav2_costmap_2
 }
 
 
+void simulate_forward(const casadi::DM & current_state, const casadi::DM & control_inputs, casadi::DM & estimated_future_state, casadi::Function discrete_kinematic_model, casadi::DM kinematic_params, double time, int steps){
+  casadi::DM state = current_state;
+  casadi::DM time_step(time / steps);
+  for(int i = 0; i < steps; i++){ // simulate in multiple small steps to increase precision
+    std::vector<casadi::DM> kinematic_model_inputs = {state, control_inputs, time_step, kinematic_params};
+    std::vector<casadi::DM> kinematic_model_outputs;
+    discrete_kinematic_model.call(kinematic_model_inputs, kinematic_model_outputs);
+    state = kinematic_model_outputs[0];
+  }
+  estimated_future_state = state;
+  return;
+}
+void simulate_backwards(const casadi::DM & current_state, const casadi::DM & control_inputs, casadi::DM & estimated_past_state, casadi::Function discrete_kinematic_model, casadi::DM kinematic_params, double time, int steps){
+  simulate_forward(current_state, control_inputs, estimated_past_state, discrete_kinematic_model, kinematic_params, -time, steps);
+}
 
 }

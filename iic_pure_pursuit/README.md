@@ -78,6 +78,8 @@ Source for that is [here](https://github.com/zehuilu/Tutorial-on-CasADi-with-CPP
 ## TODO / Roadmap:
 
 nächsten TODOs von mir:
+- testen ob das ganze auch im odom frame anstatt im map frame gut funktioniert (oder ob irgendwo eine Transformation fehlt). Einstellung in local_costmap Parameter global_frame
+- kinematic_params auch von Python an C++ übergeben (wie auch mit state und inputs, aber zusätzlich mit default-Werten). Das Objekt kinematic_info an Konstruktor von ParameterHandler mitgeben, damit die entsprechenden ROS-Parameter (mit den default-Werten) erstellt werden.
 - testen ob Aussuchen der Wegpunkte so funktioniert wie es soll
 - in iic::increase_weigths_k_at_waypoints() iteriere ich in for loop bis einschließlich `i<=(length_prediction_horizon+1)`, aber die Indizes sollten doch nur [0, ... N] gehen (N+1 Einträge). Würde erwarten, dass das Programm abstürzt bei so einem Fehler. Prüfen ob es stimmt oder korrigieren!
 
@@ -121,7 +123,6 @@ Optimierung (ich weiß, eher am Ende):
 - save in python and load in c++ skippen und Ausgabe von Python direkt in C++ laden?
 - different kinematics (Ackermann?) 
 - bzgl. Zeile `bool navigating_through_waypoints = this->waypoints.poses.size() > 0;`: Wenn ich NavigateToPose mache und davor NavigateThroughPoses gemacht hab, könnten in `this->waypoints` immernoch die alten waypoints stehen oder werden die überschrieben? Testen!
-- `costmap_ros->getGlobalFrameID();` wirkt sinnvoller als die frame-id "map" hard-coded in den code zu schreiben.
 
 ## Steps to create a new combined package from scratch
 -   Create a C++ package:

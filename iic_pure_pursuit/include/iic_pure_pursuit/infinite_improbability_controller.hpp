@@ -23,5 +23,7 @@ casadi::DM get_reference_heading_angles(nav_msgs::msg::Path &referencePoses, con
 double get_angle_of_vector(const geometry_msgs::msg::Vector3 &vector);
 geometry_msgs::msg::Quaternion heading_angle_to_quaternion(double heading_angle);
 double get_conservative_min_distance_to_obstacles(std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros);
+void simulate_forward(const casadi::DM & current_state, const casadi::DM & control_inputs, casadi::DM & estimated_future_state, casadi::Function discrete_kinematic_model, casadi::DM kinematic_params, double time, int steps = 5);
+void simulate_backwards(const casadi::DM & current_state, const casadi::DM & control_inputs, casadi::DM & estimated_past_state, casadi::Function discrete_kinematic_model, casadi::DM kinematic_params, double time, int steps = 5);
 } //namespace iic
 #endif // INFINITE_IMPROBABILITY_CONTROLLER_HPP
