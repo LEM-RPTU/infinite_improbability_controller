@@ -238,4 +238,20 @@ geometry_msgs::msg::Quaternion heading_angle_to_quaternion(double heading_angle)
 }
 
 
+double get_conservative_min_distance_to_obstacles(std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros){
+  if(costmap_ros->getUseRadius()){
+    return costmap_ros->getRobotRadius() + costmap_ros->get_parameter("footprint_padding").as_double();
+  }else{
+    double largest_distance = 0.0;
+    auto footprint = costmap_ros->getRobotFootprint();
+    for(const auto & point : footprint){
+      double distance = std::hypot(point.x, point.y);
+      largest_distance = std::max<double>(largest_distance, distance);
+    }
+    return largest_distance;
+  }
+}
+
+
+
 }

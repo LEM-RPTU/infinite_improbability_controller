@@ -175,7 +175,7 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   removeSmallAnglesInPolygons(obstacles, minimum_distance_between_vertices, min_angle);
   // TODO: check whether the points go counterclockwise around the (convex) polygon. Otherwise invert the order.
   sort_obstacles_by_distance(obstacles, pose_in_planning_frame); // for later priotisising the close obstacles, if the number of considered obstacles is limited
-  double min_distance_to_polygon = 0.7; // TODO: calculate this variable based on costmap (based on parameter footprint and footprint_padding)
+  double min_distance_to_polygon = iic::get_conservative_min_distance_to_obstacles(costmap_ros);
   auto expanded_obstacles = getExpandedObstacles(obstacles, min_distance_to_polygon);
   auto expanded_obstacles_as_marker = obstacleArrayMsg_to_Marker(frame_id_, expanded_obstacles);
   expanded_obstacles_as_marker.color.r = 1.0;

@@ -7,6 +7,7 @@
 #include <nav2_util/geometry_utils.hpp>
 #include "casadi/casadi.hpp"
 #include "tf2_ros/tf2_ros/buffer.h"
+#include "nav2_costmap_2d/nav2_costmap_2d/costmap_2d_ros.hpp"
 namespace iic{
 void increase_weigths_k_at_waypoints(casadi::DM &weights_k, const double weights_k_at_waypoints,  const int length_prediction_horizon, const double mpc_cycle_time, const nav_msgs::msg::Path waypoints, const nav_msgs::msg::Path referencePoses, const double desired_velocity);
 double get_heading_angle(geometry_msgs::msg::PoseStamped stamped_pose);
@@ -21,5 +22,6 @@ geometry_msgs::msg::Vector3 get_normed_vector_from_point_to_point(const geometry
 casadi::DM get_reference_heading_angles(nav_msgs::msg::Path &referencePoses, const std::vector<bool> &goal_pose_should_be_reached_at_given_step);
 double get_angle_of_vector(const geometry_msgs::msg::Vector3 &vector);
 geometry_msgs::msg::Quaternion heading_angle_to_quaternion(double heading_angle);
+double get_conservative_min_distance_to_obstacles(std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros);
 } //namespace iic
 #endif // INFINITE_IMPROBABILITY_CONTROLLER_HPP
