@@ -136,6 +136,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     # polygons
     def sigmoid(x):
         return 1/(1+casadi.exp(-x))
+        # return 0.5 * x / (1+casadi.fabs(x)) + 0.5 # alternative sigmoid function
     for k in range(1, N+1): # k = 1 ... N
         position = positions[:,k]
         all_obstacles = casadi.SX.zeros(1)

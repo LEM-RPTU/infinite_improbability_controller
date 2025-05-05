@@ -48,9 +48,14 @@ void increase_weigths_k_at_waypoints(casadi::DM &weights_k, const double weights
 
 
 double get_heading_angle(geometry_msgs::msg::PoseStamped stamped_pose){
+  return get_heading_angle(stamped_pose.pose);
+}
+
+
+double get_heading_angle(geometry_msgs::msg::Pose pose){
   double pi = 3.14159265359; // 355.0 / 113.0;
-  double qz = stamped_pose.pose.orientation.z;
-  double qw = stamped_pose.pose.orientation.w;
+  double qz = pose.orientation.z;
+  double qw = pose.orientation.w;
   double heading_angle = 0.0;
   if(qz > 0.0) {
     heading_angle = 2.0 * acos(qw); // in interval [0, 2pi]
@@ -253,10 +258,10 @@ double get_conservative_min_distance_to_obstacles(std::shared_ptr<nav2_costmap_2
 }
 
 
-void simulate_forward(const casadi::DM & current_state, const casadi::DM & control_inputs, casadi::DM & estimated_future_state, casadi::Function discrete_kinematic_model, casadi::DM kinematic_params, double time, int steps){
+void simulate_forward(const casadi::DM & current_state, const casadi::DM & control_inputs, casadi::DM & estimated_future_state, double time, casadi::Function discrete_kinematic_model, casadi::DM kinematic_params, int simulation_steps){
   casadi::DM state = current_state;
-  casadi::DM time_step(time / steps);
-  for(int i = 0; i < steps; i++){ // simulate in multiple small steps to increase precision
+  casadi::DM time_step(time / simulation_steps);
+  for(int i = 0; i < simulation_steps; i++){ // simulate in multiple small steps to increase precision
     std::vector<casadi::DM> kinematic_model_inputs = {state, control_inputs, time_step, kinematic_params};
     std::vector<casadi::DM> kinematic_model_outputs;
     discrete_kinematic_model.call(kinematic_model_inputs, kinematic_model_outputs);
@@ -265,8 +270,15 @@ void simulate_forward(const casadi::DM & current_state, const casadi::DM & contr
   estimated_future_state = state;
   return;
 }
-void simulate_backwards(const casadi::DM & current_state, const casadi::DM & control_inputs, casadi::DM & estimated_past_state, casadi::Function discrete_kinematic_model, casadi::DM kinematic_params, double time, int steps){
-  simulate_forward(current_state, control_inputs, estimated_past_state, discrete_kinematic_model, kinematic_params, -time, steps);
+void simulate_backwards(const casadi::DM & current_state, const casadi::DM & control_inputs, casadi::DM & estimated_past_state, double time, casadi::Function discrete_kinematic_model, casadi::DM kinematic_params, int simulation_steps){
+  simulate_forward(current_state, control_inputs, estimated_past_state, -time, discrete_kinematic_model, kinematic_params, simulation_steps);
+}
+
+
+void adapt_state_according_to_pose(casadi::DM & state, const geometry_msgs::msg::Pose & pose, const mpc_problem::KinematicInformation & kinematic_info){
+  state(kinematic_info.state_index.at("x")) = pose.position.x;
+  state(kinematic_info.state_index.at("y")) = pose.position.y;
+  state(kinematic_info.state_index.at("heading_angle")) = iic::get_heading_angle(pose);
 }
 
 }

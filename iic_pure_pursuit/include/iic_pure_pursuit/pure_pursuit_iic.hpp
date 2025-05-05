@@ -78,14 +78,13 @@ protected:
   rclcpp::Service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>::SharedPtr give_waypoints_to_mpc_srv;
   rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr local_path_pub;
 
-  double vel_linear_at_end_of_computation;
-  double vel_angular_at_end_of_computation;
-  double currently_applied_acceleration_linear;
-  double currently_applied_acceleration_angular;
   casadi::DM states_initial_guess;
   casadi::DM control_inputs_initial_guess;
   nav_msgs::msg::Path waypoints;
   nav_msgs::msg::Path waypoints_in_planning_frame;
+  rclcpp::Time time_at_end_of_last_cycle;
+  casadi::DM state_at_end_of_last_cycle;
+  casadi::DM input_since_last_cycle;
 
   iic_pure_pursuit::ParameterHandler params;
   mpc_problem::KinematicInformation kinematic_info;
