@@ -102,32 +102,32 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   iic::transformPath(tf, this->frame_id_, this->waypoints, this->waypoints_in_planning_frame, this->transform_tolerance); // even if the waypoints stayed the same between the cycles, the transformation could have changed in the meantime
 
   // estimate state at end of this cycle to compensate for computation time
-  casadi::DM initial_state;
-  casadi::DM kinematic_params = casadi::DM::zeros(this->kinematic_info.parameter_dimension); // TODO
-  double time_since_end_of_last_cycle = (this->node.lock()->get_clock()->now() - this->time_at_end_of_last_cycle).seconds();
-  bool is_first_cycle_of_new_motion = time_since_end_of_last_cycle > 2.0*this->params.mpc_cycle_time;
-  if(is_first_cycle_of_new_motion){
-    casadi::DM state_at_end_of_cycle = casadi::DM::zeros(this->kinematic_info.state_dimension);
-    iic::adapt_state_according_to_pose(state_at_end_of_cycle, pose_in_planning_frame.pose, this->kinematic_info);
-    initial_state = state_at_end_of_cycle;
-  }else{
-    if(this->params.compensate_computation_time){
-      //simulate forward until the current time point (start of cycle), correct state using feedback (pose) and then simulate to the end of the cycle, which is defined as the discrete time k=0
-      casadi::DM state_at_start_of_cycle;
-      iic::simulate_forward(this->state_at_end_of_last_cycle, this->input_since_last_cycle, state_at_start_of_cycle, time_since_end_of_last_cycle, this->kinematicModel_, kinematic_params);
-      iic::adapt_state_according_to_pose(state_at_start_of_cycle, pose_in_planning_frame.pose, this->kinematic_info);
-      casadi::DM state_at_end_of_cycle;
-      iic::simulate_forward(state_at_start_of_cycle, this->input_since_last_cycle, state_at_end_of_cycle, this->params.expected_computation_time, this->kinematicModel_, kinematic_params);
-      initial_state = state_at_end_of_cycle;
-    }else{
-      iic::simulate_forward(this->state_at_end_of_last_cycle, this->input_since_last_cycle, initial_state, this->params.mpc_cycle_time, this->kinematicModel_, kinematic_params);
-      iic::adapt_state_according_to_pose(initial_state, pose_in_planning_frame.pose, this->kinematic_info);
-    }
-  }
+  casadi::DM kinematic_params = casadi::DM::zeros(this->kinematic_info.parameter_dimension); // TODO: transfer this from Python to here and actually declare ROS parameters
+  casadi::DM initial_state = iic::get_estimated_state_at_end_of_cycle(
+    this->state_at_end_of_last_cycle,
+    this->time_at_end_of_last_cycle,
+    this->input_since_last_cycle,
+    pose_in_planning_frame,
+    this->params.mpc_cycle_time,
+    this->params.expected_computation_time,
+    this->kinematic_info,
+    this->kinematicModel_,
+    kinematic_params,
+    this->params.compensate_computation_time,
+    this->node
+  );
 
   // get reference for: position, heading, velocity
   std::vector<bool> goal_pose_should_be_reached_at_given_step;
-  nav_msgs::msg::Path referencePoses = this->get_reference_poses_from_global_plan(pose_in_planning_frame, goal_pose_should_be_reached_at_given_step);
+  nav_msgs::msg::Path referencePoses = iic::get_reference_poses_from_global_plan(
+    pose_in_planning_frame,
+    goal_pose_should_be_reached_at_given_step,
+    global_plan_in_planning_frame,
+    this->frame_id_,
+    this->params.desired_velocity,
+    this->params.mpc_cycle_time,
+    this->params.length_prediction_horizon
+  );
   casadi::DM reference_heading_angles = iic::get_reference_heading_angles(referencePoses, goal_pose_should_be_reached_at_given_step);
   this->relevant_poses_of_global_plan_pub_->publish(referencePoses);
   casadi::DM reference_velocity = casadi::DM::ones(1, this->params.length_prediction_horizon + 1);
@@ -242,9 +242,11 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   return cmd_vel;
 }
 
+
 void PurePursuitIIC::setPlan(const nav_msgs::msg::Path &path){
   this->global_plan = path;
 }
+
 
 void PurePursuitIIC::setSpeedLimit(const double & speed_limit, const bool & percentage){
   if (speed_limit == nav2_costmap_2d::NO_SPEED_LIMIT) {
@@ -259,63 +261,9 @@ void PurePursuitIIC::setSpeedLimit(const double & speed_limit, const bool & perc
   }
 }
 
+
 void PurePursuitIIC::store_waypoints(const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Request::SharedPtr request, const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Response::SharedPtr response){
   waypoints = request->waypoints;
-}
-
-/**
- * @brief Extracts reference poses from the global plan for MPC.
- * 
- * The global plan consists of a dense list of poses without time stamps. 
- * This function selects and times these poses based on the current robot position 
- * and a reference velocity to provide time-spaced poses for Model Predictive Control (MPC).
- *
- * @param pose_in_planning_frame The current pose of the robot in the map frame.
- */
-nav_msgs::msg::Path PurePursuitIIC::get_reference_poses_from_global_plan(const geometry_msgs::msg::PoseStamped &pose_in_planning_frame, std::vector<bool> &goal_pose_should_be_reached_at_given_step) const{
-  nav_msgs::msg::Path referencePoses;
-  goal_pose_should_be_reached_at_given_step.clear();
-  int planLength = this->global_plan_in_planning_frame.poses.size();
-  /** find the closest pose of the global plan to the current pose.
-    This is the reference position for k=0
-  */  
-  int indexClosest = 0;
-  double smallestDist = 1e9;
-  for (int i = 0; i < planLength; i++){
-    double dist = nav2_util::geometry_utils::euclidean_distance(this->global_plan_in_planning_frame.poses[i].pose, pose_in_planning_frame.pose);
-    if (dist < smallestDist){
-      indexClosest = i;
-      smallestDist = dist;
-    }else if(dist > 1.5*smallestDist){
-      // I can stop the search, if the distance gets larger again.
-      break;
-    }else{
-      // nothing
-    }
-  }
-  //fill up referencePoses with poses, so that the distance between them matches the desired distance
-  referencePoses.header.frame_id = this->frame_id_;
-  referencePoses.poses.push_back(this->global_plan_in_planning_frame.poses[indexClosest]); // reference position for k=0
-  goal_pose_should_be_reached_at_given_step.push_back(false);
-  double desired_distance = this->params.desired_velocity * this->params.mpc_cycle_time;
-  double path_length = 0.0; // length in meter (not number of entries)
-  int k = 1; // already found reference for k=0, so I start at k=1
-  for(int i = indexClosest+1; ((i < planLength) & (k <= this->params.length_prediction_horizon)); i++){
-    path_length += nav2_util::geometry_utils::euclidean_distance(this->global_plan_in_planning_frame.poses[i], this->global_plan_in_planning_frame.poses[i-1]);
-    if(path_length > k * desired_distance){
-      referencePoses.poses.push_back(this->global_plan_in_planning_frame.poses[i]);
-      goal_pose_should_be_reached_at_given_step.push_back(false);
-      k++;
-    }else{
-      // nothing
-    }
-  }
-  // if global_plan_ is too short, fill up until we have N+1 reference points
-  while(referencePoses.poses.size() < (unsigned long int)this->params.length_prediction_horizon + 1){ 
-    referencePoses.poses.push_back(this->global_plan_in_planning_frame.poses[planLength-1]);
-    goal_pose_should_be_reached_at_given_step.push_back(true);
-  }
-  return referencePoses;
 }
 
 visualization_msgs::msg::Marker PurePursuitIIC::obstacleArrayMsg_to_Marker( // copied from standalone-node of costmap_converter

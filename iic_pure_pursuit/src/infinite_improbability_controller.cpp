@@ -1,6 +1,63 @@
 #include "iic_pure_pursuit/infinite_improbability_controller.hpp"
 
 namespace iic{
+  
+  
+  nav_msgs::msg::Path get_reference_poses_from_global_plan(
+    const geometry_msgs::msg::PoseStamped & pose_in_planning_frame,
+    std::vector<bool> & goal_pose_should_be_reached_at_given_step,
+    const nav_msgs::msg::Path & global_plan_in_planning_frame,
+    const std::string & frame_id,
+    const double desired_velocity,
+    const double mpc_cycle_time,
+    const int length_prediction_horizon
+  ){
+    nav_msgs::msg::Path referencePoses;
+    goal_pose_should_be_reached_at_given_step.clear();
+    int planLength = global_plan_in_planning_frame.poses.size();
+    /** find the closest pose of the global plan to the current pose.
+      This is the reference position for k=0
+    */  
+    int indexClosest = 0;
+    double smallestDist = 1e9;
+    for (int i = 0; i < planLength; i++){
+      double dist = nav2_util::geometry_utils::euclidean_distance(global_plan_in_planning_frame.poses[i].pose, pose_in_planning_frame.pose);
+      if (dist < smallestDist){
+        indexClosest = i;
+        smallestDist = dist;
+      }else if(dist > 1.5*smallestDist){
+        // I can stop the search, if the distance gets larger again.
+        break;
+      }else{
+        // nothing
+      }
+    }
+    //fill up referencePoses with poses, so that the distance between them matches the desired distance
+    referencePoses.header.frame_id = frame_id;
+    referencePoses.poses.push_back(global_plan_in_planning_frame.poses[indexClosest]); // reference position for k=0
+    goal_pose_should_be_reached_at_given_step.push_back(false);
+    double desired_distance = desired_velocity * mpc_cycle_time;
+    double path_length = 0.0; // length in meter (not number of entries)
+    int k = 1; // already found reference for k=0, so I start at k=1
+    for(int i = indexClosest+1; ((i < planLength) & (k <= length_prediction_horizon)); i++){
+      path_length += nav2_util::geometry_utils::euclidean_distance(global_plan_in_planning_frame.poses[i], global_plan_in_planning_frame.poses[i-1]);
+      if(path_length > k * desired_distance){
+        referencePoses.poses.push_back(global_plan_in_planning_frame.poses[i]);
+        goal_pose_should_be_reached_at_given_step.push_back(false);
+        k++;
+      }else{
+        // nothing
+      }
+    }
+    // if global_plan_ is too short, fill up until we have N+1 reference points
+    while(referencePoses.poses.size() < (unsigned long int)length_prediction_horizon + 1){ 
+      referencePoses.poses.push_back(global_plan_in_planning_frame.poses[planLength-1]);
+      goal_pose_should_be_reached_at_given_step.push_back(true);
+    }
+    return referencePoses;
+  }
+
+  
 /*
  * This function adjusts the cost function weights for reference poses in an MPC (Model Predictive Control) 
  * framework when navigating through multiple waypoints. Instead of aiming for a single goal, this function 
@@ -280,5 +337,32 @@ void adapt_state_according_to_pose(casadi::DM & state, const geometry_msgs::msg:
   state(kinematic_info.state_index.at("y")) = pose.position.y;
   state(kinematic_info.state_index.at("heading_angle")) = iic::get_heading_angle(pose);
 }
+
+
+casadi::DM get_estimated_state_at_end_of_cycle(const casadi::DM & state_at_end_of_last_cycle, const rclcpp::Time & time_at_end_of_last_cycle, const casadi::DM & input_since_last_cycle, const geometry_msgs::msg::PoseStamped & current_pose, const double mpc_cycle_time, const double expected_computation_time, const mpc_problem::KinematicInformation & kinematic_info, const casadi::Function & discrete_kinematic_model, const casadi::DM & kinematic_params, const bool compensate_computation_time, std::weak_ptr<rclcpp_lifecycle::LifecycleNode> controller_node){
+  casadi::DM initial_state;
+  double time_since_end_of_last_cycle = (controller_node.lock()->get_clock()->now() - time_at_end_of_last_cycle).seconds();
+  bool is_first_cycle_of_new_motion = time_since_end_of_last_cycle > 2.0*mpc_cycle_time;
+  if(is_first_cycle_of_new_motion){
+    casadi::DM state_at_end_of_cycle = casadi::DM::zeros(kinematic_info.state_dimension);
+    iic::adapt_state_according_to_pose(state_at_end_of_cycle, current_pose.pose, kinematic_info);
+    initial_state = state_at_end_of_cycle;
+  }else{
+    if(compensate_computation_time){
+      //simulate forward until the current time point (start of cycle), correct state using feedback (pose) and then simulate to the end of the cycle, which is defined as the discrete time k=0
+      casadi::DM state_at_start_of_cycle;
+      iic::simulate_forward(state_at_end_of_last_cycle, input_since_last_cycle, state_at_start_of_cycle, time_since_end_of_last_cycle, discrete_kinematic_model, kinematic_params);
+      iic::adapt_state_according_to_pose(state_at_start_of_cycle, current_pose.pose, kinematic_info);
+      casadi::DM state_at_end_of_cycle;
+      iic::simulate_forward(state_at_start_of_cycle, input_since_last_cycle, state_at_end_of_cycle, expected_computation_time, discrete_kinematic_model, kinematic_params);
+      initial_state = state_at_end_of_cycle;
+    }else{
+      iic::simulate_forward(state_at_end_of_last_cycle, input_since_last_cycle, initial_state, mpc_cycle_time, discrete_kinematic_model, kinematic_params);
+      iic::adapt_state_according_to_pose(initial_state, current_pose.pose, kinematic_info);
+    }
+  }
+  return initial_state;
+}
+
 
 }

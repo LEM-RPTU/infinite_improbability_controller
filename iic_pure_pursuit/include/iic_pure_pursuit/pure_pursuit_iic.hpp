@@ -58,8 +58,6 @@ public:
 
 protected:
 
-  nav_msgs::msg::Path get_reference_poses_from_global_plan(const geometry_msgs::msg::PoseStamped &pose_in_map, std::vector<bool> &goal_pose_should_be_reached_at_given_step) const;
-
   rclcpp_lifecycle::LifecycleNode::WeakPtr node;
   std::shared_ptr<tf2_ros::Buffer> tf;
   std::string plugin_name;
