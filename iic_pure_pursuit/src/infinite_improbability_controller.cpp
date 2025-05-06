@@ -7,7 +7,6 @@ namespace iic{
     const geometry_msgs::msg::PoseStamped & pose_in_planning_frame,
     std::vector<bool> & goal_pose_should_be_reached_at_given_step,
     const nav_msgs::msg::Path & global_plan_in_planning_frame,
-    const std::string & frame_id,
     const double desired_velocity,
     const double mpc_cycle_time,
     const int length_prediction_horizon
@@ -33,7 +32,7 @@ namespace iic{
       }
     }
     //fill up referencePoses with poses, so that the distance between them matches the desired distance
-    referencePoses.header.frame_id = frame_id;
+    referencePoses.header.frame_id = pose_in_planning_frame.header.frame_id;
     referencePoses.poses.push_back(global_plan_in_planning_frame.poses[indexClosest]); // reference position for k=0
     goal_pose_should_be_reached_at_given_step.push_back(false);
     double desired_distance = desired_velocity * mpc_cycle_time;
@@ -70,11 +69,12 @@ namespace iic{
  * focusing the MPC's attention on these critical points within the prediction horizon. If a waypoint 
  * lies beyond this horizon, the function will cease further adjustments
  */
-void increase_weigths_k_at_waypoints(casadi::DM &weights_k, const double weights_k_at_waypoints, 
+void increase_weigths_k_at_waypoints(casadi::DM &weights_k,
+                                    const double weights_k_at_waypoints, 
                                     const int length_prediction_horizon, 
                                     const double mpc_cycle_time, 
-                                    const nav_msgs::msg::Path waypoints, 
-                                    const nav_msgs::msg::Path referencePoses, 
+                                    const nav_msgs::msg::Path & waypoints, 
+                                    const nav_msgs::msg::Path & referencePoses, 
                                     const double desired_velocity){
     int search_start = 1;
     for(const geometry_msgs::msg::PoseStamped &pose_stamped : waypoints.poses){
@@ -365,4 +365,35 @@ casadi::DM get_estimated_state_at_end_of_cycle(const casadi::DM & state_at_end_o
 }
 
 
+ReferencesToMPC::ReferencesToMPC(
+  const geometry_msgs::msg::PoseStamped & pose_in_planning_frame,
+  const nav_msgs::msg::Path & global_plan_in_planning_frame,
+  const double desired_velocity,
+  const double mpc_cycle_time,
+  const int length_prediction_horizon
+){
+  this->reference_poses_as_path = iic::get_reference_poses_from_global_plan(
+    pose_in_planning_frame,
+    goal_pose_should_be_reached_at_given_step,
+    global_plan_in_planning_frame,
+    desired_velocity,
+    mpc_cycle_time,
+    length_prediction_horizon
+  );
+  this->reference_heading_angles = iic::get_reference_heading_angles(this->reference_poses_as_path, this->goal_pose_should_be_reached_at_given_step);
+  // this->relevant_poses_of_global_plan_pub_->publish(referencePoses);
+  this->reference_velocity = casadi::DM::ones(1, length_prediction_horizon + 1);
+  for(int k=0; k<(length_prediction_horizon+1); k++){
+    if(goal_pose_should_be_reached_at_given_step[k])
+    this->reference_velocity(0,k) = 0.0;
+    else
+    this->reference_velocity(0,k) = desired_velocity;
+  }
+  this->reference_points = casadi::DM::ones(2, length_prediction_horizon + 1);
+  for(int k=0; k<(length_prediction_horizon+1); k++){
+    reference_points(0,k) = this->reference_poses_as_path.poses[k].pose.position.x;
+    reference_points(1,k) = this->reference_poses_as_path.poses[k].pose.position.y;
+  }
 }
+
+} // namespace iic

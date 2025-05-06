@@ -24,7 +24,6 @@ nav_msgs::msg::Path get_reference_poses_from_global_plan(
   const geometry_msgs::msg::PoseStamped & pose_in_planning_frame,
   std::vector<bool> & goal_pose_should_be_reached_at_given_step,
   const nav_msgs::msg::Path & global_plan_in_planning_frame,
-  const std::string & frame_id,
   const double desired_velocity,
   const double mpc_cycle_time,
   const int length_prediction_horizon
@@ -48,18 +47,22 @@ void simulate_forward(const casadi::DM & current_state, const casadi::DM & contr
 void simulate_backwards(const casadi::DM & current_state, const casadi::DM & control_inputs, casadi::DM & estimated_past_state, double time, casadi::Function discrete_kinematic_model, casadi::DM kinematic_params, int simulation_steps = 5);
 void adapt_state_according_to_pose(casadi::DM & state, const geometry_msgs::msg::Pose & pose, const mpc_problem::KinematicInformation & kinematic_info);
 casadi::DM get_estimated_state_at_end_of_cycle(const casadi::DM & state_at_end_of_last_cycle, const rclcpp::Time & time_at_end_of_last_cycle, const casadi::DM & input_since_last_cycle, const geometry_msgs::msg::PoseStamped & current_pose, const double mpc_cycle_time, const double expected_computation_time, const mpc_problem::KinematicInformation & kinematic_info, const casadi::Function & discrete_kinematic_model, const casadi::DM & kinematic_params, const bool compensate_computation_time, std::weak_ptr<rclcpp_lifecycle::LifecycleNode> controller_node);
+
 class ReferencesToMPC{
 public:
   ReferencesToMPC(
-    const nav_msgs::msg::Path & reference_poses,
+    const geometry_msgs::msg::PoseStamped & pose_in_planning_frame,
+    const nav_msgs::msg::Path & global_plan_in_planning_frame,
     const double desired_velocity,
     const double mpc_cycle_time,
     const int length_prediction_horizon
   );
+  nav_msgs::msg::Path reference_poses_as_path;
   casadi::DM reference_points;
   casadi::DM reference_heading_angles;
   casadi::DM reference_velocity;
   std::vector<bool> goal_pose_should_be_reached_at_given_step;
 };
+
 } //namespace iic
 #endif // INFINITE_IMPROBABILITY_CONTROLLER_HPP

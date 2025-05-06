@@ -116,46 +116,25 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
     this->params.compensate_computation_time,
     this->node
   );
-
-  // get reference for: position, heading, velocity
-  std::vector<bool> goal_pose_should_be_reached_at_given_step;
-  nav_msgs::msg::Path referencePoses = iic::get_reference_poses_from_global_plan(
+  iic::ReferencesToMPC references(
     pose_in_planning_frame,
-    goal_pose_should_be_reached_at_given_step,
-    global_plan_in_planning_frame,
-    this->frame_id_,
+    this->global_plan_in_planning_frame,
     this->params.desired_velocity,
     this->params.mpc_cycle_time,
     this->params.length_prediction_horizon
   );
-  casadi::DM reference_heading_angles = iic::get_reference_heading_angles(referencePoses, goal_pose_should_be_reached_at_given_step);
-  this->relevant_poses_of_global_plan_pub_->publish(referencePoses);
-  casadi::DM reference_velocity = casadi::DM::ones(1, this->params.length_prediction_horizon + 1);
-  for(int k=0; k<(this->params.length_prediction_horizon+1); k++){
-    if(goal_pose_should_be_reached_at_given_step[k])
-      reference_velocity(0,k) = 0.0;
-    else
-      reference_velocity(0,k) = this->params.desired_velocity;
-  }
+  this->relevant_poses_of_global_plan_pub_->publish(references.reference_poses_as_path);
 
   // determine weights depending on waypoints.
   casadi::DM weights_k = casadi::DM::ones(this->params.length_prediction_horizon + 1);
   bool navigating_through_waypoints = this->waypoints_in_planning_frame.poses.size() > 0;
   if(navigating_through_waypoints){
-    iic::increase_weigths_k_at_waypoints(weights_k, this->params.w_k_at_waypoints, this->params.length_prediction_horizon, this->params.mpc_cycle_time, this->waypoints_in_planning_frame, referencePoses, this->params.desired_velocity);
+    iic::increase_weigths_k_at_waypoints(weights_k, this->params.w_k_at_waypoints, this->params.length_prediction_horizon, this->params.mpc_cycle_time, this->waypoints_in_planning_frame, references.reference_poses_as_path, this->params.desired_velocity);
   }else{
     // nothing
   }
   
-  // correct heading of initial guess of states to be within [0, 2pi]
-  // initial_guess passed by reference
   iic::set_initial_heading_between_zero_and_two_pi(states_initial_guess, this->params.length_prediction_horizon); 
-  // 
-  casadi::DM reference_points = casadi::DM::ones(2, this->params.length_prediction_horizon + 1);
-  for(int k=0; k<(this->params.length_prediction_horizon+1); k++){
-    reference_points(0,k) = referencePoses.poses[k].pose.position.x;
-    reference_points(1,k) = referencePoses.poses[k].pose.position.y;
-  }
 
   // detect obstacles as polygons
   costmap_converter_msgs::msg::ObstacleArrayMsg obstacles = *(costmap_converter_->getObstacles());
@@ -183,7 +162,7 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
 
 
   // solve MPC problem
-  std::vector<casadi::DM> solver_inputs = {initial_state, reference_points, reference_velocity, states_initial_guess, control_inputs_initial_guess, weights_k, obstacles_inequality_matrix, obstacles_are_on, edges_are_on, reference_heading_angles};
+  std::vector<casadi::DM> solver_inputs = {initial_state, references.reference_points, references.reference_velocity, states_initial_guess, control_inputs_initial_guess, weights_k, obstacles_inequality_matrix, obstacles_are_on, edges_are_on, references.reference_heading_angles};
   std::vector<casadi::DM> solver_outputs = {};
   mpcSolver_.call(solver_inputs, solver_outputs);
   casadi::DM optimal_control_inputs = solver_outputs[0];
