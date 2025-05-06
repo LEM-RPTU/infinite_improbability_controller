@@ -97,6 +97,7 @@ Hi, paar Gedanken bzgl. MPC-Problem:
     - (Ansatz 1 lässt sich auch über Quaternion begründen)
     - Ansatz 2: modulo verwenden. Bsp.: (mod(heading-referenceHeading-π, 2π)-π)^(2)
 - Initial Guess anpassen, dass Heading zum Heading der aktuellen pose passt. ACHTUNG: initial_guess ist über das gesamte N, also den selben offset komplett durchziehen, nicht nur auf x_k sondern auch x_k_+_i \forall i, TESTE BERECHNUNGSZEIT-QUATSCH WENNS GEFIXT IST
+- Option geben einen offset zu definieren zwischen dem Punkt, der den Roboter repräsentiert (z.B. `base_link`) und dem Punkt, für den die Kinematik definiert ist (bei differential drive zwischen den Rädern). Also Optimierungsvariablen sind die Zustände (und damit u.a. die Positionen aus der kinematik). Dann wird aus Position und heading_angle symbolisch die prädizierte Position von z.B. `base_link` hergeleitet und in den nachfolgenden constraints und Kosten genutzt. Sehr schlimm für Performance?
 
 Optimierung (ich weiß, eher am Ende):
 - Momentan läuft der solver für z.B. für 100ms und dann macht der MPC garnichts mehr für 400ms bis der nächste Zklus anfängt. Wir könnten in der Zwischenzeit in einem weiteren thread schonmal das Problem so lösen wie es voraussichtlich aussehen wird im nächsten Zyklus und das Ergebnis in nächsten Zyklus als besseren initial guess nehmen.

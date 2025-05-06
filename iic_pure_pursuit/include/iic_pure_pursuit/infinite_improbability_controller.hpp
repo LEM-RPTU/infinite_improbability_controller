@@ -28,7 +28,7 @@ nav_msgs::msg::Path get_reference_poses_from_global_plan(
   const double mpc_cycle_time,
   const int length_prediction_horizon
 );
-void increase_weigths_k_at_waypoints(casadi::DM &weights_k, const double weights_k_at_waypoints,  const int length_prediction_horizon, const double mpc_cycle_time, const nav_msgs::msg::Path waypoints, const nav_msgs::msg::Path referencePoses, const double desired_velocity);
+void increase_weigths_k_at_waypoints(casadi::DM &weights_k, const double weights_k_at_waypoints,  const int length_prediction_horizon, const double mpc_cycle_time, const nav_msgs::msg::Path & waypoints, const nav_msgs::msg::Path & referencePoses, const double desired_velocity);
 double get_heading_angle(geometry_msgs::msg::PoseStamped stamped_pose);
 double get_heading_angle(geometry_msgs::msg::Pose pose);
 void set_initial_heading_between_zero_and_two_pi(casadi::DM &states_initial_guess, const int lenght_prediction_horizon);

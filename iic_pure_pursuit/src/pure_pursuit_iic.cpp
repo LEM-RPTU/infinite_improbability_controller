@@ -94,12 +94,15 @@ void PurePursuitIIC::deactivate(){
 
 geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const geometry_msgs::msg::PoseStamped &pose, const geometry_msgs::msg::Twist &, nav2_core::GoalChecker *){
   std::chrono::steady_clock::time_point begin_cycle = std::chrono::steady_clock::now();
-
-  // transform current pose, global plan and waypoints
+  
+  // transformations
   geometry_msgs::msg::PoseStamped pose_in_planning_frame;
-  iic::transformPose(tf, this->frame_id_, pose, pose_in_planning_frame, this->transform_tolerance);
-  iic::transformPath(tf, this->frame_id_, this->global_plan, this->global_plan_in_planning_frame, this->transform_tolerance); // even if the global_plan stayed the same between the cycles, the transformation could have changed in the meantime
-  iic::transformPath(tf, this->frame_id_, this->waypoints, this->waypoints_in_planning_frame, this->transform_tolerance); // even if the waypoints stayed the same between the cycles, the transformation could have changed in the meantime
+  if( ! iic::transformPose(tf, this->frame_id_, pose, pose_in_planning_frame, this->transform_tolerance))
+    RCLCPP_ERROR(logger, "Error while transforming current pose");
+  if( ! iic::transformPath(tf, this->frame_id_, this->global_plan, this->global_plan_in_planning_frame, this->transform_tolerance)) // even if the global_plan stayed the same between the cycles, the transformation could have changed in the meantime
+    RCLCPP_ERROR(logger, "Error while transforming global plan");
+  if( ! iic::transformPath(tf, this->frame_id_, this->waypoints, this->waypoints_in_planning_frame, this->transform_tolerance)) // even if the waypoints stayed the same between the cycles, the transformation could have changed in the meantime
+    RCLCPP_ERROR(logger, "Error while transforming waypoints");
 
   // estimate state at end of this cycle to compensate for computation time
   casadi::DM kinematic_params = casadi::DM::zeros(this->kinematic_info.parameter_dimension); // TODO: transfer this from Python to here and actually declare ROS parameters
@@ -242,7 +245,7 @@ void PurePursuitIIC::setSpeedLimit(const double & speed_limit, const bool & perc
 
 
 void PurePursuitIIC::store_waypoints(const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Request::SharedPtr request, const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Response::SharedPtr response){
-  waypoints = request->waypoints;
+  this->waypoints = request->waypoints;
 }
 
 visualization_msgs::msg::Marker PurePursuitIIC::obstacleArrayMsg_to_Marker( // copied from standalone-node of costmap_converter
