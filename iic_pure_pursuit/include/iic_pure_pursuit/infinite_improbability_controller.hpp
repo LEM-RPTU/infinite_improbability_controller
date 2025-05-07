@@ -48,37 +48,5 @@ void simulate_backwards(const casadi::DM & current_state, const casadi::DM & con
 void adapt_state_according_to_pose(casadi::DM & state, const geometry_msgs::msg::Pose & pose, const mpc_problem::KinematicInformation & kinematic_info);
 casadi::DM get_estimated_state_at_end_of_cycle(const casadi::DM & state_at_end_of_last_cycle, const rclcpp::Time & time_at_end_of_last_cycle, const casadi::DM & input_since_last_cycle, const geometry_msgs::msg::PoseStamped & current_pose, const double mpc_cycle_time, const double expected_computation_time, const mpc_problem::KinematicInformation & kinematic_info, const casadi::Function & discrete_kinematic_model, const casadi::DM & kinematic_params, const bool compensate_computation_time, std::weak_ptr<rclcpp_lifecycle::LifecycleNode> controller_node);
 
-class ReferencesToMPC{
-public:
-  ReferencesToMPC(
-    const geometry_msgs::msg::PoseStamped & pose_in_planning_frame,
-    const nav_msgs::msg::Path & global_plan_in_planning_frame,
-    const double desired_velocity,
-    const double mpc_cycle_time,
-    const int length_prediction_horizon
-  );
-  const double desired_velocity;
-  const double mpc_cycle_time;
-  const int length_prediction_horizon;
-  nav_msgs::msg::Path reference_poses_as_path;
-  casadi::DM reference_points;
-  casadi::DM reference_heading_angles;
-  casadi::DM reference_velocities;
-  std::vector<bool> goal_pose_should_be_reached_at_given_step;
-
- /**
-  * @brief Get the time dependent weights object (important for navigate_through_poses)
-  * To drive very precisely through the waypoints, the weight for the time steps, when I
-  * expect to be at the waypoint, is increased. The corresponding weights for the different
-  * time steps are calculated here. The weights are set to 1.0 for all time steps, except for the time steps
-  * where I expect to be at the waypoint. For these time steps, the weights are set to weights_k_at_waypoints.
-  * 
-  * @param waypoints_in_planning_frame waypoints that I should navigate through (if using nav_through_poses) already transformed to the planning frame
-  * @param weights_k_at_waypoints factor by how much the weights should be increased at the waypoints
-  * @return casadi::DM weights that depend on the discrete time. (as vector of length N+1)
-  */
-  casadi::DM get_time_dependent_weights(const nav_msgs::msg::Path & waypoints_in_planning_frame, const double weights_k_at_waypoints);
-};
-
 } //namespace iic
 #endif // INFINITE_IMPROBABILITY_CONTROLLER_HPP

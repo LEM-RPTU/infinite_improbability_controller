@@ -38,6 +38,7 @@ include_directories(include)
 add_library(iic_pure_pursuit SHARED)
 target_sources(iic_pure_pursuit PRIVATE
             src/infinite_improbability_controller.cpp
+            src/references_to_mpc.cpp
             src/mpc_problem.cpp
             src/pure_pursuit_iic.cpp
             src/parameter_handler.cpp
