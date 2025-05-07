@@ -1,5 +1,5 @@
-#ifndef GET_REFERENCES_TO_MPC_HPP
-#define GET_REFERENCES_TO_MPC_HPP
+#ifndef REFERENCES_TO_MPC_HPP
+#define REFERENCES_TO_MPC_HPP
 
 #include <vector>
 #include <geometry_msgs/msg/pose_stamped.hpp>
@@ -61,7 +61,7 @@ public:
     const nav_msgs::msg::Path & global_plan_in_planning_frame
   );
 
-  
+
   /**
    * @brief Get the reference heading angles based on the direction of the vector connecting
    * the previous and the next reference pose. Exceptions to this rule:
@@ -85,4 +85,4 @@ public:
 };
 
 } //namespace iic
-#endif // GET_REFERENCES_TO_MPC_HPP
+#endif // REFERENCES_TO_MPC_HPP

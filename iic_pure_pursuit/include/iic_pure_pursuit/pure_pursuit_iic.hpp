@@ -40,6 +40,7 @@
 #include "mpc_problem.hpp"
 #include "infinite_improbability_controller.hpp"
 #include "iic_pure_pursuit/references_to_mpc.hpp"
+#include "iic_pure_pursuit/polygon_obstacles.hpp"
 #include "iic_pure_pursuit/parameter_handler.hpp"
 
 namespace nav2_iic{
@@ -107,6 +108,8 @@ protected:
   void norm_obstacles_inequality_matrix(casadi::DM &obstacles_inequality_matrix, const casadi::DM &edges_are_on) const;
   geometry_msgs::msg::Point32 index_point_vector_with_wrap_around(const std::vector<geometry_msgs::msg::Point32> &point_vec, int index) const;
   void add_test_polygon(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles) const;
+
+  std::shared_ptr<iic::PolygonObstacles> polygon_obstacles;
 };
 
 }  // namespace nav2_iic

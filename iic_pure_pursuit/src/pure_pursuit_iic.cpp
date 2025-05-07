@@ -71,6 +71,10 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   costmap_converter_->startWorker(std::make_shared<rclcpp::Rate>(rate), costmap_, true);
   marker_pub_ = node->create_publisher<visualization_msgs::msg::Marker>("obstacles_as_polygons", 10);
   marker_pub_expanded_obstacles = node->create_publisher<visualization_msgs::msg::Marker>("expanded_obstacles_as_polygons", 10);
+
+
+  double min_angle = 80.0 * M_PI/180.0 ; // TODO: make parameter
+  this->polygon_obstacles = std::make_shared<iic::PolygonObstacles>(costmap_converter_, intra_proc_node, min_angle, this->params.max_number_obstacles, this->params.max_number_verteces_per_obstacles, frame_id_);
 }
 
 void PurePursuitIIC::cleanup(){
@@ -153,6 +157,8 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   casadi::DM edges_are_on = casadi::DM::zeros(this->params.max_number_obstacles, this->params.max_number_verteces_per_obstacles);
   casadi::DM obstacles_inequality_matrix = get_obstacles_inequality_matrix(expanded_obstacles, obstacles_are_on, edges_are_on);
   norm_obstacles_inequality_matrix(obstacles_inequality_matrix, edges_are_on);
+
+  this->polygon_obstacles->update(pose_in_planning_frame, min_distance_to_polygon);
 
 
   // solve MPC problem
