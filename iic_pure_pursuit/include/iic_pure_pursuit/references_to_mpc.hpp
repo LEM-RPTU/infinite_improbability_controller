@@ -44,6 +44,27 @@ public:
   * @return casadi::DM weights that depend on the discrete time. (as vector of length N+1)
   */
   casadi::DM get_time_dependent_weights(const nav_msgs::msg::Path & waypoints_in_planning_frame, const double weights_k_at_waypoints);
+
+
+  /**
+   * @brief Extracts reference poses from the global plan for MPC.
+   * 
+   * The global plan consists of a dense list of poses without time stamps. 
+   * This function selects and times these poses based on the current robot position 
+   * and a reference velocity to provide time-spaced poses for Model Predictive Control (MPC).
+   *
+   * @param pose_in_planning_frame The current pose of the robot in the map frame.
+   */
+  nav_msgs::msg::Path get_reference_poses_from_global_plan(
+    const geometry_msgs::msg::PoseStamped & pose_in_planning_frame,
+    const nav_msgs::msg::Path & global_plan_in_planning_frame
+  );
+
+
+  casadi::DM get_reference_heading_angles();
+
+
+
 };
 
 } //namespace iic

@@ -1,60 +1,6 @@
 #include "iic_pure_pursuit/infinite_improbability_controller.hpp"
 
 namespace iic{
-  
-  
-  nav_msgs::msg::Path get_reference_poses_from_global_plan(
-    const geometry_msgs::msg::PoseStamped & pose_in_planning_frame,
-    std::vector<bool> & goal_pose_should_be_reached_at_given_step,
-    const nav_msgs::msg::Path & global_plan_in_planning_frame,
-    const double desired_velocity,
-    const double mpc_cycle_time,
-    const int length_prediction_horizon
-  ){
-    nav_msgs::msg::Path referencePoses;
-    goal_pose_should_be_reached_at_given_step.clear();
-    int planLength = global_plan_in_planning_frame.poses.size();
-    /** find the closest pose of the global plan to the current pose.
-      This is the reference position for k=0
-    */  
-    int indexClosest = 0;
-    double smallestDist = 1e9;
-    for (int i = 0; i < planLength; i++){
-      double dist = nav2_util::geometry_utils::euclidean_distance(global_plan_in_planning_frame.poses[i].pose, pose_in_planning_frame.pose);
-      if (dist < smallestDist){
-        indexClosest = i;
-        smallestDist = dist;
-      }else if(dist > 1.5*smallestDist){
-        // I can stop the search, if the distance gets larger again.
-        break;
-      }else{
-        // nothing
-      }
-    }
-    //fill up referencePoses with poses, so that the distance between them matches the desired distance
-    referencePoses.header.frame_id = pose_in_planning_frame.header.frame_id;
-    referencePoses.poses.push_back(global_plan_in_planning_frame.poses[indexClosest]); // reference position for k=0
-    goal_pose_should_be_reached_at_given_step.push_back(false);
-    double desired_distance = desired_velocity * mpc_cycle_time;
-    double path_length = 0.0; // length in meter (not number of entries)
-    int k = 1; // already found reference for k=0, so I start at k=1
-    for(int i = indexClosest+1; ((i < planLength) & (k <= length_prediction_horizon)); i++){
-      path_length += nav2_util::geometry_utils::euclidean_distance(global_plan_in_planning_frame.poses[i], global_plan_in_planning_frame.poses[i-1]);
-      if(path_length > k * desired_distance){
-        referencePoses.poses.push_back(global_plan_in_planning_frame.poses[i]);
-        goal_pose_should_be_reached_at_given_step.push_back(false);
-        k++;
-      }else{
-        // nothing
-      }
-    }
-    // if global_plan_ is too short, fill up until we have N+1 reference points
-    while(referencePoses.poses.size() < (unsigned long int)length_prediction_horizon + 1){ 
-      referencePoses.poses.push_back(global_plan_in_planning_frame.poses[planLength-1]);
-      goal_pose_should_be_reached_at_given_step.push_back(true);
-    }
-    return referencePoses;
-  }
 
 
 double get_heading_angle(geometry_msgs::msg::PoseStamped stamped_pose){
@@ -203,35 +149,6 @@ geometry_msgs::msg::Vector3 get_normed_vector_from_point_to_point(const geometry
   vec.x = dx / abs;
   vec.y = dy / abs;
   return vec;
-}
-
-
-casadi::DM get_reference_heading_angles(nav_msgs::msg::Path &referencePoses, const std::vector<bool> &goal_pose_should_be_reached_at_given_step){
-  // TODO: Here could be one further exception:
-  // If a time step corresponds to a waypoint, maybe we want the orientation of the corresponding waypoint
-  casadi::DM reference_heading_angles = casadi::DM::zeros(1, referencePoses.poses.size());
-  for(int i=0; i<referencePoses.poses.size(); i++){
-    if(goal_pose_should_be_reached_at_given_step[i]){
-      // If 'i' corresponds to a point, where we plan to have reached the final goal-pose already, the corresponding referencePose already has a more meaningful orientation. Just keep it!
-      reference_heading_angles(0,i) = get_heading_angle(referencePoses.poses[i]);
-      continue;
-    }
-    geometry_msgs::msg::Point previous_point;
-    geometry_msgs::msg::Point next_point;
-    if((i-1) >= 0)
-      previous_point = referencePoses.poses[i-1].pose.position;
-    else
-      previous_point = referencePoses.poses[0].pose.position;
-    if((i+1) <= (referencePoses.poses.size()-1))
-      next_point = referencePoses.poses[i+1].pose.position;
-    else
-      next_point = referencePoses.poses.back().pose.position;
-    geometry_msgs::msg::Vector3 direction_vec = get_vector_from_point_to_point(previous_point, next_point);
-    double reference_heading_angle = get_angle_of_vector(direction_vec);
-    reference_heading_angles(0,i) = reference_heading_angle;
-    referencePoses.poses[i].pose.orientation = heading_angle_to_quaternion(reference_heading_angle);
-  }
-  return reference_heading_angles;
 }
 
 

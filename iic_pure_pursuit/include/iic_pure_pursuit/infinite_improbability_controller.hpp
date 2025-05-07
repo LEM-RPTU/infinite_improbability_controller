@@ -10,25 +10,6 @@
 #include "nav2_costmap_2d/nav2_costmap_2d/costmap_2d_ros.hpp"
 #include "iic_pure_pursuit/mpc_problem.hpp"
 namespace iic{
-
-/**
- * @brief Extracts reference poses from the global plan for MPC.
- * 
- * The global plan consists of a dense list of poses without time stamps. 
- * This function selects and times these poses based on the current robot position 
- * and a reference velocity to provide time-spaced poses for Model Predictive Control (MPC).
- *
- * @param pose_in_planning_frame The current pose of the robot in the map frame.
- */
-nav_msgs::msg::Path get_reference_poses_from_global_plan(
-  const geometry_msgs::msg::PoseStamped & pose_in_planning_frame,
-  std::vector<bool> & goal_pose_should_be_reached_at_given_step,
-  const nav_msgs::msg::Path & global_plan_in_planning_frame,
-  const double desired_velocity,
-  const double mpc_cycle_time,
-  const int length_prediction_horizon
-);
-// void increase_weigths_k_at_waypoints(casadi::DM &weights_k, const double weights_k_at_waypoints,  const int length_prediction_horizon, const double mpc_cycle_time, const nav_msgs::msg::Path & waypoints, const nav_msgs::msg::Path & referencePoses, const double desired_velocity);
 double get_heading_angle(geometry_msgs::msg::PoseStamped stamped_pose);
 double get_heading_angle(geometry_msgs::msg::Pose pose);
 void set_initial_heading_between_zero_and_two_pi(casadi::DM &states_initial_guess, const int lenght_prediction_horizon);
@@ -39,7 +20,6 @@ double euclidean_distance(const geometry_msgs::msg::Point32 & pos1, const geomet
 geometry_msgs::msg::Vector3 get_vector_from_point_to_point(const geometry_msgs::msg::Point32 & from_point, const geometry_msgs::msg::Point32 & to_point);
 geometry_msgs::msg::Vector3 get_vector_from_point_to_point(const geometry_msgs::msg::Point & from_point, const geometry_msgs::msg::Point & to_point);
 geometry_msgs::msg::Vector3 get_normed_vector_from_point_to_point(const geometry_msgs::msg::Point32 & start_point, const geometry_msgs::msg::Point32 & end_point);
-casadi::DM get_reference_heading_angles(nav_msgs::msg::Path &referencePoses, const std::vector<bool> &goal_pose_should_be_reached_at_given_step);
 double get_angle_of_vector(const geometry_msgs::msg::Vector3 &vector);
 geometry_msgs::msg::Quaternion heading_angle_to_quaternion(double heading_angle);
 double get_conservative_min_distance_to_obstacles(std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros);
@@ -47,6 +27,5 @@ void simulate_forward(const casadi::DM & current_state, const casadi::DM & contr
 void simulate_backwards(const casadi::DM & current_state, const casadi::DM & control_inputs, casadi::DM & estimated_past_state, double time, casadi::Function discrete_kinematic_model, casadi::DM kinematic_params, int simulation_steps = 5);
 void adapt_state_according_to_pose(casadi::DM & state, const geometry_msgs::msg::Pose & pose, const mpc_problem::KinematicInformation & kinematic_info);
 casadi::DM get_estimated_state_at_end_of_cycle(const casadi::DM & state_at_end_of_last_cycle, const rclcpp::Time & time_at_end_of_last_cycle, const casadi::DM & input_since_last_cycle, const geometry_msgs::msg::PoseStamped & current_pose, const double mpc_cycle_time, const double expected_computation_time, const mpc_problem::KinematicInformation & kinematic_info, const casadi::Function & discrete_kinematic_model, const casadi::DM & kinematic_params, const bool compensate_computation_time, std::weak_ptr<rclcpp_lifecycle::LifecycleNode> controller_node);
-
 } //namespace iic
 #endif // INFINITE_IMPROBABILITY_CONTROLLER_HPP
