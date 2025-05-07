@@ -50,20 +50,37 @@ public:
    * @brief Extracts reference poses from the global plan for MPC.
    * 
    * The global plan consists of a dense list of poses without time stamps. 
-   * This function selects and times these poses based on the current robot position 
-   * and a reference velocity to provide time-spaced poses for Model Predictive Control (MPC).
+   * This function selects these poses assuming the robot will follow the global plan with
+   * the desired velocity.
    *
-   * @param pose_in_planning_frame The current pose of the robot in the map frame.
+   * @param pose_in_planning_frame The current pose of the robot in the planning frame
+   * (defined in local costmap typically as `map` or `odom`).
    */
   nav_msgs::msg::Path get_reference_poses_from_global_plan(
     const geometry_msgs::msg::PoseStamped & pose_in_planning_frame,
     const nav_msgs::msg::Path & global_plan_in_planning_frame
   );
 
-
+  
+  /**
+   * @brief Get the reference heading angles based on the direction of the vector connecting
+   * the previous and the next reference pose. Exceptions to this rule:
+   * - If the goal pose should be reached at the corresponding time step, the heading angle is
+   *   set to the heading of the final reference pose
+   * 
+   * @return reference heading angles as a casadi::DM vector of length N+1
+   */
   casadi::DM get_reference_heading_angles();
 
 
+  /**
+   * @brief Get the reference velocities.
+   * For most time steps, the reference velocity is set to the desired velocity.
+   * Only for the time steps, where the goal pose should be reached, the reference velocity is set to 0.
+   * 
+   * @return reference velocity as casadi::DM 
+   */
+  casadi::DM get_reference_velocities();
 
 };
 

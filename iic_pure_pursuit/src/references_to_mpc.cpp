@@ -15,18 +15,14 @@ ReferencesToMPC::ReferencesToMPC(
 {
   this->reference_poses_as_path = get_reference_poses_from_global_plan(pose_in_planning_frame, global_plan_in_planning_frame);
   this->reference_heading_angles = get_reference_heading_angles();
-  this->reference_velocities = casadi::DM::ones(1, length_prediction_horizon + 1);
-  for(int k=0; k<(length_prediction_horizon+1); k++){
-    if(goal_pose_should_be_reached_at_given_step[k])
-    this->reference_velocities(0,k) = 0.0;
-    else
-    this->reference_velocities(0,k) = desired_velocity;
-  }
-  this->reference_points = casadi::DM::ones(2, length_prediction_horizon + 1);
-  for(int k=0; k<(length_prediction_horizon+1); k++){
-    reference_points(0,k) = this->reference_poses_as_path.poses[k].pose.position.x;
-    reference_points(1,k) = this->reference_poses_as_path.poses[k].pose.position.y;
-  }
+  this->reference_velocities = get_reference_velocities();
+
+  // TODO: maybe consider a deceleration phase (e.g with max acceleration) before the goal pose while generating the reference poses and velocities.
+  //       Then the calculation of poses and velocities would have to be done together.
+
+  // TODO: suggestion to restructure this class:
+  //       Call constructor while initialization of the controller and give it pointers to parameters (e.g. length_prediction_horizon, mpc_cycle_time, desired_velocity).
+  //       In every cycle, you would then just call references.update() instead of generating a new object every cycle
 }
 
 
@@ -112,6 +108,12 @@ nav_msgs::msg::Path ReferencesToMPC::get_reference_poses_from_global_plan(
     referencePoses.poses.push_back(global_plan_in_planning_frame.poses[planLength-1]);
     this->goal_pose_should_be_reached_at_given_step.push_back(true);
   }
+  // convert to casadi::DM as well
+  this->reference_points = casadi::DM::ones(2, this->length_prediction_horizon + 1);
+  for(int k=0; k<(this->length_prediction_horizon+1); k++){
+    this->reference_points(0,k) = referencePoses.poses[k].pose.position.x;
+    this->reference_points(1,k) = referencePoses.poses[k].pose.position.y;
+  }
   return referencePoses;
 }
 
@@ -123,7 +125,7 @@ casadi::DM ReferencesToMPC::get_reference_heading_angles(){
   for(int i=0; i<this->reference_poses_as_path.poses.size(); i++){
     if(this->goal_pose_should_be_reached_at_given_step[i]){
       // If 'i' corresponds to a point, where we plan to have reached the final goal-pose already, the corresponding referencePose already has a more meaningful orientation. Just keep it!
-      reference_heading_angles(0,i) = get_heading_angle(this->reference_poses_as_path.poses[i]);
+      reference_heading_angles(0,i) = iic::get_heading_angle(this->reference_poses_as_path.poses[i]);
       continue;
     }
     geometry_msgs::msg::Point previous_point;
@@ -136,13 +138,24 @@ casadi::DM ReferencesToMPC::get_reference_heading_angles(){
       next_point = this->reference_poses_as_path.poses[i+1].pose.position;
     else
       next_point = this->reference_poses_as_path.poses.back().pose.position;
-    geometry_msgs::msg::Vector3 direction_vec = get_vector_from_point_to_point(previous_point, next_point);
-    double reference_heading_angle = get_angle_of_vector(direction_vec);
+    geometry_msgs::msg::Vector3 direction_vec = iic::get_vector_from_point_to_point(previous_point, next_point);
+    double reference_heading_angle = iic::get_angle_of_vector(direction_vec);
     reference_heading_angles(0,i) = reference_heading_angle;
-    this->reference_poses_as_path.poses[i].pose.orientation = heading_angle_to_quaternion(reference_heading_angle);
+    this->reference_poses_as_path.poses[i].pose.orientation = iic::heading_angle_to_quaternion(reference_heading_angle);
   }
   return reference_heading_angles;
 }
 
+
+casadi::DM ReferencesToMPC::get_reference_velocities(){
+  casadi::DM velocities = casadi::DM::ones(1, this->length_prediction_horizon + 1);
+  for(int k=0; k<(this->length_prediction_horizon+1); k++){
+    if(goal_pose_should_be_reached_at_given_step[k])
+      velocities(0,k) = 0.0;
+    else
+      velocities(0,k) = this->desired_velocity;
+  }
+  return velocities;
+}
 
 } // namespace iic
