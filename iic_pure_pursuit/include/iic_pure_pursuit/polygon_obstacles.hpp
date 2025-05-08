@@ -18,27 +18,30 @@ namespace iic{
 class PolygonObstacles{
 public:
 PolygonObstacles(
-  std::shared_ptr<costmap_converter::CostmapToPolygonsDBSMCCH> costmap_converter,
-  rclcpp::Node::SharedPtr costmap_converter_node,
+  std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_node,
   const double min_inner_polygon_angle,
   const int max_number_obstacles,
   const int max_number_verteces_per_obstacles,
-  const std::string frame_id_
+  const std::string node_namespace
 //   const double minimum_distance_between_vertices // taken from costmap_converter_node in every cycle
 );
 
 // settings
-std::shared_ptr<costmap_converter::CostmapToPolygonsDBSMCCH> costmap_converter;
-rclcpp::Node::SharedPtr costmap_converter_node;
 const double min_inner_polygon_angle;
 const int max_number_obstacles;
 const int max_number_verteces_per_obstacles;
-const std::string frame_id_;
+std::string frame_id;
 
 // results
 casadi::DM obstacles_are_on;
 casadi::DM edges_are_on;
 casadi::DM obstacles_inequality_matrix;
+
+
+std::shared_ptr<costmap_converter::CostmapToPolygonsDBSMCCH> costmap_converter;
+rclcpp::Node::SharedPtr costmap_converter_node;
+nav2_costmap_2d::Costmap2D* costmap;
+std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_node;
 
 void update(const geometry_msgs::msg::PoseStamped & pose_in_planning_frame, const double min_distance_to_polygons);
 

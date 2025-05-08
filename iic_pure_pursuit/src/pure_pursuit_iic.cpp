@@ -74,7 +74,7 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
 
 
   double min_angle = 80.0 * M_PI/180.0 ; // TODO: make parameter
-  this->polygon_obstacles = std::make_shared<iic::PolygonObstacles>(costmap_converter_, intra_proc_node, min_angle, this->params.max_number_obstacles, this->params.max_number_verteces_per_obstacles, frame_id_);
+  this->polygon_obstacles = std::make_shared<iic::PolygonObstacles>(this->costmap_ros, min_angle, this->params.max_number_obstacles, this->params.max_number_verteces_per_obstacles, node->get_namespace());
 }
 
 void PurePursuitIIC::cleanup(){
