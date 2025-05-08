@@ -138,7 +138,7 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   costmap_converter_msgs::msg::ObstacleArrayMsg obstacles = *(costmap_converter_->getObstacles());
   // obstacles.obstacles.clear(); // TODO: for degub only --------------------------------------------------------------------------------------------------
   // add_test_polygon(obstacles); // TODO: for degub only --------------------------------------------------------------------------------------------------
-  marker_pub_->publish(obstacleArrayMsg_to_Marker(frame_id_, obstacles));
+  // marker_pub_->publish(obstacleArrayMsg_to_Marker(frame_id_, obstacles));
   double minimum_distance_between_vertices = intra_proc_node->get_parameter("PolygonDBSMCCH.convex_hull_min_pt_separation").as_double();
   minimum_distance_between_vertices = std::max<double>(minimum_distance_between_vertices, 0.02); // define a minimum even if the parameter is defined as 0.0
   expressAllObstaclesAsPolygons(obstacles, minimum_distance_between_vertices);
@@ -148,17 +148,26 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   sort_obstacles_by_distance(obstacles, pose_in_planning_frame); // for later priotisising the close obstacles, if the number of considered obstacles is limited
   double min_distance_to_polygon = iic::get_conservative_min_distance_to_obstacles(costmap_ros);
   auto expanded_obstacles = getExpandedObstacles(obstacles, min_distance_to_polygon);
-  auto expanded_obstacles_as_marker = obstacleArrayMsg_to_Marker(frame_id_, expanded_obstacles);
-  expanded_obstacles_as_marker.color.r = 1.0;
-  expanded_obstacles_as_marker.color.g = 0.0;
-  expanded_obstacles_as_marker.color.b = 0.0;
-  marker_pub_expanded_obstacles->publish(expanded_obstacles_as_marker);
+  // auto expanded_obstacles_as_marker = obstacleArrayMsg_to_Marker(frame_id_, expanded_obstacles);
+  // expanded_obstacles_as_marker.color.r = 1.0;
+  // expanded_obstacles_as_marker.color.g = 0.0;
+  // expanded_obstacles_as_marker.color.b = 0.0;
+  // marker_pub_expanded_obstacles->publish(expanded_obstacles_as_marker);
   casadi::DM obstacles_are_on = casadi::DM::zeros(this->params.max_number_obstacles);
   casadi::DM edges_are_on = casadi::DM::zeros(this->params.max_number_obstacles, this->params.max_number_verteces_per_obstacles);
   casadi::DM obstacles_inequality_matrix = get_obstacles_inequality_matrix(expanded_obstacles, obstacles_are_on, edges_are_on);
   norm_obstacles_inequality_matrix(obstacles_inequality_matrix, edges_are_on);
 
+
+
   this->polygon_obstacles->update(pose_in_planning_frame, min_distance_to_polygon);
+  marker_pub_->publish(polygon_obstacles->obstacleArrayMsg_to_Marker(frame_id_, polygon_obstacles->unprocessed_polygons));
+  auto expanded_obstacles_as_marker_test = polygon_obstacles->obstacleArrayMsg_to_Marker(frame_id_, polygon_obstacles->processed_polygons);
+  expanded_obstacles_as_marker_test.color.r = 1.0;
+  expanded_obstacles_as_marker_test.color.g = 0.0;
+  expanded_obstacles_as_marker_test.color.b = 0.0;
+  marker_pub_expanded_obstacles->publish(expanded_obstacles_as_marker_test);
+
 
 
   // solve MPC problem

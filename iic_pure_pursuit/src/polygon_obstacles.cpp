@@ -39,6 +39,28 @@ PolygonObstacles::PolygonObstacles(
 
 void PolygonObstacles::update(const geometry_msgs::msg::PoseStamped & pose_in_planning_frame, const double min_distance_to_polygons){
   // TODO
+  this->unprocessed_polygons = *(this->costmap_converter->getObstacles());
+  // obstacles.obstacles.clear(); // TODO: for degub only --------------------------------------------------------------------------------------------------
+  // add_test_polygon(obstacles); // TODO: for degub only --------------------------------------------------------------------------------------------------
+//   marker_pub_->publish(obstacleArrayMsg_to_Marker(frame_id_, obstacles));
+  double minimum_distance_between_vertices = this->costmap_converter_node->get_parameter("PolygonDBSMCCH.convex_hull_min_pt_separation").as_double();
+  minimum_distance_between_vertices = std::max<double>(minimum_distance_between_vertices, 0.02); // define a minimum even if the parameter is defined as 0.0
+  this->processed_polygons = this->unprocessed_polygons;
+  expressAllObstaclesAsPolygons(this->processed_polygons, minimum_distance_between_vertices);
+  removeSmallAnglesInPolygons(this->processed_polygons, minimum_distance_between_vertices);
+  // all is done assuming that the vertices go counterclockwise around the polygon
+  sort_obstacles_by_distance(this->processed_polygons, pose_in_planning_frame); // for later priotisising the close obstacles, if the number of considered obstacles is limited
+  double min_distance_to_polygon = iic::get_conservative_min_distance_to_obstacles(this->costmap_node);
+  this->processed_polygons = getExpandedObstacles(this->processed_polygons, min_distance_to_polygon);
+//   auto expanded_obstacles_as_marker = obstacleArrayMsg_to_Marker(frame_id_, expanded_obstacles);
+//   expanded_obstacles_as_marker.color.r = 1.0;
+//   expanded_obstacles_as_marker.color.g = 0.0;
+//   expanded_obstacles_as_marker.color.b = 0.0;
+//   marker_pub_expanded_obstacles->publish(expanded_obstacles_as_marker);
+  this->obstacles_are_on = casadi::DM::zeros(this->max_number_obstacles);
+  this->edges_are_on = casadi::DM::zeros(this->max_number_obstacles, this->max_number_verteces_per_obstacles);
+  this->obstacles_inequality_matrix = get_obstacles_inequality_matrix(this->processed_polygons);
+  norm_obstacles_inequality_matrix(this->obstacles_inequality_matrix);
 }
 
 
@@ -206,7 +228,7 @@ void PolygonObstacles::expressAllObstaclesAsPolygons(costmap_converter_msgs::msg
 }
 
 
-void PolygonObstacles::removeSmallAnglesInPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, double minimum_distance_between_vertices, double min_angle) const {
+void PolygonObstacles::removeSmallAnglesInPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, double minimum_distance_between_vertices) const {
   for(auto &obst : obstacles.obstacles){
     costmap_converter_msgs::msg::ObstacleMsg new_obst;
     new_obst.header = obst.header;
@@ -222,7 +244,7 @@ void PolygonObstacles::removeSmallAnglesInPolygons(costmap_converter_msgs::msg::
       geometry_msgs::msg::Vector3 vec_to_next_vertex = iic::get_normed_vector_from_point_to_point(vertex, next_vertex);
       double scalar_product = vec_to_previous_vertex.x * vec_to_next_vertex.x + vec_to_previous_vertex.y * vec_to_next_vertex.y;
       double angle = std::acos(scalar_product);
-      if(angle < min_angle){
+      if(angle < this->min_inner_polygon_angle){
         auto auxiliary_point = vertex;
         auxiliary_point.x += vec_to_previous_vertex.x + vec_to_next_vertex.x;
         auxiliary_point.y += vec_to_previous_vertex.y + vec_to_next_vertex.y;
@@ -265,18 +287,18 @@ double PolygonObstacles::shortest_distance(const costmap_converter_msgs::msg::Ob
 }
 
 
-casadi::DM PolygonObstacles::get_obstacles_inequality_matrix(const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, casadi::DM &obstacles_are_on, casadi::DM &edges_are_on) const{
+casadi::DM PolygonObstacles::get_obstacles_inequality_matrix(const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles){
   //assuming that the vertecex are given in counterlockwise order
   casadi::DM obstacles_inequality_matrix = casadi::DM::zeros(0, 3);
   int number_considered_obst = std::min<int>(this->max_number_obstacles, obstacles.obstacles.size());
   for(int index_obst=0; index_obst<number_considered_obst; index_obst++){
     const auto &obst = obstacles.obstacles[index_obst];
-    obstacles_are_on(index_obst) = 1.0;
+    this->obstacles_are_on(index_obst) = 1.0;
     casadi::DM A = casadi::DM::zeros(this->max_number_verteces_per_obstacles, 2); // some of the last may stay unused, but the dimension has to be always as defined in the MPC problem
     casadi::DM b = casadi::DM::zeros(this->max_number_verteces_per_obstacles, 1);
     int number_considered_verteces = std::min<int>(this->max_number_verteces_per_obstacles, obst.polygon.points.size());
     for(int index_vertex=0; index_vertex<number_considered_verteces; index_vertex++){
-      edges_are_on(index_obst, index_vertex) = 1.0;
+      this->edges_are_on(index_obst, index_vertex) = 1.0;
       auto vertex          = index_point_vector_with_wrap_around(obst.polygon.points, index_vertex);
       auto next_vertex     = index_point_vector_with_wrap_around(obst.polygon.points, index_vertex + 1);
       double dx = next_vertex.x - vertex.x;
@@ -299,11 +321,11 @@ casadi::DM PolygonObstacles::get_obstacles_inequality_matrix(const costmap_conve
 }
 
 
-void PolygonObstacles::norm_obstacles_inequality_matrix(casadi::DM &obstacles_inequality_matrix, const casadi::DM &edges_are_on) const{
+void PolygonObstacles::norm_obstacles_inequality_matrix(casadi::DM &obstacles_inequality_matrix) const{
   for(int index_obst=0; index_obst<this->max_number_obstacles; index_obst++){
     for(int index_edge=0; index_edge<this->max_number_verteces_per_obstacles; index_edge++){
       int index_row = index_obst*this->max_number_verteces_per_obstacles + index_edge;
-      bool edge_is_on = (double)edges_are_on(index_obst, index_edge) > 0.5;
+      bool edge_is_on = (double)this->edges_are_on(index_obst, index_edge) > 0.5;
       if(edge_is_on){
         double a1 = (double)obstacles_inequality_matrix(index_row, 0);
         double a2 = (double)obstacles_inequality_matrix(index_row, 1);
