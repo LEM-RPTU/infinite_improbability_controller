@@ -51,17 +51,19 @@ rclcpp_lifecycle::LifecycleNode::WeakPtr node;
 
 void update(const geometry_msgs::msg::PoseStamped & pose_in_planning_frame);
 
-visualization_msgs::msg::Marker obstacleArrayMsg_to_Marker(const std::string &frame_id, const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles);
+visualization_msgs::msg::Marker obstacleArrayMsg_to_Marker(const std::string &frame_id, const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles) const;
+visualization_msgs::msg::Marker get_unprocessed_polygons_as_marker() const;
+visualization_msgs::msg::Marker get_processed_polygons_as_marker() const;
 
 private:
 
-costmap_converter_msgs::msg::ObstacleArrayMsg getExpandedObstacles(const costmap_converter_msgs::msg::ObstacleArrayMsg &original_obstacles, double distance_to_shift_edges);
-void expressAllObstaclesAsPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, double minimum_distance_between_vertices) const;
-void removeSmallAnglesInPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, double minimum_distance_between_vertices) const;
-void sort_obstacles_by_distance(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, const geometry_msgs::msg::PoseStamped pose_in_map) const;
+void express_all_obstacles_as_polygons(double minimum_distance_between_vertices);
+void remove_small_angles_in_polygon(double minimum_distance_between_vertices);
+void sort_obstacles_by_distance(const geometry_msgs::msg::PoseStamped pose_in_map);
 double shortest_distance(const costmap_converter_msgs::msg::ObstacleMsg &obstacle, const geometry_msgs::msg::PoseStamped &pose_in_map) const;
-casadi::DM get_obstacles_inequality_matrix(const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles);
-void norm_obstacles_inequality_matrix(casadi::DM &obstacles_inequality_matrix) const;
+void shift_edges_of_polygons(double distance_to_shift_edges);
+void calculate_obstacles_inequality_matrix();
+void normalize_rows_of_obstacles_inequality_matrix();
 geometry_msgs::msg::Point32 index_point_vector_with_wrap_around(const std::vector<geometry_msgs::msg::Point32> &point_vec, int index) const;
 void add_test_polygon(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles) const;
 

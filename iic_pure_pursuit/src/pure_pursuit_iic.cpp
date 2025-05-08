@@ -125,13 +125,8 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
 
 
   this->polygon_obstacles->update(pose_in_planning_frame);
-  marker_pub_->publish(polygon_obstacles->obstacleArrayMsg_to_Marker(frame_id_, polygon_obstacles->unprocessed_polygons));
-  auto expanded_obstacles_as_marker_test = polygon_obstacles->obstacleArrayMsg_to_Marker(frame_id_, polygon_obstacles->processed_polygons);
-  expanded_obstacles_as_marker_test.color.r = 1.0;
-  expanded_obstacles_as_marker_test.color.g = 0.0;
-  expanded_obstacles_as_marker_test.color.b = 0.0;
-  marker_pub_expanded_obstacles->publish(expanded_obstacles_as_marker_test);
-
+  this->marker_pub_->publish(this->polygon_obstacles->get_unprocessed_polygons_as_marker());
+  this->marker_pub_expanded_obstacles->publish(this->polygon_obstacles->get_processed_polygons_as_marker());
 
 
   // solve MPC problem

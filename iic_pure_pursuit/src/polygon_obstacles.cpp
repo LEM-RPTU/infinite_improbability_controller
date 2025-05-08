@@ -36,29 +36,33 @@ PolygonObstacles::PolygonObstacles(
 
 
 void PolygonObstacles::update(const geometry_msgs::msg::PoseStamped & pose_in_planning_frame){
-  // TODO
+
+  // generating the unprocessed polygons
   this->unprocessed_polygons = *(this->costmap_converter->getObstacles());
-  // obstacles.obstacles.clear(); // TODO: for degub only --------------------------------------------------------------------------------------------------
-  // add_test_polygon(obstacles); // TODO: for degub only --------------------------------------------------------------------------------------------------
+
+  // For debugging only:
+  // obstacles.obstacles.clear();
+  // add_test_polygon(obstacles);
+
+  // preprocessing of poygons
+  // (all is done assuming that the vertices go counterclockwise around the polygon)
   double minimum_distance_between_vertices = this->costmap_converter_node->get_parameter("PolygonDBSMCCH.convex_hull_min_pt_separation").as_double();
   minimum_distance_between_vertices = std::max<double>(minimum_distance_between_vertices, 0.02); // define a minimum even if the parameter is defined as 0.0
   this->processed_polygons = this->unprocessed_polygons;
-  expressAllObstaclesAsPolygons(this->processed_polygons, minimum_distance_between_vertices);
-  removeSmallAnglesInPolygons(this->processed_polygons, minimum_distance_between_vertices);
-  // all is done assuming that the vertices go counterclockwise around the polygon
-  sort_obstacles_by_distance(this->processed_polygons, pose_in_planning_frame); // for later priotisising the close obstacles, if the number of considered obstacles is limited
+  express_all_obstacles_as_polygons(minimum_distance_between_vertices);
+  remove_small_angles_in_polygon(minimum_distance_between_vertices);
+  sort_obstacles_by_distance(pose_in_planning_frame); // for later priotisising the close obstacles, if the number of considered obstacles is limited
   double min_distance_to_polygon = iic::get_conservative_min_distance_to_obstacles(this->costmap_node);
-  this->processed_polygons = getExpandedObstacles(this->processed_polygons, min_distance_to_polygon);
-  this->obstacles_are_on = casadi::DM::zeros(this->max_number_obstacles);
-  this->edges_are_on = casadi::DM::zeros(this->max_number_obstacles, this->max_number_verteces_per_obstacles);
-  this->obstacles_inequality_matrix = get_obstacles_inequality_matrix(this->processed_polygons);
-  norm_obstacles_inequality_matrix(this->obstacles_inequality_matrix);
+  shift_edges_of_polygons(min_distance_to_polygon);
+  calculate_obstacles_inequality_matrix();
+  normalize_rows_of_obstacles_inequality_matrix();
 }
 
 
 visualization_msgs::msg::Marker PolygonObstacles::obstacleArrayMsg_to_Marker( // copied from standalone-node of costmap_converter
-    const std::string &frame_id,
-    const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles) {
+  const std::string &frame_id,
+  const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles) const
+{
   visualization_msgs::msg::Marker line_list;
   line_list.header.frame_id = frame_id;
   line_list.header.stamp = this->node.lock()->get_clock()->now();
@@ -103,64 +107,23 @@ visualization_msgs::msg::Marker PolygonObstacles::obstacleArrayMsg_to_Marker( //
 }
 
 
-costmap_converter_msgs::msg::ObstacleArrayMsg PolygonObstacles::getExpandedObstacles(const costmap_converter_msgs::msg::ObstacleArrayMsg &original_obstacles, double distance_to_shift_edges){costmap_converter_msgs::msg::ObstacleArrayMsg expanded_obstacles;
-  expanded_obstacles.header = original_obstacles.header;
-  for(const auto &obst : original_obstacles.obstacles){
-    auto original_polygon = obst.polygon;
-    int number_vertices = original_polygon.points.size();
-    if(number_vertices < 3){
-      RCLCPP_ERROR(*logger, "Got an circle or line (%i points) as an obstacle instead of a polygon. At this point in the code, this shouldn't happen any more", number_vertices);
-      continue;
-    }
-    costmap_converter_msgs::msg::ObstacleMsg expanded_obstacle;
-    expanded_obstacle.header = expanded_obstacle.header;
-    geometry_msgs::msg::Point32 vertex;
-    geometry_msgs::msg::Point32 previous_vertex;
-    geometry_msgs::msg::Point32 next_vertex;
-    for(int index_vertex=0; index_vertex<number_vertices; index_vertex++){
-      vertex          = index_point_vector_with_wrap_around(original_polygon.points, index_vertex);
-      previous_vertex = index_point_vector_with_wrap_around(original_polygon.points, index_vertex - 1);
-      next_vertex     = index_point_vector_with_wrap_around(original_polygon.points, index_vertex + 1);
-      geometry_msgs::msg::Vector3 vector_previous_to_this_vertex = iic::get_normed_vector_from_point_to_point(previous_vertex, vertex);
-      geometry_msgs::msg::Vector3 vector_next_to_this_vertex = iic::get_normed_vector_from_point_to_point(next_vertex, vertex);
-      double scalar_product = vector_previous_to_this_vertex.x * vector_next_to_this_vertex.x + vector_previous_to_this_vertex.y * vector_next_to_this_vertex.y;
-      double pi = 3.14159265359;
-      double shifting_distance = distance_to_shift_edges / cos(pi/2.0 - acos(scalar_product));
-      geometry_msgs::msg::Point32 shifted_vertex;
-      shifted_vertex.x = vertex.x + shifting_distance * vector_previous_to_this_vertex.x + shifting_distance * vector_next_to_this_vertex.x;
-      shifted_vertex.y = vertex.y + shifting_distance * vector_previous_to_this_vertex.y + shifting_distance * vector_next_to_this_vertex.y;
-      bool error = !std::isfinite(shifted_vertex.x) || !std::isfinite(shifted_vertex.y);
-      if(error){
-        RCLCPP_ERROR(*logger, "problem with %f %f \n\
-          at index %i out of %i \n\
-          vertex: %f %f \n\
-          previous_vertex: %f %f \n\
-          next_vertex: %f %f \n\
-          vector_previous_to_this_vertex: %f %f \n\
-          vector_next_to_this_vertex: %f %f \n\
-          scalar_product: %f \n Vertices:",
-          shifted_vertex.x, shifted_vertex.y,
-          index_vertex, number_vertices,
-          vertex.x, vertex.y,
-          previous_vertex.x, previous_vertex.y,
-          next_vertex.x, next_vertex.y,
-          vector_previous_to_this_vertex.x, vector_previous_to_this_vertex.y,
-          vector_next_to_this_vertex.x, vector_next_to_this_vertex.y,
-          scalar_product);
-        for(auto vertex : original_polygon.points)
-          RCLCPP_ERROR(*logger, "vertex: x: %f   y: %f", vertex.x, vertex.y);
-        continue;
-      }
-      expanded_obstacle.polygon.points.push_back(shifted_vertex);
-    }
-    expanded_obstacles.obstacles.push_back(expanded_obstacle);
-  }
-  return expanded_obstacles;
+visualization_msgs::msg::Marker PolygonObstacles::get_unprocessed_polygons_as_marker() const {
+  visualization_msgs::msg::Marker marker = obstacleArrayMsg_to_Marker(this->frame_id, this->unprocessed_polygons);
+  return marker;
 }
 
 
-void PolygonObstacles::expressAllObstaclesAsPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, double minimum_distance_between_vertices) const {
-  for(auto &obst : obstacles.obstacles){
+visualization_msgs::msg::Marker PolygonObstacles::get_processed_polygons_as_marker() const {
+  visualization_msgs::msg::Marker marker = obstacleArrayMsg_to_Marker(this->frame_id, this->processed_polygons);
+  marker.color.r = 1.0;
+  marker.color.g = 0.0;
+  marker.color.b = 0.0;
+  return marker;
+}
+
+
+void PolygonObstacles::express_all_obstacles_as_polygons(double minimum_distance_between_vertices) {
+  for(auto &obst : this->processed_polygons.obstacles){
     // typically costmap_converter repeats the first point at the end. I don't want that
     while(obst.polygon.points.size() > 1 && iic::euclidean_distance(obst.polygon.points.back(), obst.polygon.points[0]) < 0.5*minimum_distance_between_vertices)
       obst.polygon.points.pop_back();
@@ -215,8 +178,8 @@ void PolygonObstacles::expressAllObstaclesAsPolygons(costmap_converter_msgs::msg
 }
 
 
-void PolygonObstacles::removeSmallAnglesInPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, double minimum_distance_between_vertices) const {
-  for(auto &obst : obstacles.obstacles){
+void PolygonObstacles::remove_small_angles_in_polygon(double minimum_distance_between_vertices) {
+  for(auto &obst : this->processed_polygons.obstacles){
     costmap_converter_msgs::msg::ObstacleMsg new_obst;
     new_obst.header = obst.header;
     int number_vertices = obst.polygon.points.size();
@@ -256,12 +219,16 @@ void PolygonObstacles::removeSmallAnglesInPolygons(costmap_converter_msgs::msg::
 }
 
 
-void PolygonObstacles::sort_obstacles_by_distance(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, const geometry_msgs::msg::PoseStamped pose_in_planning_frame) const {
+void PolygonObstacles::sort_obstacles_by_distance(const geometry_msgs::msg::PoseStamped pose_in_planning_frame){
   // atribute `radius` is not needed any more. Temporarily store smallest distance in there for sorting
-  for(auto &obst : obstacles.obstacles)
+  for(auto &obst : this->processed_polygons.obstacles)
     obst.radius = shortest_distance(obst, pose_in_planning_frame);
-  std::sort(obstacles.obstacles.begin(), obstacles.obstacles.end(), [](costmap_converter_msgs::msg::ObstacleMsg obst_1, costmap_converter_msgs::msg::ObstacleMsg obst_2){return obst_1.radius < obst_2.radius;});
-  for(auto &obst : obstacles.obstacles)
+  std::sort(
+    this->processed_polygons.obstacles.begin(),
+    this->processed_polygons.obstacles.end(),
+    [](costmap_converter_msgs::msg::ObstacleMsg obst_1, costmap_converter_msgs::msg::ObstacleMsg obst_2){return obst_1.radius < obst_2.radius;}
+  );
+  for(auto &obst : this->processed_polygons.obstacles)
     obst.radius = 0.0;
 }
 
@@ -274,12 +241,84 @@ double PolygonObstacles::shortest_distance(const costmap_converter_msgs::msg::Ob
 }
 
 
-casadi::DM PolygonObstacles::get_obstacles_inequality_matrix(const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles){
+void PolygonObstacles::shift_edges_of_polygons(double distance_to_shift_edges){
+  costmap_converter_msgs::msg::ObstacleArrayMsg expanded_obstacles;
+  expanded_obstacles.header = this->processed_polygons.header;
+  for(const auto &obst : this->processed_polygons.obstacles){
+    auto original_polygon = obst.polygon;
+    int number_vertices = original_polygon.points.size();
+    if(number_vertices < 3){
+      RCLCPP_ERROR(*logger, "Got an circle or line (%i points) as an obstacle instead of a polygon. At this point in the code, this shouldn't happen any more", number_vertices);
+      continue;
+    }
+    costmap_converter_msgs::msg::ObstacleMsg expanded_obstacle;
+    expanded_obstacle.header = expanded_obstacle.header;
+    geometry_msgs::msg::Point32 vertex;
+    geometry_msgs::msg::Point32 previous_vertex;
+    geometry_msgs::msg::Point32 next_vertex;
+    for(int index_vertex=0; index_vertex<number_vertices; index_vertex++){
+      vertex          = index_point_vector_with_wrap_around(original_polygon.points, index_vertex);
+      previous_vertex = index_point_vector_with_wrap_around(original_polygon.points, index_vertex - 1);
+      next_vertex     = index_point_vector_with_wrap_around(original_polygon.points, index_vertex + 1);
+      geometry_msgs::msg::Vector3 vector_previous_to_this_vertex = iic::get_normed_vector_from_point_to_point(previous_vertex, vertex);
+      geometry_msgs::msg::Vector3 vector_next_to_this_vertex = iic::get_normed_vector_from_point_to_point(next_vertex, vertex);
+      double scalar_product = vector_previous_to_this_vertex.x * vector_next_to_this_vertex.x + vector_previous_to_this_vertex.y * vector_next_to_this_vertex.y;
+      double pi = 3.14159265359;
+      double shifting_distance = distance_to_shift_edges / cos(pi/2.0 - acos(scalar_product));
+      geometry_msgs::msg::Point32 shifted_vertex;
+      shifted_vertex.x = vertex.x + shifting_distance * vector_previous_to_this_vertex.x + shifting_distance * vector_next_to_this_vertex.x;
+      shifted_vertex.y = vertex.y + shifting_distance * vector_previous_to_this_vertex.y + shifting_distance * vector_next_to_this_vertex.y;
+      bool error = !std::isfinite(shifted_vertex.x) || !std::isfinite(shifted_vertex.y);
+      if(error){
+        RCLCPP_ERROR(*logger, "problem with %f %f \n\
+          at index %i out of %i \n\
+          vertex: %f %f \n\
+          previous_vertex: %f %f \n\
+          next_vertex: %f %f \n\
+          vector_previous_to_this_vertex: %f %f \n\
+          vector_next_to_this_vertex: %f %f \n\
+          scalar_product: %f \n Vertices:",
+          shifted_vertex.x, shifted_vertex.y,
+          index_vertex, number_vertices,
+          vertex.x, vertex.y,
+          previous_vertex.x, previous_vertex.y,
+          next_vertex.x, next_vertex.y,
+          vector_previous_to_this_vertex.x, vector_previous_to_this_vertex.y,
+          vector_next_to_this_vertex.x, vector_next_to_this_vertex.y,
+          scalar_product);
+        for(auto vertex : original_polygon.points)
+          RCLCPP_ERROR(*logger, "vertex: x: %f   y: %f", vertex.x, vertex.y);
+        continue;
+      }
+      expanded_obstacle.polygon.points.push_back(shifted_vertex);
+    }
+    expanded_obstacles.obstacles.push_back(expanded_obstacle);
+  }
+  this->processed_polygons = expanded_obstacles;
+}
+
+
+void PolygonObstacles::calculate_obstacles_inequality_matrix(){
   //assuming that the vertecex are given in counterlockwise order
-  casadi::DM obstacles_inequality_matrix = casadi::DM::zeros(0, 3);
-  int number_considered_obst = std::min<int>(this->max_number_obstacles, obstacles.obstacles.size());
+  /* the resulting structure of this->obstacles_inequality_matrix looks like
+   * ┌           ┐
+   * | A_1   b_1 |
+   * | A_2   b_2 |
+   * | ...   ... |
+   * | A_V   b_V |
+   * └           ┘
+   * i indicates the number of the obstacle. V = max_number_obstacles
+   * A_i is a matrix of size (max_number_verteces_per_obstacles, 2) and b_i is a vector of size (max_number_verteces_per_obstacles, 1).
+   * The set { x in R^2 | b_i - A_i * x > 0 } describes the inside on the polygon i. The inequality has to be undestood line by line and all of these lines have to be fulfilled for x being in the polygon.
+   * If the actual number of obstacles or the actual number of edges is smaller than the maximum, the remaining rows are filled with zeros.
+   * Whether a row of obstacles_inequality_matrix (corresponds to one edge) is used or just filled up with zeros is indicated by `obstacles_are_on(index_obst)` and `edges_are_on(index_obst, index_vertex)`.
+   */
+  this->obstacles_inequality_matrix = casadi::DM::zeros(0, 3);
+  this->obstacles_are_on = casadi::DM::zeros(this->max_number_obstacles);
+  this->edges_are_on = casadi::DM::zeros(this->max_number_obstacles, this->max_number_verteces_per_obstacles);
+  int number_considered_obst = std::min<int>(this->max_number_obstacles, this->processed_polygons.obstacles.size());
   for(int index_obst=0; index_obst<number_considered_obst; index_obst++){
-    const auto &obst = obstacles.obstacles[index_obst];
+    const auto &obst = this->processed_polygons.obstacles[index_obst];
     this->obstacles_are_on(index_obst) = 1.0;
     casadi::DM A = casadi::DM::zeros(this->max_number_verteces_per_obstacles, 2); // some of the last may stay unused, but the dimension has to be always as defined in the MPC problem
     casadi::DM b = casadi::DM::zeros(this->max_number_verteces_per_obstacles, 1);
@@ -296,29 +335,28 @@ casadi::DM PolygonObstacles::get_obstacles_inequality_matrix(const costmap_conve
       // the line from vertex to next_vertex is the border of the halfspace {p element R^2 | b - a * p > 0}, where a and b are the rows of the variables A and b. If these conditions for all the rows are fulfilled, p is in the obstacle/polygon.
     }
     auto A_and_b = casadi::DM::horzcat({A, b});
-    obstacles_inequality_matrix = casadi::DM::vertcat({obstacles_inequality_matrix, A_and_b});
+    this->obstacles_inequality_matrix = casadi::DM::vertcat({this->obstacles_inequality_matrix, A_and_b});
   }
   // fill up the matrix to have the right dimension
-  int number_unused_obstacle_constraints = this->max_number_obstacles - obstacles.obstacles.size();
+  int number_unused_obstacle_constraints = this->max_number_obstacles - this->processed_polygons.obstacles.size();
   if(number_unused_obstacle_constraints > 0){
     casadi::DM zeros_to_correct_dimesion = casadi::DM::zeros(number_unused_obstacle_constraints*this->max_number_verteces_per_obstacles, 3);
-    obstacles_inequality_matrix = casadi::DM::vertcat({obstacles_inequality_matrix, zeros_to_correct_dimesion});
+    this->obstacles_inequality_matrix = casadi::DM::vertcat({this->obstacles_inequality_matrix, zeros_to_correct_dimesion});
   }
-  return obstacles_inequality_matrix;
 }
 
 
-void PolygonObstacles::norm_obstacles_inequality_matrix(casadi::DM &obstacles_inequality_matrix) const{
+void PolygonObstacles::normalize_rows_of_obstacles_inequality_matrix(){
   for(int index_obst=0; index_obst<this->max_number_obstacles; index_obst++){
     for(int index_edge=0; index_edge<this->max_number_verteces_per_obstacles; index_edge++){
       int index_row = index_obst*this->max_number_verteces_per_obstacles + index_edge;
       bool edge_is_on = (double)this->edges_are_on(index_obst, index_edge) > 0.5;
       if(edge_is_on){
-        double a1 = (double)obstacles_inequality_matrix(index_row, 0);
-        double a2 = (double)obstacles_inequality_matrix(index_row, 1);
+        double a1 = (double)this->obstacles_inequality_matrix(index_row, 0);
+        double a2 = (double)this->obstacles_inequality_matrix(index_row, 1);
         double a_abs = sqrt(pow(a1,2)+pow(a2,2));
         for(int index_col=0; index_col<3; index_col++)
-          obstacles_inequality_matrix(index_row, index_col) = obstacles_inequality_matrix(index_row, index_col) / a_abs;
+        this->obstacles_inequality_matrix(index_row, index_col) = this->obstacles_inequality_matrix(index_row, index_col) / a_abs;
       }
     }
   }
