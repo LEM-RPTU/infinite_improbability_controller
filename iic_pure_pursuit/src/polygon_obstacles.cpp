@@ -35,14 +35,11 @@ PolygonObstacles::PolygonObstacles(
 }
 
 
-
-
-void PolygonObstacles::update(const geometry_msgs::msg::PoseStamped & pose_in_planning_frame, const double min_distance_to_polygons){
+void PolygonObstacles::update(const geometry_msgs::msg::PoseStamped & pose_in_planning_frame){
   // TODO
   this->unprocessed_polygons = *(this->costmap_converter->getObstacles());
   // obstacles.obstacles.clear(); // TODO: for degub only --------------------------------------------------------------------------------------------------
   // add_test_polygon(obstacles); // TODO: for degub only --------------------------------------------------------------------------------------------------
-//   marker_pub_->publish(obstacleArrayMsg_to_Marker(frame_id_, obstacles));
   double minimum_distance_between_vertices = this->costmap_converter_node->get_parameter("PolygonDBSMCCH.convex_hull_min_pt_separation").as_double();
   minimum_distance_between_vertices = std::max<double>(minimum_distance_between_vertices, 0.02); // define a minimum even if the parameter is defined as 0.0
   this->processed_polygons = this->unprocessed_polygons;
@@ -52,21 +49,11 @@ void PolygonObstacles::update(const geometry_msgs::msg::PoseStamped & pose_in_pl
   sort_obstacles_by_distance(this->processed_polygons, pose_in_planning_frame); // for later priotisising the close obstacles, if the number of considered obstacles is limited
   double min_distance_to_polygon = iic::get_conservative_min_distance_to_obstacles(this->costmap_node);
   this->processed_polygons = getExpandedObstacles(this->processed_polygons, min_distance_to_polygon);
-//   auto expanded_obstacles_as_marker = obstacleArrayMsg_to_Marker(frame_id_, expanded_obstacles);
-//   expanded_obstacles_as_marker.color.r = 1.0;
-//   expanded_obstacles_as_marker.color.g = 0.0;
-//   expanded_obstacles_as_marker.color.b = 0.0;
-//   marker_pub_expanded_obstacles->publish(expanded_obstacles_as_marker);
   this->obstacles_are_on = casadi::DM::zeros(this->max_number_obstacles);
   this->edges_are_on = casadi::DM::zeros(this->max_number_obstacles, this->max_number_verteces_per_obstacles);
   this->obstacles_inequality_matrix = get_obstacles_inequality_matrix(this->processed_polygons);
   norm_obstacles_inequality_matrix(this->obstacles_inequality_matrix);
 }
-
-
-
-
-
 
 
 visualization_msgs::msg::Marker PolygonObstacles::obstacleArrayMsg_to_Marker( // copied from standalone-node of costmap_converter

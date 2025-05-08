@@ -49,7 +49,7 @@ std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_node;
 rclcpp::Logger* logger;
 rclcpp_lifecycle::LifecycleNode::WeakPtr node;
 
-void update(const geometry_msgs::msg::PoseStamped & pose_in_planning_frame, const double min_distance_to_polygons);
+void update(const geometry_msgs::msg::PoseStamped & pose_in_planning_frame);
 
 visualization_msgs::msg::Marker obstacleArrayMsg_to_Marker(const std::string &frame_id, const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles);
 

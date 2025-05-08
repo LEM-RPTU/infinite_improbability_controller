@@ -57,18 +57,7 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->input_since_last_cycle = casadi::DM::zeros(this->kinematic_info.input_dimension);
 
   // initializing costmap converter
-  std::string odom_topic = "odom"; // TODO: make parameter
-  double rate = 5.0; // TODO: make parameter (or multiple of controller frequency)
-  costmap_converter_ = std::make_shared<costmap_converter::CostmapToPolygonsDBSMCCH>();
-  intra_proc_node.reset(
-    new rclcpp::Node("costmap_converter", node->get_namespace(),
-    rclcpp::NodeOptions()));
-  costmap_ = costmap_ros->getCostmap();
   frame_id_ = costmap_ros->getGlobalFrameID();
-  costmap_converter_->setOdomTopic(odom_topic);
-  costmap_converter_->initialize(intra_proc_node);
-  costmap_converter_->setCostmap2D(costmap_);
-  costmap_converter_->startWorker(std::make_shared<rclcpp::Rate>(rate), costmap_, true);
   marker_pub_ = node->create_publisher<visualization_msgs::msg::Marker>("obstacles_as_polygons", 10);
   marker_pub_expanded_obstacles = node->create_publisher<visualization_msgs::msg::Marker>("expanded_obstacles_as_polygons", 10);
 
@@ -81,7 +70,7 @@ void PurePursuitIIC::cleanup(){
   RCLCPP_INFO(logger, "Cleaning up controller: %s of type nav2_iic::PurePursuitIIC", this->plugin_name.c_str());
   relevant_poses_of_global_plan_pub_.reset();
   computation_time_pub_.reset();
-  costmap_converter_->stopWorker();
+  this->polygon_obstacles->costmap_converter->stopWorker();
 }
 
 void PurePursuitIIC::activate(){
@@ -134,33 +123,8 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   casadi::DM weights_k = references.get_time_dependent_weights(this->waypoints_in_planning_frame, this->params.w_k_at_waypoints);
   iic::set_initial_heading_between_zero_and_two_pi(states_initial_guess, this->params.length_prediction_horizon); 
 
-  // detect obstacles as polygons
-  costmap_converter_msgs::msg::ObstacleArrayMsg obstacles = *(costmap_converter_->getObstacles());
-  // obstacles.obstacles.clear(); // TODO: for degub only --------------------------------------------------------------------------------------------------
-  // add_test_polygon(obstacles); // TODO: for degub only --------------------------------------------------------------------------------------------------
-  // marker_pub_->publish(obstacleArrayMsg_to_Marker(frame_id_, obstacles));
-  double minimum_distance_between_vertices = intra_proc_node->get_parameter("PolygonDBSMCCH.convex_hull_min_pt_separation").as_double();
-  minimum_distance_between_vertices = std::max<double>(minimum_distance_between_vertices, 0.02); // define a minimum even if the parameter is defined as 0.0
-  expressAllObstaclesAsPolygons(obstacles, minimum_distance_between_vertices);
-  double min_angle = 80.0 * M_PI/180.0 ; // TODO: make parameter
-  removeSmallAnglesInPolygons(obstacles, minimum_distance_between_vertices, min_angle);
-  // TODO: check whether the points go counterclockwise around the (convex) polygon. Otherwise invert the order.
-  sort_obstacles_by_distance(obstacles, pose_in_planning_frame); // for later priotisising the close obstacles, if the number of considered obstacles is limited
-  double min_distance_to_polygon = iic::get_conservative_min_distance_to_obstacles(costmap_ros);
-  auto expanded_obstacles = getExpandedObstacles(obstacles, min_distance_to_polygon);
-  // auto expanded_obstacles_as_marker = obstacleArrayMsg_to_Marker(frame_id_, expanded_obstacles);
-  // expanded_obstacles_as_marker.color.r = 1.0;
-  // expanded_obstacles_as_marker.color.g = 0.0;
-  // expanded_obstacles_as_marker.color.b = 0.0;
-  // marker_pub_expanded_obstacles->publish(expanded_obstacles_as_marker);
-  casadi::DM obstacles_are_on = casadi::DM::zeros(this->params.max_number_obstacles);
-  casadi::DM edges_are_on = casadi::DM::zeros(this->params.max_number_obstacles, this->params.max_number_verteces_per_obstacles);
-  casadi::DM obstacles_inequality_matrix = get_obstacles_inequality_matrix(expanded_obstacles, obstacles_are_on, edges_are_on);
-  norm_obstacles_inequality_matrix(obstacles_inequality_matrix, edges_are_on);
 
-
-
-  this->polygon_obstacles->update(pose_in_planning_frame, min_distance_to_polygon);
+  this->polygon_obstacles->update(pose_in_planning_frame);
   marker_pub_->publish(polygon_obstacles->obstacleArrayMsg_to_Marker(frame_id_, polygon_obstacles->unprocessed_polygons));
   auto expanded_obstacles_as_marker_test = polygon_obstacles->obstacleArrayMsg_to_Marker(frame_id_, polygon_obstacles->processed_polygons);
   expanded_obstacles_as_marker_test.color.r = 1.0;
@@ -171,7 +135,17 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
 
 
   // solve MPC problem
-  std::vector<casadi::DM> solver_inputs = {initial_state, references.reference_points, references.reference_velocities, states_initial_guess, control_inputs_initial_guess, weights_k, obstacles_inequality_matrix, obstacles_are_on, edges_are_on, references.reference_heading_angles};
+  std::vector<casadi::DM> solver_inputs = {
+    initial_state,
+    references.reference_points,
+    references.reference_velocities,
+    states_initial_guess,
+    control_inputs_initial_guess,
+    weights_k,
+    polygon_obstacles->obstacles_inequality_matrix,
+    polygon_obstacles->obstacles_are_on,
+    polygon_obstacles->edges_are_on,
+    references.reference_heading_angles};
   std::vector<casadi::DM> solver_outputs = {};
   mpcSolver_.call(solver_inputs, solver_outputs);
   casadi::DM optimal_control_inputs = solver_outputs[0];
@@ -252,303 +226,6 @@ void PurePursuitIIC::setSpeedLimit(const double & speed_limit, const bool & perc
 
 void PurePursuitIIC::store_waypoints(const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Request::SharedPtr request, const nav2_iic_interfaces::srv::GiveWaypointsToMpc::Response::SharedPtr response){
   this->waypoints = request->waypoints;
-}
-
-visualization_msgs::msg::Marker PurePursuitIIC::obstacleArrayMsg_to_Marker( // copied from standalone-node of costmap_converter
-    const std::string &frame_id,
-    const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles) {
-  visualization_msgs::msg::Marker line_list;
-  line_list.header.frame_id = frame_id;
-  line_list.header.stamp = this->node.lock()->get_clock()->now();
-  line_list.ns = "Polygons";
-  line_list.action = visualization_msgs::msg::Marker::ADD;
-  line_list.pose.orientation.w = 1.0;
-
-  line_list.id = 0;
-  line_list.type = visualization_msgs::msg::Marker::LINE_LIST;
-
-  line_list.scale.x = 0.1;
-  line_list.color.g = 0.7;
-  line_list.color.a = 1.0;
-
-  for (const auto &obstacle : obstacles.obstacles) {
-    for (int j = 0; j < (int)obstacle.polygon.points.size() - 1; ++j) {
-      geometry_msgs::msg::Point line_start;
-      line_start.x = obstacle.polygon.points[j].x;
-      line_start.y = obstacle.polygon.points[j].y;
-      line_list.points.push_back(line_start);
-      geometry_msgs::msg::Point line_end;
-      line_end.x = obstacle.polygon.points[j + 1].x;
-      line_end.y = obstacle.polygon.points[j + 1].y;
-      line_list.points.push_back(line_end);
-    }
-    // close loop for current polygon
-    if (!obstacle.polygon.points.empty() &&
-        obstacle.polygon.points.size() != 2) {
-      geometry_msgs::msg::Point line_start;
-      line_start.x = obstacle.polygon.points.back().x;
-      line_start.y = obstacle.polygon.points.back().y;
-      line_list.points.push_back(line_start);
-      if (line_list.points.size() % 2 != 0) {
-        geometry_msgs::msg::Point line_end;
-        line_end.x = obstacle.polygon.points.front().x;
-        line_end.y = obstacle.polygon.points.front().y;
-        line_list.points.push_back(line_end);
-      }
-    }
-  }
-  return line_list;
-}
-
-
-costmap_converter_msgs::msg::ObstacleArrayMsg PurePursuitIIC::getExpandedObstacles(const costmap_converter_msgs::msg::ObstacleArrayMsg &original_obstacles, double distance_to_shift_edges){costmap_converter_msgs::msg::ObstacleArrayMsg expanded_obstacles;
-  expanded_obstacles.header = original_obstacles.header;
-  for(const auto &obst : original_obstacles.obstacles){
-    auto original_polygon = obst.polygon;
-    int number_vertices = original_polygon.points.size();
-    if(number_vertices < 3){
-      RCLCPP_ERROR(logger, "Got an circle or line (%i points) as an obstacle instead of a polygon. At this point in the code, this shouldn't happen any more", number_vertices);
-      continue;
-    }
-    costmap_converter_msgs::msg::ObstacleMsg expanded_obstacle;
-    expanded_obstacle.header = expanded_obstacle.header;
-    geometry_msgs::msg::Point32 vertex;
-    geometry_msgs::msg::Point32 previous_vertex;
-    geometry_msgs::msg::Point32 next_vertex;
-    for(int index_vertex=0; index_vertex<number_vertices; index_vertex++){
-      vertex          = index_point_vector_with_wrap_around(original_polygon.points, index_vertex);
-      previous_vertex = index_point_vector_with_wrap_around(original_polygon.points, index_vertex - 1);
-      next_vertex     = index_point_vector_with_wrap_around(original_polygon.points, index_vertex + 1);
-      geometry_msgs::msg::Vector3 vector_previous_to_this_vertex = iic::get_normed_vector_from_point_to_point(previous_vertex, vertex);
-      geometry_msgs::msg::Vector3 vector_next_to_this_vertex = iic::get_normed_vector_from_point_to_point(next_vertex, vertex);
-      double scalar_product = vector_previous_to_this_vertex.x * vector_next_to_this_vertex.x + vector_previous_to_this_vertex.y * vector_next_to_this_vertex.y;
-      double pi = 3.14159265359;
-      double shifting_distance = distance_to_shift_edges / cos(pi/2.0 - acos(scalar_product));
-      geometry_msgs::msg::Point32 shifted_vertex;
-      shifted_vertex.x = vertex.x + shifting_distance * vector_previous_to_this_vertex.x + shifting_distance * vector_next_to_this_vertex.x;
-      shifted_vertex.y = vertex.y + shifting_distance * vector_previous_to_this_vertex.y + shifting_distance * vector_next_to_this_vertex.y;
-      bool error = !std::isfinite(shifted_vertex.x) || !std::isfinite(shifted_vertex.y);
-      if(error){
-        RCLCPP_ERROR(logger, "problem with %f %f \n\
-          at index %i out of %i \n\
-          vertex: %f %f \n\
-          previous_vertex: %f %f \n\
-          next_vertex: %f %f \n\
-          vector_previous_to_this_vertex: %f %f \n\
-          vector_next_to_this_vertex: %f %f \n\
-          scalar_product: %f \n Vertices:",
-          shifted_vertex.x, shifted_vertex.y,
-          index_vertex, number_vertices,
-          vertex.x, vertex.y,
-          previous_vertex.x, previous_vertex.y,
-          next_vertex.x, next_vertex.y,
-          vector_previous_to_this_vertex.x, vector_previous_to_this_vertex.y,
-          vector_next_to_this_vertex.x, vector_next_to_this_vertex.y,
-          scalar_product);
-        for(auto vertex : original_polygon.points)
-          RCLCPP_ERROR(logger, "vertex: x: %f   y: %f", vertex.x, vertex.y);
-        continue;
-      }
-      expanded_obstacle.polygon.points.push_back(shifted_vertex);
-    }
-    expanded_obstacles.obstacles.push_back(expanded_obstacle);
-  }
-  return expanded_obstacles;
-}
-
-
-void PurePursuitIIC::expressAllObstaclesAsPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, double minimum_distance_between_vertices) const {
-  for(auto &obst : obstacles.obstacles){
-    // typically costmap_converter repeats the first point at the end. I don't want that
-    while(obst.polygon.points.size() > 1 && iic::euclidean_distance(obst.polygon.points.back(), obst.polygon.points[0]) < 0.5*minimum_distance_between_vertices)
-      obst.polygon.points.pop_back();
-    if(obst.polygon.points.size() == 1){ // Circle or Point (replaced by square)
-      double square_side_length = std::max(2.0*obst.radius, minimum_distance_between_vertices);
-      auto center = obst.polygon.points[0];
-      costmap_converter_msgs::msg::ObstacleMsg new_obst;
-      new_obst.header = obst.header;
-      geometry_msgs::msg::Point32 a;
-      a.x = center.x + square_side_length/2.0;
-      a.y = center.y + square_side_length/2.0;
-      new_obst.polygon.points.push_back(a);
-      a.x = center.x - square_side_length/2.0;
-      a.y = center.y + square_side_length/2.0;
-      new_obst.polygon.points.push_back(a);
-      a.x = center.x - square_side_length/2.0;
-      a.y = center.y - square_side_length/2.0;
-      new_obst.polygon.points.push_back(a);
-      a.x = center.x + square_side_length/2.0;
-      a.y = center.y - square_side_length/2.0;
-      new_obst.polygon.points.push_back(a);
-      obst = new_obst;
-    }else if(obst.polygon.points.size() == 2){ // Line
-      auto a = obst.polygon.points[0];
-      auto b = obst.polygon.points[1];
-      geometry_msgs::msg::Vector3 a_to_b = iic::get_normed_vector_from_point_to_point(a, b);
-      geometry_msgs::msg::Vector3 orthogonal_to_a_to_b;
-      orthogonal_to_a_to_b.x = a_to_b.y;
-      orthogonal_to_a_to_b.y = -a_to_b.x; // with this definition, it is always the original vector rotated clockwise by 90°
-      geometry_msgs::msg::Point32 a1;
-      a1.x = a.x - (minimum_distance_between_vertices/2.0) * orthogonal_to_a_to_b.x;
-      a1.y = a.y - (minimum_distance_between_vertices/2.0) * orthogonal_to_a_to_b.y;
-      geometry_msgs::msg::Point32 a2;
-      a2.x = a.x + (minimum_distance_between_vertices/2.0) * orthogonal_to_a_to_b.x;
-      a2.y = a.y + (minimum_distance_between_vertices/2.0) * orthogonal_to_a_to_b.y;
-      geometry_msgs::msg::Point32 b1;
-      b1.x = b.x - (minimum_distance_between_vertices/2.0) * orthogonal_to_a_to_b.x;
-      b1.y = b.y - (minimum_distance_between_vertices/2.0) * orthogonal_to_a_to_b.y;
-      geometry_msgs::msg::Point32 b2;
-      b2.x = b.x + (minimum_distance_between_vertices/2.0) * orthogonal_to_a_to_b.x;
-      b2.y = b.y + (minimum_distance_between_vertices/2.0) * orthogonal_to_a_to_b.y;
-      costmap_converter_msgs::msg::ObstacleMsg new_obst;
-      new_obst.header = obst.header;
-      new_obst.polygon.points.push_back(a1);
-      new_obst.polygon.points.push_back(a2);
-      new_obst.polygon.points.push_back(b2);
-      new_obst.polygon.points.push_back(b1);
-      obst = new_obst;
-    }
-    //TODO: check if all points of polygons are given in counterclockwise order. (e.g. by creating the halfspace based on first 2 points and checking whether the third is within.)
-  }
-}
-
-
-void PurePursuitIIC::removeSmallAnglesInPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, double minimum_distance_between_vertices, double min_angle) const {
-  for(auto &obst : obstacles.obstacles){
-    costmap_converter_msgs::msg::ObstacleMsg new_obst;
-    new_obst.header = obst.header;
-    int number_vertices = obst.polygon.points.size();
-    geometry_msgs::msg::Point32 vertex;
-    geometry_msgs::msg::Point32 previous_vertex;
-    geometry_msgs::msg::Point32 next_vertex;
-    for(int index_vertex=0; index_vertex<number_vertices; index_vertex++){
-      vertex          = index_point_vector_with_wrap_around(obst.polygon.points, index_vertex);
-      previous_vertex = index_point_vector_with_wrap_around(obst.polygon.points, index_vertex - 1);
-      next_vertex     = index_point_vector_with_wrap_around(obst.polygon.points, index_vertex + 1);
-      geometry_msgs::msg::Vector3 vec_to_previous_vertex = iic::get_normed_vector_from_point_to_point(vertex, previous_vertex);
-      geometry_msgs::msg::Vector3 vec_to_next_vertex = iic::get_normed_vector_from_point_to_point(vertex, next_vertex);
-      double scalar_product = vec_to_previous_vertex.x * vec_to_next_vertex.x + vec_to_previous_vertex.y * vec_to_next_vertex.y;
-      double angle = std::acos(scalar_product);
-      if(angle < min_angle){
-        auto auxiliary_point = vertex;
-        auxiliary_point.x += vec_to_previous_vertex.x + vec_to_next_vertex.x;
-        auxiliary_point.y += vec_to_previous_vertex.y + vec_to_next_vertex.y;
-        geometry_msgs::msg::Vector3 vec_to_auxiliary_point = iic::get_normed_vector_from_point_to_point(vertex, auxiliary_point);
-        geometry_msgs::msg::Vector3 orthogonal_vec;
-        orthogonal_vec.x = vec_to_auxiliary_point.y;
-        orthogonal_vec.y = -vec_to_auxiliary_point.x; // with this definition, it is always the original vector rotated clockwise by 90°
-        geometry_msgs::msg::Point32 new_vertex_1 = vertex;
-        geometry_msgs::msg::Point32 new_vertex_2 = vertex;
-        new_vertex_1.x -= (minimum_distance_between_vertices/2.0) * orthogonal_vec.x;
-        new_vertex_1.y -= (minimum_distance_between_vertices/2.0) * orthogonal_vec.y;
-        new_vertex_2.x += (minimum_distance_between_vertices/2.0) * orthogonal_vec.x;
-        new_vertex_2.y += (minimum_distance_between_vertices/2.0) * orthogonal_vec.y;
-        new_obst.polygon.points.push_back(new_vertex_1);
-        new_obst.polygon.points.push_back(new_vertex_2);
-      }else{
-        new_obst.polygon.points.push_back(vertex);
-      }
-    }
-    obst = new_obst;
-  }
-}
-
-
-void PurePursuitIIC::sort_obstacles_by_distance(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, const geometry_msgs::msg::PoseStamped pose_in_planning_frame) const {
-  // atribute `radius` is not needed any more. Temporarily store smallest distance in there for sorting
-  for(auto &obst : obstacles.obstacles)
-    obst.radius = shortest_distance(obst, pose_in_planning_frame);
-  std::sort(obstacles.obstacles.begin(), obstacles.obstacles.end(), [](costmap_converter_msgs::msg::ObstacleMsg obst_1, costmap_converter_msgs::msg::ObstacleMsg obst_2){return obst_1.radius < obst_2.radius;});
-  for(auto &obst : obstacles.obstacles)
-    obst.radius = 0.0;
-}
-
-
-double PurePursuitIIC::shortest_distance(const costmap_converter_msgs::msg::ObstacleMsg &obstacle, const geometry_msgs::msg::PoseStamped &pose_in_planning_frame) const {
-  double smallest_dist = iic::euclidean_distance(obstacle.polygon.points[0], pose_in_planning_frame.pose.position);
-  for(auto &vertex : obstacle.polygon.points)
-    smallest_dist = std::min(smallest_dist, iic::euclidean_distance(vertex, pose_in_planning_frame.pose.position));
-  return smallest_dist;
-}
-
-
-casadi::DM PurePursuitIIC::get_obstacles_inequality_matrix(const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, casadi::DM &obstacles_are_on, casadi::DM &edges_are_on) const{
-  //assuming that the vertecex are given in counterlockwise order
-  casadi::DM obstacles_inequality_matrix = casadi::DM::zeros(0, 3);
-  int number_considered_obst = std::min<int>(this->params.max_number_obstacles, obstacles.obstacles.size());
-  for(int index_obst=0; index_obst<number_considered_obst; index_obst++){
-    const auto &obst = obstacles.obstacles[index_obst];
-    obstacles_are_on(index_obst) = 1.0;
-    casadi::DM A = casadi::DM::zeros(this->params.max_number_verteces_per_obstacles, 2); // some of the last may stay unused, but the dimension has to be always as defined in the MPC problem
-    casadi::DM b = casadi::DM::zeros(this->params.max_number_verteces_per_obstacles, 1);
-    int number_considered_verteces = std::min<int>(this->params.max_number_verteces_per_obstacles, obst.polygon.points.size());
-    for(int index_vertex=0; index_vertex<number_considered_verteces; index_vertex++){
-      edges_are_on(index_obst, index_vertex) = 1.0;
-      auto vertex          = index_point_vector_with_wrap_around(obst.polygon.points, index_vertex);
-      auto next_vertex     = index_point_vector_with_wrap_around(obst.polygon.points, index_vertex + 1);
-      double dx = next_vertex.x - vertex.x;
-      double dy = next_vertex.y - vertex.y;
-      A(index_vertex, 0) = dy;
-      A(index_vertex, 1) = -dx;
-      b(index_vertex, 0) = vertex.x * dy - vertex.y * dx;
-      // the line from vertex to next_vertex is the border of the halfspace {p element R^2 | b - a * p > 0}, where a and b are the rows of the variables A and b. If these conditions for all the rows are fulfilled, p is in the obstacle/polygon.
-    }
-    auto A_and_b = casadi::DM::horzcat({A, b});
-    obstacles_inequality_matrix = casadi::DM::vertcat({obstacles_inequality_matrix, A_and_b});
-  }
-  // fill up the matrix to have the right dimension
-  int number_unused_obstacle_constraints = this->params.max_number_obstacles - obstacles.obstacles.size();
-  if(number_unused_obstacle_constraints > 0){
-    casadi::DM zeros_to_correct_dimesion = casadi::DM::zeros(number_unused_obstacle_constraints*this->params.max_number_verteces_per_obstacles, 3);
-    obstacles_inequality_matrix = casadi::DM::vertcat({obstacles_inequality_matrix, zeros_to_correct_dimesion});
-  }
-  return obstacles_inequality_matrix;
-}
-
-
-void PurePursuitIIC::norm_obstacles_inequality_matrix(casadi::DM &obstacles_inequality_matrix, const casadi::DM &edges_are_on) const{
-  for(int index_obst=0; index_obst<this->params.max_number_obstacles; index_obst++){
-    for(int index_edge=0; index_edge<this->params.max_number_verteces_per_obstacles; index_edge++){
-      int index_row = index_obst*this->params.max_number_verteces_per_obstacles + index_edge;
-      bool edge_is_on = (double)edges_are_on(index_obst, index_edge) > 0.5;
-      if(edge_is_on){
-        double a1 = (double)obstacles_inequality_matrix(index_row, 0);
-        double a2 = (double)obstacles_inequality_matrix(index_row, 1);
-        double a_abs = sqrt(pow(a1,2)+pow(a2,2));
-        for(int index_col=0; index_col<3; index_col++)
-          obstacles_inequality_matrix(index_row, index_col) = obstacles_inequality_matrix(index_row, index_col) / a_abs;
-      }
-    }
-  }
-}
-
-
-geometry_msgs::msg::Point32 PurePursuitIIC::index_point_vector_with_wrap_around(const std::vector<geometry_msgs::msg::Point32> &point_vec, int index) const{
-  while(index < 0)
-    index += point_vec.size();
-  while(index >= point_vec.size())
-    index -= point_vec.size();
-  return point_vec[index];
-}
-
-
-void PurePursuitIIC::add_test_polygon(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles) const{
-  costmap_converter_msgs::msg::ObstacleMsg test_obstacle;
-  test_obstacle.header.frame_id = "map";
-  test_obstacle.header.stamp = this->node.lock()->get_clock()->now();
-  geometry_msgs::msg::Point32 p1;
-  p1.x = -4.0;
-  p1.y = -2.0;
-  test_obstacle.polygon.points.push_back(p1);
-  geometry_msgs::msg::Point32 p2;
-  p2.x = -2.0;
-  p2.y = 5.0;
-  test_obstacle.polygon.points.push_back(p2);
-  geometry_msgs::msg::Point32 p3;
-  p3.x = -7.0;
-  p3.y = 4.0;
-  test_obstacle.polygon.points.push_back(p3);
-  obstacles.obstacles.push_back(test_obstacle);
 }
 
 

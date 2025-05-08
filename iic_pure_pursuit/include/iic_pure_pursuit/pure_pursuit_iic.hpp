@@ -71,6 +71,7 @@ protected:
 
   nav_msgs::msg::Path global_plan;
   nav_msgs::msg::Path global_plan_in_planning_frame;
+  std::string frame_id_;
 
   std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<nav_msgs::msg::Path>> relevant_poses_of_global_plan_pub_;
   std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<std_msgs::msg::Float64>> computation_time_pub_;
@@ -92,24 +93,10 @@ protected:
   casadi::Function kinematicModel_;
 
   // for costmap converter
-  rclcpp::Node::SharedPtr intra_proc_node;
-  nav2_costmap_2d::Costmap2D* costmap_;
-  std::string frame_id_;
-  std::shared_ptr<costmap_converter::CostmapToPolygonsDBSMCCH> costmap_converter_;
+  std::shared_ptr<iic::PolygonObstacles> polygon_obstacles;
   rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr marker_pub_;
   rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr marker_pub_expanded_obstacles;
-  visualization_msgs::msg::Marker obstacleArrayMsg_to_Marker(const std::string &frame_id, const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles);
-  costmap_converter_msgs::msg::ObstacleArrayMsg getExpandedObstacles(const costmap_converter_msgs::msg::ObstacleArrayMsg &original_obstacles, double distance_to_shift_edges);
-  void expressAllObstaclesAsPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, double minimum_distance_between_vertices) const;
-  void removeSmallAnglesInPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, double minimum_distance_between_vertices, double min_angle) const;
-  void sort_obstacles_by_distance(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, const geometry_msgs::msg::PoseStamped pose_in_map) const;
-  double shortest_distance(const costmap_converter_msgs::msg::ObstacleMsg &obstacle, const geometry_msgs::msg::PoseStamped &pose_in_map) const;
-  casadi::DM get_obstacles_inequality_matrix(const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, casadi::DM &obstacles_are_on, casadi::DM &edges_are_on) const;
-  void norm_obstacles_inequality_matrix(casadi::DM &obstacles_inequality_matrix, const casadi::DM &edges_are_on) const;
-  geometry_msgs::msg::Point32 index_point_vector_with_wrap_around(const std::vector<geometry_msgs::msg::Point32> &point_vec, int index) const;
-  void add_test_polygon(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles) const;
 
-  std::shared_ptr<iic::PolygonObstacles> polygon_obstacles;
 };
 
 }  // namespace nav2_iic
