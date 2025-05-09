@@ -3,8 +3,6 @@
 namespace iic{
 
 ReferencesToMPC::ReferencesToMPC(
-  const geometry_msgs::msg::PoseStamped & pose_in_planning_frame,
-  const nav_msgs::msg::Path & global_plan_in_planning_frame,
   const double desired_velocity,
   const double mpc_cycle_time,
   const int length_prediction_horizon
@@ -13,16 +11,16 @@ ReferencesToMPC::ReferencesToMPC(
   mpc_cycle_time(mpc_cycle_time),
   length_prediction_horizon(length_prediction_horizon)
 {
-  this->reference_poses_as_path = get_reference_poses_from_global_plan(pose_in_planning_frame, global_plan_in_planning_frame);
-  this->reference_heading_angles = get_reference_heading_angles();
-  this->reference_velocities = get_reference_velocities();
 
   // TODO: maybe consider a deceleration phase (e.g with max acceleration) before the goal pose while generating the reference poses and velocities.
   //       Then the calculation of poses and velocities would have to be done together.
+}
 
-  // TODO: suggestion to restructure this class:
-  //       Call constructor while initialization of the controller and give it pointers to parameters (e.g. length_prediction_horizon, mpc_cycle_time, desired_velocity).
-  //       In every cycle, you would then just call references.update() instead of generating a new object every cycle
+
+void ReferencesToMPC::update(const geometry_msgs::msg::PoseStamped & pose_in_planning_frame, const nav_msgs::msg::Path & global_plan_in_planning_frame){
+  this->reference_poses_as_path = get_reference_poses_from_global_plan(pose_in_planning_frame, global_plan_in_planning_frame);
+  this->reference_heading_angles = get_reference_heading_angles();
+  this->reference_velocities = get_reference_velocities();
 }
 
 
@@ -44,15 +42,15 @@ casadi::DM ReferencesToMPC::get_time_dependent_weights(const nav_msgs::msg::Path
       int index_closest = 0;
       double smallest_distance = nav2_util::geometry_utils::euclidean_distance(waypoint.pose, this->reference_poses_as_path.poses[0].pose);
       for(int i=search_start; i<=(this->length_prediction_horizon+1); i++){
-          double distance = nav2_util::geometry_utils::euclidean_distance(waypoint.pose, this->reference_poses_as_path.poses[i].pose);
-          if(distance < smallest_distance){
-              index_closest = i;
-              smallest_distance = distance;
-          }
+        double distance = nav2_util::geometry_utils::euclidean_distance(waypoint.pose, this->reference_poses_as_path.poses[i].pose);
+        if(distance < smallest_distance){
+          index_closest = i;
+          smallest_distance = distance;
+        }
       }
       bool waypoint_is_outside_of_prediction_horizon = smallest_distance > distance_between_reference_poses; 
       if(waypoint_is_outside_of_prediction_horizon){
-          break;
+        break;
       }
       weights_k(index_closest) = weights_k_at_waypoints;
       search_start = index_closest;

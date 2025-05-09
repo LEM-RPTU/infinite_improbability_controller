@@ -88,6 +88,7 @@ protected:
   rclcpp::Time time_at_end_of_last_cycle;
   casadi::DM state_at_end_of_last_cycle;
   casadi::DM input_since_last_cycle;
+  iic::ReferencesToMPC references {0.0, 0.0, 0};
 
   iic_pure_pursuit::ParameterHandler params;
   iic::KinematicInformation kinematic_info;

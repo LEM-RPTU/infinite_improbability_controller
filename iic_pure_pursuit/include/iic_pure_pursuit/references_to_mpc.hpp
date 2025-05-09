@@ -16,21 +16,28 @@ namespace iic{
 
 class ReferencesToMPC{
 public:
+  // ReferencesToMPC():desired_velocity(0.0),mpc_cycle_time(0.0),length_prediction_horizon(0){}; // TODO: remove this constructor when not needed any more
   ReferencesToMPC(
-    const geometry_msgs::msg::PoseStamped & pose_in_planning_frame,
-    const nav_msgs::msg::Path & global_plan_in_planning_frame,
     const double desired_velocity,
     const double mpc_cycle_time,
     const int length_prediction_horizon
   );
-  const double desired_velocity;
-  const double mpc_cycle_time;
-  const int length_prediction_horizon;
+
+  // parameters
+  double desired_velocity;
+  double mpc_cycle_time;
+  int length_prediction_horizon;
+
+  // results
   nav_msgs::msg::Path reference_poses_as_path;
   casadi::DM reference_points;
   casadi::DM reference_heading_angles;
   casadi::DM reference_velocities;
   std::vector<bool> goal_pose_should_be_reached_at_given_step;
+
+
+  void update(const geometry_msgs::msg::PoseStamped & pose_in_planning_frame, const nav_msgs::msg::Path & global_plan_in_planning_frame);
+
 
  /**
   * @brief Get the time dependent weights object (important for navigate_through_poses)

@@ -56,6 +56,12 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->state_at_end_of_last_cycle = casadi::DM::zeros(this->kinematic_info.state_dimension);
   this->input_since_last_cycle = casadi::DM::zeros(this->kinematic_info.input_dimension);
 
+  this->references = iic::ReferencesToMPC(
+    this->params.desired_velocity,
+    this->params.mpc_cycle_time,
+    this->params.length_prediction_horizon
+  );
+
   // initializing costmap converter
   frame_id_ = costmap_ros->getGlobalFrameID();
   marker_pub_ = node->create_publisher<visualization_msgs::msg::Marker>("obstacles_as_polygons", 10);
@@ -112,15 +118,11 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
     this->params.compensate_computation_time,
     this->node
   );
-  iic::ReferencesToMPC references(
+  this->references.update(
     pose_in_planning_frame,
-    this->global_plan_in_planning_frame,
-    this->params.desired_velocity,
-    this->params.mpc_cycle_time,
-    this->params.length_prediction_horizon
-  );
-  this->relevant_poses_of_global_plan_pub_->publish(references.reference_poses_as_path);
-  casadi::DM weights_k = references.get_time_dependent_weights(this->waypoints_in_planning_frame, this->params.w_k_at_waypoints);
+    this->global_plan_in_planning_frame);
+  this->relevant_poses_of_global_plan_pub_->publish(this->references.reference_poses_as_path);
+  casadi::DM weights_k = this->references.get_time_dependent_weights(this->waypoints_in_planning_frame, this->params.w_k_at_waypoints);
   iic::set_initial_heading_between_zero_and_two_pi(states_initial_guess, this->params.length_prediction_horizon); 
 
 
@@ -132,15 +134,15 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   // solve MPC problem
   std::vector<casadi::DM> solver_inputs = {
     initial_state,
-    references.reference_points,
-    references.reference_velocities,
+    this->references.reference_points,
+    this->references.reference_velocities,
     states_initial_guess,
     control_inputs_initial_guess,
     weights_k,
     polygon_obstacles->obstacles_inequality_matrix,
     polygon_obstacles->obstacles_are_on,
     polygon_obstacles->edges_are_on,
-    references.reference_heading_angles};
+    this->references.reference_heading_angles};
   std::vector<casadi::DM> solver_outputs = {};
   mpcSolver_.call(solver_inputs, solver_outputs);
   casadi::DM optimal_control_inputs = solver_outputs[0];
