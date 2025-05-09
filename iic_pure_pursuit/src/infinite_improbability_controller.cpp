@@ -235,6 +235,13 @@ casadi::DM get_estimated_state_at_end_of_cycle(const casadi::DM & state_at_end_o
 }
 
 
+void adapt_pose_according_to_state(geometry_msgs::msg::Pose & pose, const casadi::DM & state, const iic::KinematicInformation & kinematic_info){
+  pose.position.x = static_cast<double>(state(kinematic_info.state_index.at("x")));
+  pose.position.y = static_cast<double>(state(kinematic_info.state_index.at("y")));
+  pose.orientation = iic::heading_angle_to_quaternion(static_cast<double>(state(kinematic_info.state_index.at("heading_angle"))));
+}
+
+
 casadi::Function load_casadi_function(std::string casadi_file_path){
   casadi::SX a = casadi::SX::sym("a");
   casadi::Function loadFunc("loadFunc", {a}, {10*a}); //an arbitrary function just to load another function

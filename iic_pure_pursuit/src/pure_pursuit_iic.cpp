@@ -118,6 +118,7 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
     this->params.compensate_computation_time,
     this->node
   );
+  iic::adapt_pose_according_to_state(pose_in_planning_frame.pose, initial_state, this->kinematic_info); // for calculating the reference poses and prioritising the obstacles, the pose corresponding to time step 0 (at end of cycle) is needed
   this->references.update(
     pose_in_planning_frame,
     this->global_plan_in_planning_frame);
