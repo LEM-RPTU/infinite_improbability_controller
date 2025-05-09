@@ -202,14 +202,14 @@ void simulate_backwards(const casadi::DM & current_state, const casadi::DM & con
 }
 
 
-void adapt_state_according_to_pose(casadi::DM & state, const geometry_msgs::msg::Pose & pose, const mpc_problem::KinematicInformation & kinematic_info){
+void adapt_state_according_to_pose(casadi::DM & state, const geometry_msgs::msg::Pose & pose, const iic::KinematicInformation & kinematic_info){
   state(kinematic_info.state_index.at("x")) = pose.position.x;
   state(kinematic_info.state_index.at("y")) = pose.position.y;
   state(kinematic_info.state_index.at("heading_angle")) = iic::get_heading_angle(pose);
 }
 
 
-casadi::DM get_estimated_state_at_end_of_cycle(const casadi::DM & state_at_end_of_last_cycle, const rclcpp::Time & time_at_end_of_last_cycle, const casadi::DM & input_since_last_cycle, const geometry_msgs::msg::PoseStamped & current_pose, const double mpc_cycle_time, const double expected_computation_time, const mpc_problem::KinematicInformation & kinematic_info, const casadi::Function & discrete_kinematic_model, const casadi::DM & kinematic_params, const bool compensate_computation_time, std::weak_ptr<rclcpp_lifecycle::LifecycleNode> controller_node){
+casadi::DM get_estimated_state_at_end_of_cycle(const casadi::DM & state_at_end_of_last_cycle, const rclcpp::Time & time_at_end_of_last_cycle, const casadi::DM & input_since_last_cycle, const geometry_msgs::msg::PoseStamped & current_pose, const double mpc_cycle_time, const double expected_computation_time, const iic::KinematicInformation & kinematic_info, const casadi::Function & discrete_kinematic_model, const casadi::DM & kinematic_params, const bool compensate_computation_time, std::weak_ptr<rclcpp_lifecycle::LifecycleNode> controller_node){
   casadi::DM initial_state;
   double time_since_end_of_last_cycle = (controller_node.lock()->get_clock()->now() - time_at_end_of_last_cycle).seconds();
   bool is_first_cycle_of_new_motion = time_since_end_of_last_cycle > 2.0*mpc_cycle_time;

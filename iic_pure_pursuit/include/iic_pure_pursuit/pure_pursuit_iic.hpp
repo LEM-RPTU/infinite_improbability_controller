@@ -39,6 +39,7 @@
 // local headers
 #include "iic_pure_pursuit/infinite_improbability_controller.hpp"
 #include "iic_pure_pursuit/mpc_problem.hpp"
+#include "iic_pure_pursuit/kinematic_info.hpp"
 #include "iic_pure_pursuit/references_to_mpc.hpp"
 #include "iic_pure_pursuit/polygon_obstacles.hpp"
 #include "iic_pure_pursuit/parameter_handler.hpp"
@@ -89,7 +90,7 @@ protected:
   casadi::DM input_since_last_cycle;
 
   iic_pure_pursuit::ParameterHandler params;
-  mpc_problem::KinematicInformation kinematic_info;
+  iic::KinematicInformation kinematic_info;
   casadi::Function mpcSolver_;
   casadi::Function kinematicModel_;
 
