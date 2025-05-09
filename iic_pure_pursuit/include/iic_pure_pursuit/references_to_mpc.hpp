@@ -8,7 +8,6 @@
 #include "casadi/casadi.hpp"
 #include "tf2_ros/tf2_ros/buffer.h"
 #include "nav2_costmap_2d/nav2_costmap_2d/costmap_2d_ros.hpp"
-#include "iic_pure_pursuit/mpc_problem.hpp"
 #include "iic_pure_pursuit/infinite_improbability_controller.hpp"
 
 
@@ -16,7 +15,6 @@ namespace iic{
 
 class ReferencesToMPC{
 public:
-  // ReferencesToMPC():desired_velocity(0.0),mpc_cycle_time(0.0),length_prediction_horizon(0){}; // TODO: remove this constructor when not needed any more
   ReferencesToMPC(
     const double desired_velocity,
     const double mpc_cycle_time,
@@ -50,7 +48,7 @@ public:
   * @param weights_k_at_waypoints factor by how much the weights should be increased at the waypoints
   * @return casadi::DM weights that depend on the discrete time. (as vector of length N+1)
   */
-  casadi::DM get_time_dependent_weights(const nav_msgs::msg::Path & waypoints_in_planning_frame, const double weights_k_at_waypoints);
+  casadi::DM get_time_dependent_weights(const nav_msgs::msg::Path & waypoints_in_planning_frame, const double weights_k_at_waypoints) const;
 
 
   /**

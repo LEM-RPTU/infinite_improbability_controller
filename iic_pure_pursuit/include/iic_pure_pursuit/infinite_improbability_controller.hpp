@@ -8,7 +8,6 @@
 #include "casadi/casadi.hpp"
 #include "tf2_ros/tf2_ros/buffer.h"
 #include "nav2_costmap_2d/nav2_costmap_2d/costmap_2d_ros.hpp"
-#include "iic_pure_pursuit/mpc_problem.hpp"
 #include "iic_pure_pursuit/kinematic_info.hpp"
 namespace iic{
 double get_heading_angle(geometry_msgs::msg::PoseStamped stamped_pose);

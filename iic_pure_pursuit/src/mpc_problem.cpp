@@ -3,41 +3,100 @@
 
 namespace iic{
 
+MPCproblem::MPCproblem(const iic_pure_pursuit::ParameterHandler & params, const iic::KinematicInformation & kinematic_info, const std::string & python_script_path, const casadi::Function & time_discrete_model, const rclcpp::Time & now, const std::filesystem::path & mpc_file_path){
 
-bool create_mpc_problem(iic_pure_pursuit::ParameterHandler mpc_params, std::string python_script_path){
+  this->kinematic_info = kinematic_info;
+  this->time_discrete_model = time_discrete_model;
+  this->params = params;
+
+  bool success_saving_mpc_problem = create_mpc_problem(params, python_script_path);
+  if(success_saving_mpc_problem){
+    // RCLCPP_INFO(this->logger, "Successfully called %s to create MPC problem", script_path.string().c_str());
+    this->mpc_solver = iic::load_casadi_function(mpc_file_path.string());
+  }else{
+    // RCLCPP_FATAL(this->logger, "Could not create casadi function file saving to %s", script_path.string().c_str());
+    //TODO: node should shut down elegantly here, throw exception?
+  }
+
+  this->states_initial_guess = casadi::DM::zeros(this->kinematic_info.state_dimension, params.length_prediction_horizon+1);
+  this->control_inputs_initial_guess = casadi::DM::zeros(this->kinematic_info.input_dimension, params.length_prediction_horizon);
+  this->time_at_end_of_last_cycle = now - rclcpp::Duration(1000, 0); //initialize as if the last cycle was a long time ago
+  this->state_at_end_of_last_cycle = casadi::DM::zeros(this->kinematic_info.state_dimension);
+  this->input_since_last_cycle = casadi::DM::zeros(this->kinematic_info.input_dimension);
+}
+
+
+geometry_msgs::msg::TwistStamped MPCproblem::solve(nav_msgs::msg::Path & waypoints_in_planning_frame, const casadi::DM & initial_state, const iic::ReferencesToMPC & references, const iic::PolygonObstacles & polygon_obstacles){
+  std::vector<casadi::DM> solver_inputs = {
+    initial_state,
+    references.reference_points,
+    references.reference_velocities,
+    states_initial_guess,
+    control_inputs_initial_guess,
+    references.get_time_dependent_weights(waypoints_in_planning_frame, params.w_k_at_waypoints),
+    polygon_obstacles.obstacles_inequality_matrix,
+    polygon_obstacles.obstacles_are_on,
+    polygon_obstacles.edges_are_on,
+    references.reference_heading_angles};
+  std::vector<casadi::DM> solver_outputs = {};
+  this->mpc_solver.call(solver_inputs, solver_outputs);
+  casadi::DM optimal_control_inputs = solver_outputs[0];
+  casadi::DM optimal_states = solver_outputs[1];
+  casadi::DM next_states_initial_guess = solver_outputs[2];
+  casadi::DM next_control_inputs_initial_guess = solver_outputs[3];
+  double optimal_vel_linear_for_k_1  = (double)optimal_states(this->kinematic_info.state_index["linear_velocity"], 1);
+  double optimal_vel_angular_for_k_1 = (double)optimal_states(this->kinematic_info.state_index["angular_velocity"], 1);
+  geometry_msgs::msg::TwistStamped cmd_vel;
+  cmd_vel.twist.linear.x = optimal_vel_linear_for_k_1;
+  cmd_vel.twist.angular.z = optimal_vel_angular_for_k_1;
+
+  // prepare for next cycle
+  states_initial_guess = next_states_initial_guess;
+  control_inputs_initial_guess = next_control_inputs_initial_guess;
+  this->state_at_end_of_last_cycle = initial_state;
+  for(int i=0; i<this->kinematic_info.input_dimension; i++){
+    this->input_since_last_cycle(i) = optimal_control_inputs(i,0);
+  }
+  
+  return cmd_vel;
+}
+
+
+
+bool create_mpc_problem(iic_pure_pursuit::ParameterHandler params, std::string python_script_path){
   std::string python_args = "";
-  if(mpc_params.use_rk4){
+  if(params.use_rk4){
     python_args += " --use_rk4";
   }
   else{
     // default is euler-method
   } 
-  if(mpc_params.use_max_cpu_time){
+  if(params.use_max_cpu_time){
     //see https://coin-or.github.io/Ipopt/OPTIONS.html max_cpu_time
     python_args += " --use_max_cpu_time";
   }else{
     // 
   }
-  python_args += " --mpc_cycle_time " + iic::num_2_str(mpc_params.mpc_cycle_time);
-  python_args += " --length_prediction_horizon " + iic::num_2_str(mpc_params.length_prediction_horizon);
-  python_args += " --state_const_tolerance " + iic::num_2_str(mpc_params.state_const_tolerance);
-  python_args += " --max_linear_velocity " + iic::num_2_str(mpc_params.max_linear_velocity);
-  python_args += " --max_angular_velocity " + iic::num_2_str(mpc_params.max_angular_velocity);
-  python_args += " --max_linear_acceleration " + iic::num_2_str(mpc_params.max_linear_acceleration);
-  python_args += " --max_angular_acceleration " + iic::num_2_str(mpc_params.max_angular_acceleration);
-  python_args += " --w_pos " + iic::num_2_str(mpc_params.w_pos);
-  python_args += " --w_heading " + iic::num_2_str(mpc_params.w_heading);
-  python_args += " --w_lin_vel " + iic::num_2_str(mpc_params.w_lin_vel);
-  python_args += " --w_lin_acc " + iic::num_2_str(mpc_params.w_lin_acc);
-  python_args += " --w_ang_acc " + iic::num_2_str(mpc_params.w_ang_acc);
-  python_args += " --w_radius " + iic::num_2_str(mpc_params.w_radius);
-  python_args += " --w_avoid_getting_stuck " + iic::num_2_str(mpc_params.w_avoid_getting_stuck);
-  python_args += " --w_slag_static_obstacles " + iic::num_2_str(mpc_params.w_slag_static_obstacles);
-  python_args += " --mpc_file_name " + mpc_params.mpc_file_name;
-  python_args += " --kinematic_file_name " + mpc_params.kinematic_file_name;
-  python_args += " --max_number_obstacles " + iic::num_2_str(mpc_params.max_number_obstacles);
-  python_args += " --max_number_verteces_per_obstacles " + iic::num_2_str(mpc_params.max_number_verteces_per_obstacles);
-  python_args += " --sigmoid_scaling_const " + iic::num_2_str(mpc_params.sigmoid_scaling_const);
+  python_args += " --mpc_cycle_time " + iic::num_2_str(params.mpc_cycle_time);
+  python_args += " --length_prediction_horizon " + iic::num_2_str(params.length_prediction_horizon);
+  python_args += " --state_const_tolerance " + iic::num_2_str(params.state_const_tolerance);
+  python_args += " --max_linear_velocity " + iic::num_2_str(params.max_linear_velocity);
+  python_args += " --max_angular_velocity " + iic::num_2_str(params.max_angular_velocity);
+  python_args += " --max_linear_acceleration " + iic::num_2_str(params.max_linear_acceleration);
+  python_args += " --max_angular_acceleration " + iic::num_2_str(params.max_angular_acceleration);
+  python_args += " --w_pos " + iic::num_2_str(params.w_pos);
+  python_args += " --w_heading " + iic::num_2_str(params.w_heading);
+  python_args += " --w_lin_vel " + iic::num_2_str(params.w_lin_vel);
+  python_args += " --w_lin_acc " + iic::num_2_str(params.w_lin_acc);
+  python_args += " --w_ang_acc " + iic::num_2_str(params.w_ang_acc);
+  python_args += " --w_radius " + iic::num_2_str(params.w_radius);
+  python_args += " --w_avoid_getting_stuck " + iic::num_2_str(params.w_avoid_getting_stuck);
+  python_args += " --w_slag_static_obstacles " + iic::num_2_str(params.w_slag_static_obstacles);
+  python_args += " --mpc_file_name " + params.mpc_file_name;
+  python_args += " --kinematic_file_name " + params.kinematic_file_name;
+  python_args += " --max_number_obstacles " + iic::num_2_str(params.max_number_obstacles);
+  python_args += " --max_number_verteces_per_obstacles " + iic::num_2_str(params.max_number_verteces_per_obstacles);
+  python_args += " --sigmoid_scaling_const " + iic::num_2_str(params.sigmoid_scaling_const);
   std::string python_file_with_arguments = python_script_path+python_args;
   int returnCode = system(("python3 "+python_file_with_arguments).c_str());
   if (returnCode != 0){

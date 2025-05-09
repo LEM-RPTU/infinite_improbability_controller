@@ -42,6 +42,21 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
     //TODO: node should shut down elegantly here, throw exception?
   }
 
+  /* How this should look in the end:
+   * - ParameterHandler Constructor:
+   *   - most of the parameters are declared and loaded (except kinematic_params).
+   *     This is needed to know which kinematics should be used (e.g. differential drive or ackermann).
+   * - KinematicInformation constructor:
+   *   - call a python script to create and export kinematic_info including kinematic_parameters and their default values
+   * - ParameterHandler declares ROS parameters for kinematic_params and loads them.
+   * - KinematicInformation calls python script for exporting the time_discrete_model
+   * - KinematicInformation loads time_discrete_model
+   * - MPCproblem constructor:
+   *   - initialize instances of PolygonObstacles and ReferenceToMPC which live inside it
+   *   - call python script to generate and export mpc_solver
+   *   - load mpc_solver from file
+   */
+
   // Creating Publishers and Services
   relevant_poses_of_global_plan_pub_ = node->create_publisher<nav_msgs::msg::Path>("relevant_poses_of_global_plan", 1);
   computation_time_pub_ = node->create_publisher<std_msgs::msg::Float64>("computation_time", 1);

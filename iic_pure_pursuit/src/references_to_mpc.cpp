@@ -24,7 +24,7 @@ void ReferencesToMPC::update(const geometry_msgs::msg::PoseStamped & pose_in_pla
 }
 
 
-casadi::DM ReferencesToMPC::get_time_dependent_weights(const nav_msgs::msg::Path & waypoints_in_planning_frame, const double weights_k_at_waypoints){
+casadi::DM ReferencesToMPC::get_time_dependent_weights(const nav_msgs::msg::Path & waypoints_in_planning_frame, const double weights_k_at_waypoints) const {
   casadi::DM weights_k = casadi::DM::ones(this->length_prediction_horizon + 1);
   bool navigating_through_waypoints = waypoints_in_planning_frame.poses.size() > 0;
   if(navigating_through_waypoints){
