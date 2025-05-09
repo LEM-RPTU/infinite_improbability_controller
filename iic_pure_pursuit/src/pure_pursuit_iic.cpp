@@ -32,8 +32,8 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   // load casadi_file file located in python_script_dir
   if(success_saving_mpc_problem){
     RCLCPP_INFO(this->logger, "Successfully called %s to create MPC problem", script_path.string().c_str());
-    this->mpcSolver_ = mpc_problem::load_casadi_function(mpc_file_path.string());
-    this->kinematicModel_ = mpc_problem::load_casadi_function(kinematic_file_path.string());
+    this->mpcSolver_ = iic::load_casadi_function(mpc_file_path.string());
+    this->kinematicModel_ = iic::load_casadi_function(kinematic_file_path.string());
     this->kinematic_info = mpc_problem::KinematicInformation();
     this->kinematic_info.load_from_config(kinematic_info_path.string());
     this->kinematic_info.check_for_necessary_entries(this->logger);

@@ -8,7 +8,6 @@
 #include "casadi/casadi.hpp"
 #include "tf2_ros/tf2_ros/buffer.h"
 #include "nav2_costmap_2d/nav2_costmap_2d/costmap_2d_ros.hpp"
-#include "iic_pure_pursuit/mpc_problem.hpp"
 #include "iic_pure_pursuit/infinite_improbability_controller.hpp"
 #include "costmap_converter/costmap_to_polygons.h"
 

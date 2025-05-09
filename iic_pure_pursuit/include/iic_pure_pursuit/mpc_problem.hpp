@@ -31,8 +31,6 @@ class KinematicInformation{
 };
 
 bool create_mpc_problem(iic_pure_pursuit::ParameterHandler mpc_params, std::string python_script_path);
-casadi::Function load_casadi_function(std::string casadi_file_path);
-std::string num_2_str(double num);
 } // namespace mpc_problem
 
 #endif // MPC_PROBLEM_HPP

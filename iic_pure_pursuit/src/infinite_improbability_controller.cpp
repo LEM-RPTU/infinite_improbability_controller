@@ -235,4 +235,18 @@ casadi::DM get_estimated_state_at_end_of_cycle(const casadi::DM & state_at_end_o
 }
 
 
+casadi::Function load_casadi_function(std::string casadi_file_path){
+  casadi::SX a = casadi::SX::sym("a");
+  casadi::Function loadFunc("loadFunc", {a}, {10*a}); //an arbitrary function just to load another function
+  return loadFunc.load(casadi_file_path);
+}
+
+
+std::string num_2_str(double num){
+  std::ostringstream oss;
+  oss << num;
+  return oss.str();
+}
+
+
 } // namespace iic

@@ -37,8 +37,8 @@
 // Costmap Converter
 #include "costmap_converter/costmap_to_polygons.h"
 // local headers
-#include "mpc_problem.hpp"
-#include "infinite_improbability_controller.hpp"
+#include "iic_pure_pursuit/infinite_improbability_controller.hpp"
+#include "iic_pure_pursuit/mpc_problem.hpp"
 #include "iic_pure_pursuit/references_to_mpc.hpp"
 #include "iic_pure_pursuit/polygon_obstacles.hpp"
 #include "iic_pure_pursuit/parameter_handler.hpp"
@@ -71,6 +71,8 @@ protected:
 
   nav_msgs::msg::Path global_plan;
   nav_msgs::msg::Path global_plan_in_planning_frame;
+  nav_msgs::msg::Path waypoints;
+  nav_msgs::msg::Path waypoints_in_planning_frame;
   std::string frame_id_;
 
   std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<nav_msgs::msg::Path>> relevant_poses_of_global_plan_pub_;
@@ -79,10 +81,9 @@ protected:
   rclcpp::Service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>::SharedPtr give_waypoints_to_mpc_srv;
   rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr local_path_pub;
 
+  // related to MPC problem
   casadi::DM states_initial_guess;
   casadi::DM control_inputs_initial_guess;
-  nav_msgs::msg::Path waypoints;
-  nav_msgs::msg::Path waypoints_in_planning_frame;
   rclcpp::Time time_at_end_of_last_cycle;
   casadi::DM state_at_end_of_last_cycle;
   casadi::DM input_since_last_cycle;
