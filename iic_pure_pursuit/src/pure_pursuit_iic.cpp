@@ -19,12 +19,9 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   // all OS path variables 
   std::filesystem::path iic_pure_pursuit_share = std::filesystem::path(ament_index_cpp::get_package_share_directory("iic_pure_pursuit"));
   std::filesystem::path python_script_dir = std::filesystem::path("python_casadi");
-  std::filesystem::path python_file = std::filesystem::path("create_mpc_problem.py");
-  std::filesystem::path script_path = iic_pure_pursuit_share / python_script_dir / python_file;
-  std::filesystem::path mpc_casadi_file = std::filesystem::path(this->params.mpc_file_name + ".casadi");
-  std::filesystem::path kinematic_casadi_file = std::filesystem::path(this->params.kinematic_file_name + ".casadi");
-  std::filesystem::path mpc_file_path = iic_pure_pursuit_share / python_script_dir / mpc_casadi_file;
-  std::filesystem::path kinematic_file_path = iic_pure_pursuit_share / python_script_dir / kinematic_casadi_file;
+  std::filesystem::path script_path         = iic_pure_pursuit_share / python_script_dir / std::filesystem::path("create_mpc_problem.py");
+  std::filesystem::path mpc_file_path       = iic_pure_pursuit_share / python_script_dir / std::filesystem::path(this->params.mpc_file_name + ".casadi");
+  std::filesystem::path kinematic_file_path = iic_pure_pursuit_share / python_script_dir / std::filesystem::path(this->params.kinematic_file_name + ".casadi");
   std::filesystem::path kinematic_info_path = iic_pure_pursuit_share / python_script_dir / std::filesystem::path(this->params.kinematic_file_name + ".json");
 
   // create casadi function file using python_file located in python_script_dir
