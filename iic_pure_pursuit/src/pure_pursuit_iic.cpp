@@ -28,7 +28,9 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   std::filesystem::path kinematic_info_path = iic_pure_pursuit_share / python_script_dir / std::filesystem::path(this->params.kinematic_file_name + ".json");
 
   // create casadi function file using python_file located in python_script_dir
-  bool success_saving_mpc_problem = iic::create_mpc_problem(params, script_path.string());
+  this->mpc_problem = iic::MPCproblem(this->params, this->kinematic_info, script_path.string(), this->node.lock()->get_clock()->now(), mpc_file_path, this->logger);
+  // bool success_saving_mpc_problem = iic::create_mpc_problem(params, script_path.string());
+  bool success_saving_mpc_problem = true;
   // load casadi_file file located in python_script_dir
   if(success_saving_mpc_problem){
     RCLCPP_INFO(this->logger, "Successfully called %s to create MPC problem", script_path.string().c_str());
@@ -42,6 +44,10 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
     //TODO: node should shut down elegantly here, throw exception?
   }
 
+  // the following is not needed in the final form (if everything is initialized in the right order):
+  this->mpc_problem.kinematic_info = this->kinematic_info;
+  this->mpc_problem.initialize_variables(this->node.lock()->get_clock()->now());
+
   /* How this should look in the end:
    * - ParameterHandler Constructor:
    *   - most of the parameters are declared and loaded (except kinematic_params).
@@ -52,7 +58,7 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
    * - KinematicInformation calls python script for exporting the time_discrete_model
    * - KinematicInformation loads time_discrete_model
    * - MPCproblem constructor:
-   *   - initialize instances of PolygonObstacles and ReferenceToMPC which live inside it
+   *   - initialize instances of PolygonObstacles and ReferenceToMPC which live inside MPCproblem
    *   - call python script to generate and export mpc_solver
    *   - load mpc_solver from file
    */
@@ -62,29 +68,20 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   computation_time_pub_ = node->create_publisher<std_msgs::msg::Float64>("computation_time", 1);
   give_waypoints_to_mpc_srv = node->create_service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>("give_waypoints_to_mpc", std::bind(&PurePursuitIIC::store_waypoints, this, std::placeholders::_1, std::placeholders::_2));
   local_path_pub = node->create_publisher<nav_msgs::msg::Path>("local_plan", 10);
+  marker_pub_ = node->create_publisher<visualization_msgs::msg::Marker>("obstacles_as_polygons", 10);
+  marker_pub_expanded_obstacles = node->create_publisher<visualization_msgs::msg::Marker>("expanded_obstacles_as_polygons", 10);
 
   // set all other class attributss
   this->waypoints = nav_msgs::msg::Path();
-  this->states_initial_guess = casadi::DM::zeros(this->kinematic_info.state_dimension, this->params.length_prediction_horizon+1);
-  this->control_inputs_initial_guess = casadi::DM::zeros(this->kinematic_info.input_dimension, this->params.length_prediction_horizon);
-  this->time_at_end_of_last_cycle = this->node.lock()->get_clock()->now() - rclcpp::Duration(1000, 0); //initialize as if the last cycle was a long time ago
-  this->state_at_end_of_last_cycle = casadi::DM::zeros(this->kinematic_info.state_dimension);
-  this->input_since_last_cycle = casadi::DM::zeros(this->kinematic_info.input_dimension);
-
   this->references = iic::ReferencesToMPC(
     this->params.desired_velocity,
     this->params.mpc_cycle_time,
     this->params.length_prediction_horizon
   );
-
-  // initializing costmap converter
-  frame_id_ = costmap_ros->getGlobalFrameID();
-  marker_pub_ = node->create_publisher<visualization_msgs::msg::Marker>("obstacles_as_polygons", 10);
-  marker_pub_expanded_obstacles = node->create_publisher<visualization_msgs::msg::Marker>("expanded_obstacles_as_polygons", 10);
-
-
   double min_angle = 80.0 * M_PI/180.0 ; // TODO: make parameter
   this->polygon_obstacles = std::make_shared<iic::PolygonObstacles>(this->costmap_ros, this->logger, this->node, min_angle, this->params.max_number_obstacles, this->params.max_number_verteces_per_obstacles, node->get_namespace());
+  frame_id_ = costmap_ros->getGlobalFrameID();
+
 }
 
 void PurePursuitIIC::cleanup(){
@@ -121,9 +118,9 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   // estimate state at end of this cycle to compensate for computation time
   casadi::DM kinematic_params = casadi::DM::zeros(this->kinematic_info.parameter_dimension); // TODO: transfer this from Python to here and actually declare ROS parameters
   casadi::DM initial_state = iic::get_estimated_state_at_end_of_cycle(
-    this->state_at_end_of_last_cycle,
-    this->time_at_end_of_last_cycle,
-    this->input_since_last_cycle,
+    this->mpc_problem.state_at_end_of_last_cycle,
+    this->mpc_problem.time_at_end_of_last_cycle,
+    this->mpc_problem.input_since_last_cycle,
     pose_in_planning_frame,
     this->params.mpc_cycle_time,
     this->params.expected_computation_time,
@@ -139,62 +136,14 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
     this->global_plan_in_planning_frame);
   this->relevant_poses_of_global_plan_pub_->publish(this->references.reference_poses_as_path);
   casadi::DM weights_k = this->references.get_time_dependent_weights(this->waypoints_in_planning_frame, this->params.w_k_at_waypoints);
-  iic::set_initial_heading_between_zero_and_two_pi(states_initial_guess, this->params.length_prediction_horizon); 
-
+  iic::set_initial_heading_between_zero_and_two_pi(this->mpc_problem.states_initial_guess, this->params.length_prediction_horizon, this->kinematic_info); 
 
   this->polygon_obstacles->update(pose_in_planning_frame);
   this->marker_pub_->publish(this->polygon_obstacles->get_unprocessed_polygons_as_marker());
   this->marker_pub_expanded_obstacles->publish(this->polygon_obstacles->get_processed_polygons_as_marker());
 
-
-  // solve MPC problem
-  std::vector<casadi::DM> solver_inputs = {
-    initial_state,
-    this->references.reference_points,
-    this->references.reference_velocities,
-    states_initial_guess,
-    control_inputs_initial_guess,
-    weights_k,
-    polygon_obstacles->obstacles_inequality_matrix,
-    polygon_obstacles->obstacles_are_on,
-    polygon_obstacles->edges_are_on,
-    this->references.reference_heading_angles};
-  std::vector<casadi::DM> solver_outputs = {};
-  mpcSolver_.call(solver_inputs, solver_outputs);
-  casadi::DM optimal_control_inputs = solver_outputs[0];
-  casadi::DM optimal_states = solver_outputs[1];
-  casadi::DM next_states_initial_guess = solver_outputs[2];
-  casadi::DM next_control_inputs_initial_guess = solver_outputs[3];
-  double optimal_vel_linear_for_k_1  = (double)optimal_states(this->kinematic_info.state_index["linear_velocity"], 1);
-  double optimal_vel_angular_for_k_1 = (double)optimal_states(this->kinematic_info.state_index["angular_velocity"], 1);
-  geometry_msgs::msg::TwistStamped cmd_vel;
-  cmd_vel.twist.linear.x = optimal_vel_linear_for_k_1;
-  cmd_vel.twist.angular.z = optimal_vel_angular_for_k_1;
-
-  // prepare for next cycle
-  states_initial_guess = next_states_initial_guess;
-  control_inputs_initial_guess = next_control_inputs_initial_guess;
-  this->state_at_end_of_last_cycle = initial_state;
-  for(int i=0; i<this->kinematic_info.input_dimension; i++){
-    this->input_since_last_cycle(i) = optimal_control_inputs(i,0);
-  }
-
-  // convert and publish local plan
-  nav_msgs::msg::Path local_plan;
-  for(int k=0; k<(this->params.length_prediction_horizon+1); k++){
-    geometry_msgs::msg::PoseStamped pose;
-    pose.header.frame_id = this->frame_id_;
-    pose.header.stamp = this->node.lock()->get_clock()->now();
-    pose.pose.position.x = (double)optimal_states(this->kinematic_info.state_index["x"],k);
-    pose.pose.position.y = (double)optimal_states(this->kinematic_info.state_index["y"],k);
-    double heading_angle = (double)optimal_states(this->kinematic_info.state_index["heading_angle"],k);
-    pose.pose.orientation.w = cos(heading_angle/2.0);
-    pose.pose.orientation.z = sin(heading_angle/2.0);
-    local_plan.poses.push_back(pose);
-  }
-  local_plan.header.frame_id = this->frame_id_;
-  local_plan.header.stamp = this->node.lock()->get_clock()->now();
-  local_path_pub->publish(local_plan);
+  geometry_msgs::msg::TwistStamped cmd_vel = this->mpc_problem.solve(waypoints_in_planning_frame, initial_state, this->references, *(this->polygon_obstacles));
+  local_path_pub->publish(mpc_problem.get_local_plan(this->node.lock()->get_clock()->now(), this->frame_id_));
 
   // publish and log computation time
   std::chrono::steady_clock::time_point end_cycle = std::chrono::steady_clock::now();
@@ -213,7 +162,7 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
 
   rclcpp::Time now = this->node.lock()->get_clock()->now();
   cmd_vel.header.stamp = now;
-  this->time_at_end_of_last_cycle = now;
+  this->mpc_problem.time_at_end_of_last_cycle = now;
   return cmd_vel;
 }
 

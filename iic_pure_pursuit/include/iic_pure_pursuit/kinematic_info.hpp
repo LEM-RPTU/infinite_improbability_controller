@@ -5,7 +5,6 @@
 #include "rclcpp/rclcpp.hpp"
 #include <nlohmann/json.hpp>
 #include <casadi/casadi.hpp>
-#include "iic_pure_pursuit/parameter_handler.hpp"
 
 namespace iic{
 

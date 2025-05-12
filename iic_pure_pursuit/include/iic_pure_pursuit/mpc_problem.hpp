@@ -25,7 +25,7 @@ class MPCproblem{
 
   // MPCproblem():waypoints_in_planning_frame(nav_msgs::msg::Path()), kinematic_info(iic::KinematicInformation()){};
   MPCproblem(){};
-  MPCproblem(const iic_pure_pursuit::ParameterHandler & params, const iic::KinematicInformation & kinematic_info, const std::string & python_script_path, const casadi::Function & time_discrete_model, const rclcpp::Time & now, const std::filesystem::path & mpc_file_path);
+  MPCproblem(const iic_pure_pursuit::ParameterHandler & params, const iic::KinematicInformation & kinematic_info, const std::string & python_script_path, const rclcpp::Time & now, const std::filesystem::path & mpc_file_path, rclcpp::Logger & logger);
 
   // variables that change every cycle
   casadi::DM states_initial_guess;
@@ -33,16 +33,28 @@ class MPCproblem{
   rclcpp::Time time_at_end_of_last_cycle;
   casadi::DM state_at_end_of_last_cycle;
   casadi::DM input_since_last_cycle;
+  struct{
+    casadi::DM optimal_control_inputs;
+    casadi::DM optimal_states;
+  } latest_result;
+  
 
   // iic::ReferencesToMPC references; // TODO: add this later
   // iic::PolygonObstacles polygon_obstacles; // TODO: add this later
   // nav_msgs::msg::Path & waypoints_in_planning_frame {};
   iic::KinematicInformation kinematic_info;
-  casadi::Function time_discrete_model;
   iic_pure_pursuit::ParameterHandler params;
   casadi::Function mpc_solver;
+  rclcpp::Logger* logger;
+
+  void initialize_variables(const rclcpp::Time & now);
+
 
   geometry_msgs::msg::TwistStamped solve(nav_msgs::msg::Path & waypoints_in_planning_frame, const casadi::DM & initial_state, const iic::ReferencesToMPC & references, const iic::PolygonObstacles & polygon_obstacles);
+
+
+  nav_msgs::msg::Path get_local_plan(rclcpp::Time now, const std::string & frame_id);
+
 
 };
 

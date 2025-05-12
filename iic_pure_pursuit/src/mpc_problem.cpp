@@ -3,21 +3,26 @@
 
 namespace iic{
 
-MPCproblem::MPCproblem(const iic_pure_pursuit::ParameterHandler & params, const iic::KinematicInformation & kinematic_info, const std::string & python_script_path, const casadi::Function & time_discrete_model, const rclcpp::Time & now, const std::filesystem::path & mpc_file_path){
+MPCproblem::MPCproblem(const iic_pure_pursuit::ParameterHandler & params, const iic::KinematicInformation & kinematic_info, const std::string & python_script_path, const rclcpp::Time & now, const std::filesystem::path & mpc_file_path, rclcpp::Logger & logger){
 
   this->kinematic_info = kinematic_info;
-  this->time_discrete_model = time_discrete_model;
   this->params = params;
+  this->logger = &logger;
 
   bool success_saving_mpc_problem = create_mpc_problem(params, python_script_path);
   if(success_saving_mpc_problem){
-    // RCLCPP_INFO(this->logger, "Successfully called %s to create MPC problem", script_path.string().c_str());
+    RCLCPP_INFO(*(this->logger), "Successfully called %s to create MPC problem", python_script_path.c_str());
     this->mpc_solver = iic::load_casadi_function(mpc_file_path.string());
+    RCLCPP_INFO(*(this->logger), "Successfully loaded MPC problem from file %s", mpc_file_path.string().c_str());
   }else{
-    // RCLCPP_FATAL(this->logger, "Could not create casadi function file saving to %s", script_path.string().c_str());
+    RCLCPP_FATAL(*(this->logger), "Could not create casadi function file saving to %s", python_script_path.c_str());
     //TODO: node should shut down elegantly here, throw exception?
   }
+  initialize_variables(now);
+}
 
+
+void MPCproblem::initialize_variables(const rclcpp::Time & now){
   this->states_initial_guess = casadi::DM::zeros(this->kinematic_info.state_dimension, params.length_prediction_horizon+1);
   this->control_inputs_initial_guess = casadi::DM::zeros(this->kinematic_info.input_dimension, params.length_prediction_horizon);
   this->time_at_end_of_last_cycle = now - rclcpp::Duration(1000, 0); //initialize as if the last cycle was a long time ago
@@ -44,6 +49,8 @@ geometry_msgs::msg::TwistStamped MPCproblem::solve(nav_msgs::msg::Path & waypoin
   casadi::DM optimal_states = solver_outputs[1];
   casadi::DM next_states_initial_guess = solver_outputs[2];
   casadi::DM next_control_inputs_initial_guess = solver_outputs[3];
+  this->latest_result.optimal_control_inputs = optimal_control_inputs;
+  this->latest_result.optimal_states = optimal_states;
   double optimal_vel_linear_for_k_1  = (double)optimal_states(this->kinematic_info.state_index["linear_velocity"], 1);
   double optimal_vel_angular_for_k_1 = (double)optimal_states(this->kinematic_info.state_index["angular_velocity"], 1);
   geometry_msgs::msg::TwistStamped cmd_vel;
@@ -57,10 +64,28 @@ geometry_msgs::msg::TwistStamped MPCproblem::solve(nav_msgs::msg::Path & waypoin
   for(int i=0; i<this->kinematic_info.input_dimension; i++){
     this->input_since_last_cycle(i) = optimal_control_inputs(i,0);
   }
-  
+
   return cmd_vel;
 }
 
+
+nav_msgs::msg::Path MPCproblem::get_local_plan(rclcpp::Time now, const std::string & frame_id){
+  nav_msgs::msg::Path local_plan;
+  for(int k=0; k<(this->params.length_prediction_horizon+1); k++){
+    geometry_msgs::msg::PoseStamped pose;
+    pose.header.frame_id = frame_id;
+    pose.header.stamp = now;
+    pose.pose.position.x = (double)this->latest_result.optimal_states(this->kinematic_info.state_index["x"],k);
+    pose.pose.position.y = (double)this->latest_result.optimal_states(this->kinematic_info.state_index["y"],k);
+    double heading_angle = (double)this->latest_result.optimal_states(this->kinematic_info.state_index["heading_angle"],k);
+    pose.pose.orientation.w = cos(heading_angle/2.0);
+    pose.pose.orientation.z = sin(heading_angle/2.0);
+    local_plan.poses.push_back(pose);
+  }
+  local_plan.header.frame_id = frame_id;
+  local_plan.header.stamp = now;
+  return local_plan;
+}
 
 
 bool create_mpc_problem(iic_pure_pursuit::ParameterHandler params, std::string python_script_path){

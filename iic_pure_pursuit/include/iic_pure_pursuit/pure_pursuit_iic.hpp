@@ -82,13 +82,8 @@ protected:
   rclcpp::Service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>::SharedPtr give_waypoints_to_mpc_srv;
   rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr local_path_pub;
 
-  // related to MPC problem
-  casadi::DM states_initial_guess;
-  casadi::DM control_inputs_initial_guess;
-  rclcpp::Time time_at_end_of_last_cycle;
-  casadi::DM state_at_end_of_last_cycle;
-  casadi::DM input_since_last_cycle;
   iic::ReferencesToMPC references {0.0, 0.0, 0};
+  iic::MPCproblem mpc_problem;
 
   iic_pure_pursuit::ParameterHandler params;
   iic::KinematicInformation kinematic_info;

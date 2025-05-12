@@ -32,13 +32,14 @@ double get_heading_angle(geometry_msgs::msg::Pose pose){
  * to be within the interval [0, 2pi], and then updates all headings in the prediction horizon of initial_guess with the same
  * correction offset.
 */ 
-void set_initial_heading_between_zero_and_two_pi(casadi::DM &states_initial_guess, const int lenght_prediction_horizon){
+void set_initial_heading_between_zero_and_two_pi(casadi::DM &states_initial_guess, const int lenght_prediction_horizon, const iic::KinematicInformation & kinematic_info){
   double pi = 3.14159265359; // 355.0 / 113.0;
-  double heading_k_of_init_guess = (double)states_initial_guess(2, 0);
+  int heading_index = kinematic_info.state_index.at("heading_angle");
+  double heading_k_of_init_guess = (double)states_initial_guess(heading_index, 0);
   double new_heading_k_of_init_guess = std::fmod(heading_k_of_init_guess+2.0*pi, 2.0*pi); // in interval [0, 2pi]
   double correction_offset = new_heading_k_of_init_guess - heading_k_of_init_guess;
   for(int i=0; i<lenght_prediction_horizon+1; i++){
-    states_initial_guess(2, i) += correction_offset;
+    states_initial_guess(heading_index, i) += correction_offset;
   }
 }
 
