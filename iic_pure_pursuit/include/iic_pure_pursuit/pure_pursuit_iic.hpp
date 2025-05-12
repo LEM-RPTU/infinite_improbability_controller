@@ -109,6 +109,7 @@ protected:
     };
   } computation_time_measurement;
   
+  casadi::DM get_initial_state_and_adapt_pose(geometry_msgs::msg::PoseStamped & pose_in_planning_frame);
 
 };
 

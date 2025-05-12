@@ -116,23 +116,7 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   if( ! iic::transformPath(tf, this->frame_id_, this->waypoints, this->waypoints_in_planning_frame, this->transform_tolerance)) // even if the waypoints stayed the same between the cycles, the transformation could have changed in the meantime
     RCLCPP_ERROR(logger, "Error while transforming waypoints");
 
-  // estimate state at end of this cycle to compensate for computation time
-  casadi::DM kinematic_params = casadi::DM::zeros(this->kinematic_info.parameter_dimension); // TODO: transfer this from Python to here and actually declare ROS parameters
-  casadi::DM initial_state = iic::get_estimated_state_at_end_of_cycle(
-    this->mpc_problem.state_at_end_of_last_cycle,
-    this->mpc_problem.time_at_end_of_last_cycle,
-    this->mpc_problem.input_since_last_cycle,
-    pose_in_planning_frame,
-    this->params.mpc_cycle_time,
-    this->params.expected_computation_time,
-    this->kinematic_info,
-    this->kinematicModel_,
-    kinematic_params,
-    this->params.compensate_computation_time,
-    this->node
-  );
-  iic::norm_heading_in_state_between_zero_and_two_pi(initial_state, this->kinematic_info);
-  iic::adapt_pose_according_to_state(pose_in_planning_frame.pose, initial_state, this->kinematic_info); // for calculating the reference poses and prioritising the obstacles, the pose corresponding to time step 0 (at end of cycle) is needed
+  casadi::DM initial_state = get_initial_state_and_adapt_pose(pose_in_planning_frame);
   this->references.update(
     pose_in_planning_frame,
     this->global_plan_in_planning_frame,
@@ -188,6 +172,25 @@ void PurePursuitIIC::store_waypoints(const nav2_iic_interfaces::srv::GiveWaypoin
   this->waypoints = request->waypoints;
 }
 
+casadi::DM PurePursuitIIC::get_initial_state_and_adapt_pose(geometry_msgs::msg::PoseStamped & pose_in_planning_frame){
+  casadi::DM kinematic_params = casadi::DM::zeros(this->kinematic_info.parameter_dimension); // TODO: transfer this from Python to here and actually declare ROS parameters
+  casadi::DM initial_state = iic::get_estimated_state_at_end_of_cycle(
+    this->mpc_problem.state_at_end_of_last_cycle,
+    this->mpc_problem.time_at_end_of_last_cycle,
+    this->mpc_problem.input_since_last_cycle,
+    pose_in_planning_frame,
+    this->params.mpc_cycle_time,
+    this->params.expected_computation_time,
+    this->kinematic_info,
+    this->kinematicModel_,
+    kinematic_params,
+    this->params.compensate_computation_time,
+    this->node
+  );
+  iic::norm_heading_in_state_between_zero_and_two_pi(initial_state, this->kinematic_info);
+  iic::adapt_pose_according_to_state(pose_in_planning_frame.pose, initial_state, this->kinematic_info); // for calculating the reference poses and prioritising the obstacles, the pose corresponding to time step 0 (at end of cycle) is needed
+  return initial_state;
+}
 
 } // namespace nav2_iic
 
