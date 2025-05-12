@@ -19,7 +19,6 @@ class KinematicInformation{
     rclcpp::Logger & logger
   );
   std::string name;
-  float sample_time;
   int state_dimension;
   int input_dimension;
   int parameter_dimension;

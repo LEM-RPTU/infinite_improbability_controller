@@ -1,14 +1,13 @@
 import casadi as casadi
 from . import kinematic
 
-def ackermann_model(use_rk4: bool, sample_time: float) -> tuple[casadi.Function, kinematic.KinematicInformation]:
+def ackermann_model(use_rk4: bool) -> tuple[casadi.Function, kinematic.KinematicInformation]:
     state_dimension = 4
     control_input_dimension = 2
     parameter_dimension = 1
     # 
     kinematic_info = kinematic.KinematicInformation(
         name="Ackermann (Kinematic Bycicle)",
-        sample_time = sample_time,
         state_dimension=state_dimension, 
         input_dimension=control_input_dimension,
         parameter_dimension=parameter_dimension,
@@ -39,7 +38,8 @@ def ackermann_model(use_rk4: bool, sample_time: float) -> tuple[casadi.Function,
     # discrete-time State Space Model (SSM)
     state_k = casadi.SX.sym('state_k', state_dimension)
     control_input_k = casadi.SX.sym('control_input_k', control_input_dimension)
-    parameters = casadi.SX.sym('parameters', 1)
+    parameters = casadi.SX.sym('parameters', parameter_dimension)
+    sample_time = casadi.SX.sym('sample_time', 1)
     if(use_rk4): # runge kutta 4
         k1 = continuous_ssm(state_k                          , control_input_k, parameters)
         k2 = continuous_ssm(state_k + (sample_time/2) * k1, control_input_k, parameters)

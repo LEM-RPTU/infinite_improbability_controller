@@ -8,7 +8,6 @@ def differential_drive_model(use_rk4: bool) -> tuple[casadi.Function, kinematic.
     # 
     kinematic_info = kinematic.KinematicInformation(
         name="Differential Drive",
-        sample_time = None,
         state_dimension=state_dimension, 
         input_dimension=control_input_dimension,
         parameter_dimension=parameter_dimension,
@@ -37,16 +36,16 @@ def differential_drive_model(use_rk4: bool) -> tuple[casadi.Function, kinematic.
 
     # discrete-time State Space Model (SSM)
     state_k = casadi.SX.sym('state_k', state_dimension)
-    control_input_k = casadi.SX.sym('control_input_k', 2)
-    parameters = casadi.SX.sym('control_input_k', 0)
-    sample_rate = casadi.SX.sym('sample_rate', 1)
+    control_input_k = casadi.SX.sym('control_input_k', control_input_dimension)
+    parameters = casadi.SX.sym('parameters', parameter_dimension)
+    sample_time = casadi.SX.sym('sample_time', 1)
     if(use_rk4): # runge kutta 4
-        k1 = continuous_ssm(state_k                          , control_input_k)
-        k2 = continuous_ssm(state_k + (sample_rate/2) * k1, control_input_k)
-        k3 = continuous_ssm(state_k + (sample_rate/2) * k2, control_input_k)
-        k4 = continuous_ssm(state_k +  sample_rate    * k3, control_input_k)
-        state_kp1 = state_k + (sample_rate/6) * (k1 + 2*k2 + 2*k3 + k4)
+        k1 = continuous_ssm(state_k                       , control_input_k)
+        k2 = continuous_ssm(state_k + (sample_time/2) * k1, control_input_k)
+        k3 = continuous_ssm(state_k + (sample_time/2) * k2, control_input_k)
+        k4 = continuous_ssm(state_k +  sample_time    * k3, control_input_k)
+        state_kp1 = state_k + (sample_time/6) * (k1 + 2*k2 + 2*k3 + k4)
     else: # euler method
-        state_kp1 = state_k + sample_rate * continuous_ssm(state_k, control_input_k)
-    discrete_ssm = casadi.Function('discrete_ssm', [state_k, control_input_k, sample_rate, parameters], [state_kp1])
+        state_kp1 = state_k + sample_time * continuous_ssm(state_k, control_input_k)
+    discrete_ssm = casadi.Function('discrete_ssm', [state_k, control_input_k, sample_time, parameters], [state_kp1])
     return discrete_ssm, kinematic_info

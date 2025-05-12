@@ -25,7 +25,6 @@ namespace iic{
     nlohmann::json json_file = nlohmann::json::parse(ifs);
     std::cout << json_file.dump() << std::endl;
     this->name = json_file["name"].get<std::string>();
-    this->sample_time = json_file["sample_time"].get<float>();
     this->state_dimension = json_file["state_dimension"].get<int>();
     this->input_dimension = json_file["input_dimension"].get<int>();
     this->parameter_dimension = json_file["parameter_dimension"].get<int>();
@@ -43,7 +42,6 @@ namespace iic{
   void KinematicInformation::print() const{
     std::cout << "Kinematic Model Information:\n";
     std::cout << "Name: " << name << "\n";
-    std::cout << "Sample Time: " << sample_time << "\n";
     std::cout << "State Dimension: " << state_dimension << "\n";
     std::cout << "Input Dimension: " << input_dimension << "\n";
     std::cout << "States:\n";

@@ -3,7 +3,6 @@ from dataclasses import dataclass
 @dataclass
 class KinematicInformation:
     name: str
-    sample_time: float
     state_dimension: int
     input_dimension: int
     parameter_dimension: int
@@ -14,7 +13,6 @@ class KinematicInformation:
     def print(self):
         print(f"Kinematic Model Information:")
         print(f"Name: {self.name}")
-        print(f"Sample Time: {self.sample_time}")
         print(f"State Dimension: {self.state_dimension}")
         print(f"Input Dimension: {self.input_dimension}")
         print(f"States:")

@@ -23,9 +23,15 @@ class MPCproblem{
    * directly. Same for polygon_obstacles.*/
   public:
 
-  // MPCproblem():waypoints_in_planning_frame(nav_msgs::msg::Path()), kinematic_info(iic::KinematicInformation()){};
   MPCproblem(){};
-  MPCproblem(const iic_pure_pursuit::ParameterHandler & params, const iic::KinematicInformation & kinematic_info, const std::string & python_script_path, const rclcpp::Time & now, const std::filesystem::path & mpc_file_path, rclcpp::Logger & logger);
+  MPCproblem(
+    const iic_pure_pursuit::ParameterHandler & params,
+    const iic::KinematicInformation & kinematic_info,
+    const std::string & python_script_path,
+    const rclcpp::Time & now,
+    const std::filesystem::path & mpc_file_path,
+    rclcpp::Logger & logger
+  );
 
   // variables that change every cycle
   casadi::DM states_initial_guess;
