@@ -58,6 +58,7 @@ geometry_msgs::msg::TwistStamped MPCproblem::solve(nav_msgs::msg::Path & waypoin
   cmd_vel.twist.angular.z = optimal_vel_angular_for_k_1;
 
   // prepare for next cycle
+  iic::set_initial_heading_between_zero_and_two_pi(next_states_initial_guess, this->params.length_prediction_horizon, this->kinematic_info);
   states_initial_guess = next_states_initial_guess;
   control_inputs_initial_guess = next_control_inputs_initial_guess;
   this->state_at_end_of_last_cycle = initial_state;

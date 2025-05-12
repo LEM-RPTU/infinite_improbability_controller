@@ -121,10 +121,10 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
     pose_in_planning_frame,
     this->global_plan_in_planning_frame,
     this->waypoints_in_planning_frame,
-    this->params.w_k_at_waypoints);
-  iic::set_initial_heading_between_zero_and_two_pi(this->mpc_problem.states_initial_guess, this->params.length_prediction_horizon, this->kinematic_info); 
+    this->params.w_k_at_waypoints); 
   this->polygon_obstacles->update(pose_in_planning_frame);
   geometry_msgs::msg::TwistStamped cmd_vel = this->mpc_problem.solve(waypoints_in_planning_frame, initial_state, this->references, *(this->polygon_obstacles));
+  
   this->computation_time_measurement.stop();
 
   // publish results
