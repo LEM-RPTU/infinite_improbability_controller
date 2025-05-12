@@ -76,24 +76,21 @@ protected:
   nav_msgs::msg::Path waypoints_in_planning_frame;
   std::string frame_id_;
 
+  rclcpp::Service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>::SharedPtr give_waypoints_to_mpc_srv;
   std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<nav_msgs::msg::Path>> relevant_poses_of_global_plan_pub_;
   std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<std_msgs::msg::Float64>> computation_time_pub_;
-
-  rclcpp::Service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>::SharedPtr give_waypoints_to_mpc_srv;
-  rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr local_path_pub;
+  std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<nav_msgs::msg::Path>> local_path_pub;
+  std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<visualization_msgs::msg::Marker>> unprocessed_obstacles_pub;
+  std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<visualization_msgs::msg::Marker>> expanded_obstacles_pub;
 
   iic::ReferencesToMPC references {0.0, 0.0, 0};
+  std::shared_ptr<iic::PolygonObstacles> polygon_obstacles;
   iic::MPCproblem mpc_problem;
 
   iic_pure_pursuit::ParameterHandler params;
   iic::KinematicInformation kinematic_info;
   casadi::Function mpcSolver_;
   casadi::Function kinematicModel_;
-
-  // for costmap converter
-  std::shared_ptr<iic::PolygonObstacles> polygon_obstacles;
-  rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr unprocessed_obstacles_pub;
-  rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr expanded_obstacles_pub;
 
   struct{
     std::chrono::steady_clock::time_point start_time;

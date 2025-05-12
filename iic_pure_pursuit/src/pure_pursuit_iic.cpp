@@ -64,9 +64,9 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
    */
 
   // Creating Publishers and Services
+  give_waypoints_to_mpc_srv = node->create_service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>("give_waypoints_to_mpc", std::bind(&PurePursuitIIC::store_waypoints, this, std::placeholders::_1, std::placeholders::_2));
   relevant_poses_of_global_plan_pub_ = node->create_publisher<nav_msgs::msg::Path>("relevant_poses_of_global_plan", 1);
   computation_time_pub_ = node->create_publisher<std_msgs::msg::Float64>("computation_time", 1);
-  give_waypoints_to_mpc_srv = node->create_service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>("give_waypoints_to_mpc", std::bind(&PurePursuitIIC::store_waypoints, this, std::placeholders::_1, std::placeholders::_2));
   local_path_pub = node->create_publisher<nav_msgs::msg::Path>("local_plan", 10);
   unprocessed_obstacles_pub = node->create_publisher<visualization_msgs::msg::Marker>("obstacles_as_polygons", 10);
   expanded_obstacles_pub = node->create_publisher<visualization_msgs::msg::Marker>("expanded_obstacles_as_polygons", 10);
@@ -84,10 +84,14 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
 
 }
 
+
 void PurePursuitIIC::cleanup(){
   RCLCPP_INFO(logger, "Cleaning up controller: %s of type nav2_iic::PurePursuitIIC", this->plugin_name.c_str());
   relevant_poses_of_global_plan_pub_.reset();
   computation_time_pub_.reset();
+  local_path_pub.reset();
+  unprocessed_obstacles_pub.reset();
+  expanded_obstacles_pub.reset();
   this->polygon_obstacles->costmap_converter->stopWorker();
 }
 
@@ -95,16 +99,22 @@ void PurePursuitIIC::activate(){
   RCLCPP_INFO(logger, "Activating controller: %s of type nav2_iic::PurePursuitIIC\"  ", this->plugin_name.c_str());
   relevant_poses_of_global_plan_pub_->on_activate();
   computation_time_pub_->on_activate();
+  local_path_pub->on_activate();
+  unprocessed_obstacles_pub->on_activate();
+  expanded_obstacles_pub->on_activate();
 }
 
 void PurePursuitIIC::deactivate(){
   RCLCPP_INFO(logger, "Dectivating controller: %s of type nav2_iic::PurePursuitIIC\"  ", this->plugin_name.c_str());
   relevant_poses_of_global_plan_pub_->on_deactivate();
   computation_time_pub_->on_deactivate();
+  local_path_pub->on_deactivate();
+  unprocessed_obstacles_pub->on_deactivate();
+  expanded_obstacles_pub->on_deactivate();
 }
 
+
 geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const geometry_msgs::msg::PoseStamped &pose, const geometry_msgs::msg::Twist &, nav2_core::GoalChecker *){
-  // std::chrono::steady_clock::time_point begin_cycle = std::chrono::steady_clock::now();
   this->computation_time_measurement.start();
 
   // transformations
@@ -172,6 +182,7 @@ void PurePursuitIIC::store_waypoints(const nav2_iic_interfaces::srv::GiveWaypoin
   this->waypoints = request->waypoints;
 }
 
+
 casadi::DM PurePursuitIIC::get_initial_state_and_adapt_pose(geometry_msgs::msg::PoseStamped & pose_in_planning_frame){
   casadi::DM kinematic_params = casadi::DM::zeros(this->kinematic_info.parameter_dimension); // TODO: transfer this from Python to here and actually declare ROS parameters
   casadi::DM initial_state = iic::get_estimated_state_at_end_of_cycle(
@@ -191,6 +202,7 @@ casadi::DM PurePursuitIIC::get_initial_state_and_adapt_pose(geometry_msgs::msg::
   iic::adapt_pose_according_to_state(pose_in_planning_frame.pose, initial_state, this->kinematic_info); // for calculating the reference poses and prioritising the obstacles, the pose corresponding to time step 0 (at end of cycle) is needed
   return initial_state;
 }
+
 
 } // namespace nav2_iic
 
