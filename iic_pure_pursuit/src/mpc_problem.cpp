@@ -38,7 +38,7 @@ geometry_msgs::msg::TwistStamped MPCproblem::solve(nav_msgs::msg::Path & waypoin
     references.reference_velocities,
     states_initial_guess,
     control_inputs_initial_guess,
-    references.get_time_dependent_weights(waypoints_in_planning_frame, params.w_k_at_waypoints),
+    references.time_dependent_weights,
     polygon_obstacles.obstacles_inequality_matrix,
     polygon_obstacles.obstacles_are_on,
     polygon_obstacles.edges_are_on,

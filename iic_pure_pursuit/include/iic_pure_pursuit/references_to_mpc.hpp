@@ -31,10 +31,11 @@ public:
   casadi::DM reference_points;
   casadi::DM reference_heading_angles;
   casadi::DM reference_velocities;
+  casadi::DM time_dependent_weights;
   std::vector<bool> goal_pose_should_be_reached_at_given_step;
 
 
-  void update(const geometry_msgs::msg::PoseStamped & pose_in_planning_frame, const nav_msgs::msg::Path & global_plan_in_planning_frame);
+  void update(const geometry_msgs::msg::PoseStamped & pose_in_planning_frame, const nav_msgs::msg::Path & global_plan_in_planning_frame, const nav_msgs::msg::Path & waypoints_in_planning_frame, const double weights_k_at_waypoints);
 
 
  /**

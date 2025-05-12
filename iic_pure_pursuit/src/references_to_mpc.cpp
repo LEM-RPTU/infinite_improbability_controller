@@ -17,10 +17,11 @@ ReferencesToMPC::ReferencesToMPC(
 }
 
 
-void ReferencesToMPC::update(const geometry_msgs::msg::PoseStamped & pose_in_planning_frame, const nav_msgs::msg::Path & global_plan_in_planning_frame){
+void ReferencesToMPC::update(const geometry_msgs::msg::PoseStamped & pose_in_planning_frame, const nav_msgs::msg::Path & global_plan_in_planning_frame, const nav_msgs::msg::Path & waypoints_in_planning_frame, const double weights_k_at_waypoints){
   this->reference_poses_as_path = get_reference_poses_from_global_plan(pose_in_planning_frame, global_plan_in_planning_frame);
   this->reference_heading_angles = get_reference_heading_angles();
   this->reference_velocities = get_reference_velocities();
+  this->time_dependent_weights = get_time_dependent_weights(waypoints_in_planning_frame, weights_k_at_waypoints);
 }
 
 

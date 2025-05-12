@@ -133,9 +133,10 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
   iic::adapt_pose_according_to_state(pose_in_planning_frame.pose, initial_state, this->kinematic_info); // for calculating the reference poses and prioritising the obstacles, the pose corresponding to time step 0 (at end of cycle) is needed
   this->references.update(
     pose_in_planning_frame,
-    this->global_plan_in_planning_frame);
+    this->global_plan_in_planning_frame,
+    this->waypoints_in_planning_frame,
+    this->params.w_k_at_waypoints);
   this->relevant_poses_of_global_plan_pub_->publish(this->references.reference_poses_as_path);
-  casadi::DM weights_k = this->references.get_time_dependent_weights(this->waypoints_in_planning_frame, this->params.w_k_at_waypoints);
   iic::set_initial_heading_between_zero_and_two_pi(this->mpc_problem.states_initial_guess, this->params.length_prediction_horizon, this->kinematic_info); 
 
   this->polygon_obstacles->update(pose_in_planning_frame);
