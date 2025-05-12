@@ -7,6 +7,19 @@ namespace iic{
     this->necessary_inputs = {"linear_acceleration", "angular_acceleration"};
   }
 
+  KinematicInformation::KinematicInformation(
+    const std::string & kinematic_info_path,
+    const std::string & kinematic_file_path,
+    rclcpp::Logger & logger
+  ){
+    this->necessary_states = {"x", "y", "heading_angle", "linear_velocity", "angular_velocity"};
+    this->necessary_inputs = {"linear_acceleration", "angular_acceleration"};
+    this->logger = &logger;
+    load_from_config(kinematic_info_path);
+    check_for_necessary_entries();
+    this->time_discrete_model = iic::load_casadi_function(kinematic_file_path);
+  }
+
   void KinematicInformation::load_from_config(const std::string &filename){
     std::ifstream ifs(filename);
     nlohmann::json json_file = nlohmann::json::parse(ifs);
@@ -61,19 +74,15 @@ namespace iic{
     }
   }
 
-  void KinematicInformation::check_for_necessary_entries(rclcpp::Logger &logger) const{
-    // bool state_missing = false;
+  void KinematicInformation::check_for_necessary_entries() const{
     for(const std::string &state_key : this->necessary_states){
       if(this->state_index.find(state_key) == this->state_index.end()){
-        // state_missing = true;
-        RCLCPP_FATAL(logger, "Kinematic information needs to define the state index of '%s'", state_key.c_str());
+        RCLCPP_FATAL(*(this->logger), "Kinematic information needs to define the state index of '%s'", state_key.c_str());
       }
     }
-    // bool input_missing = false;
     for(const std::string &input_key : this->necessary_inputs){
       if(this->input_index.find(input_key) == this->input_index.end()){
-        // input_missing = true;
-        RCLCPP_FATAL(logger, "Kinematic information needs to define the input index of '%s'", input_key.c_str());
+        RCLCPP_FATAL(*(this->logger), "Kinematic information needs to define the input index of '%s'", input_key.c_str());
       }
     }
   }

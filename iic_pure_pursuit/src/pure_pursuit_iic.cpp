@@ -29,24 +29,12 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
 
   // create casadi function file using python_file located in python_script_dir
   this->mpc_problem = iic::MPCproblem(this->params, this->kinematic_info, script_path.string(), this->node.lock()->get_clock()->now(), mpc_file_path, this->logger);
-  // bool success_saving_mpc_problem = iic::create_mpc_problem(params, script_path.string());
-  bool success_saving_mpc_problem = true;
-  // load casadi_file file located in python_script_dir
-  if(success_saving_mpc_problem){
-    RCLCPP_INFO(this->logger, "Successfully called %s to create MPC problem", script_path.string().c_str());
-    this->mpcSolver_ = iic::load_casadi_function(mpc_file_path.string());
-    this->kinematicModel_ = iic::load_casadi_function(kinematic_file_path.string());
-    this->kinematic_info = iic::KinematicInformation();
-    this->kinematic_info.load_from_config(kinematic_info_path.string());
-    this->kinematic_info.check_for_necessary_entries(this->logger);
-  }else{
-    RCLCPP_FATAL(this->logger, "Could not create casadi function file saving to %s", script_path.string().c_str());
-    //TODO: node should shut down elegantly here, throw exception?
-  }
+  this->kinematic_info = iic::KinematicInformation(kinematic_info_path.string(), kinematic_file_path.string(), this->logger);
 
   // the following is not needed in the final form (if everything is initialized in the right order):
   this->mpc_problem.kinematic_info = this->kinematic_info;
   this->mpc_problem.initialize_variables(this->node.lock()->get_clock()->now());
+  this->kinematic_info.kinematic_params = casadi::DM::zeros(this->kinematic_info.parameter_dimension); // TODO: transfer this from Python to here and actually declare ROS parameters
 
   /* How this should look in the end:
    * - ParameterHandler Constructor:
@@ -184,7 +172,6 @@ void PurePursuitIIC::store_waypoints(const nav2_iic_interfaces::srv::GiveWaypoin
 
 
 casadi::DM PurePursuitIIC::get_initial_state_and_adapt_pose(geometry_msgs::msg::PoseStamped & pose_in_planning_frame){
-  casadi::DM kinematic_params = casadi::DM::zeros(this->kinematic_info.parameter_dimension); // TODO: transfer this from Python to here and actually declare ROS parameters
   casadi::DM initial_state = iic::get_estimated_state_at_end_of_cycle(
     this->mpc_problem.state_at_end_of_last_cycle,
     this->mpc_problem.time_at_end_of_last_cycle,
@@ -193,8 +180,6 @@ casadi::DM PurePursuitIIC::get_initial_state_and_adapt_pose(geometry_msgs::msg::
     this->params.mpc_cycle_time,
     this->params.expected_computation_time,
     this->kinematic_info,
-    this->kinematicModel_,
-    kinematic_params,
     this->params.compensate_computation_time,
     this->node
   );

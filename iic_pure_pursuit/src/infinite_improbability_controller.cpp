@@ -195,20 +195,20 @@ double get_conservative_min_distance_to_obstacles(std::shared_ptr<nav2_costmap_2
 }
 
 
-void simulate_forward(const casadi::DM & current_state, const casadi::DM & control_inputs, casadi::DM & estimated_future_state, double time, casadi::Function discrete_kinematic_model, casadi::DM kinematic_params, int simulation_steps){
+void simulate_forward(const casadi::DM & current_state, const casadi::DM & control_inputs, casadi::DM & estimated_future_state, double time, const iic::KinematicInformation & kinematic_info, int simulation_steps){
   casadi::DM state = current_state;
   casadi::DM time_step(time / simulation_steps);
   for(int i = 0; i < simulation_steps; i++){ // simulate in multiple small steps to increase precision
-    std::vector<casadi::DM> kinematic_model_inputs = {state, control_inputs, time_step, kinematic_params};
+    std::vector<casadi::DM> kinematic_model_inputs = {state, control_inputs, time_step, kinematic_info.kinematic_params};
     std::vector<casadi::DM> kinematic_model_outputs;
-    discrete_kinematic_model.call(kinematic_model_inputs, kinematic_model_outputs);
+    kinematic_info.time_discrete_model.call(kinematic_model_inputs, kinematic_model_outputs);
     state = kinematic_model_outputs[0];
   }
   estimated_future_state = state;
   return;
 }
-void simulate_backwards(const casadi::DM & current_state, const casadi::DM & control_inputs, casadi::DM & estimated_past_state, double time, casadi::Function discrete_kinematic_model, casadi::DM kinematic_params, int simulation_steps){
-  simulate_forward(current_state, control_inputs, estimated_past_state, -time, discrete_kinematic_model, kinematic_params, simulation_steps);
+void simulate_backwards(const casadi::DM & current_state, const casadi::DM & control_inputs, casadi::DM & estimated_past_state, double time, const iic::KinematicInformation & kinematic_info, int simulation_steps){
+  simulate_forward(current_state, control_inputs, estimated_past_state, -time, kinematic_info, simulation_steps);
 }
 
 
@@ -219,7 +219,7 @@ void adapt_state_according_to_pose(casadi::DM & state, const geometry_msgs::msg:
 }
 
 
-casadi::DM get_estimated_state_at_end_of_cycle(const casadi::DM & state_at_end_of_last_cycle, const rclcpp::Time & time_at_end_of_last_cycle, const casadi::DM & input_since_last_cycle, const geometry_msgs::msg::PoseStamped & current_pose, const double mpc_cycle_time, const double expected_computation_time, const iic::KinematicInformation & kinematic_info, const casadi::Function & discrete_kinematic_model, const casadi::DM & kinematic_params, const bool compensate_computation_time, std::weak_ptr<rclcpp_lifecycle::LifecycleNode> controller_node){
+casadi::DM get_estimated_state_at_end_of_cycle(const casadi::DM & state_at_end_of_last_cycle, const rclcpp::Time & time_at_end_of_last_cycle, const casadi::DM & input_since_last_cycle, const geometry_msgs::msg::PoseStamped & current_pose, const double mpc_cycle_time, const double expected_computation_time, const iic::KinematicInformation & kinematic_info, const bool compensate_computation_time, std::weak_ptr<rclcpp_lifecycle::LifecycleNode> controller_node){
   casadi::DM initial_state;
   double time_since_end_of_last_cycle = (controller_node.lock()->get_clock()->now() - time_at_end_of_last_cycle).seconds();
   bool is_first_cycle_of_new_motion = time_since_end_of_last_cycle > 2.0*mpc_cycle_time;
@@ -231,13 +231,13 @@ casadi::DM get_estimated_state_at_end_of_cycle(const casadi::DM & state_at_end_o
     if(compensate_computation_time){
       //simulate forward until the current time point (start of cycle), correct state using feedback (pose) and then simulate to the end of the cycle, which is defined as the discrete time k=0
       casadi::DM state_at_start_of_cycle;
-      iic::simulate_forward(state_at_end_of_last_cycle, input_since_last_cycle, state_at_start_of_cycle, time_since_end_of_last_cycle, discrete_kinematic_model, kinematic_params);
+      iic::simulate_forward(state_at_end_of_last_cycle, input_since_last_cycle, state_at_start_of_cycle, time_since_end_of_last_cycle, kinematic_info);
       iic::adapt_state_according_to_pose(state_at_start_of_cycle, current_pose.pose, kinematic_info);
       casadi::DM state_at_end_of_cycle;
-      iic::simulate_forward(state_at_start_of_cycle, input_since_last_cycle, state_at_end_of_cycle, expected_computation_time, discrete_kinematic_model, kinematic_params);
+      iic::simulate_forward(state_at_start_of_cycle, input_since_last_cycle, state_at_end_of_cycle, expected_computation_time, kinematic_info);
       initial_state = state_at_end_of_cycle;
     }else{
-      iic::simulate_forward(state_at_end_of_last_cycle, input_since_last_cycle, initial_state, mpc_cycle_time, discrete_kinematic_model, kinematic_params);
+      iic::simulate_forward(state_at_end_of_last_cycle, input_since_last_cycle, initial_state, mpc_cycle_time, kinematic_info);
       iic::adapt_state_according_to_pose(initial_state, current_pose.pose, kinematic_info);
     }
   }

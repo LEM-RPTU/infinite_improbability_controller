@@ -86,11 +86,8 @@ protected:
   iic::ReferencesToMPC references {0.0, 0.0, 0};
   std::shared_ptr<iic::PolygonObstacles> polygon_obstacles;
   iic::MPCproblem mpc_problem;
-
   iic_pure_pursuit::ParameterHandler params;
   iic::KinematicInformation kinematic_info;
-  casadi::Function mpcSolver_;
-  casadi::Function kinematicModel_;
 
   struct{
     std::chrono::steady_clock::time_point start_time;

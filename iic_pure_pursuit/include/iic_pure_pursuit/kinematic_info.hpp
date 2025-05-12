@@ -13,6 +13,11 @@ class KinematicInformation{
   public:
 
   KinematicInformation();
+  KinematicInformation(
+    const std::string & kinematic_info_path,
+    const std::string & kinematic_file_path,
+    rclcpp::Logger & logger
+  );
   std::string name;
   float sample_time;
   int state_dimension;
@@ -21,11 +26,14 @@ class KinematicInformation{
   std::map<std::string, int> state_index;
   std::map<std::string, int> input_index;
   std::map<std::string, int> parameter_index;
+  rclcpp::Logger* logger;
 
   // Load from custom config file
   void load_from_config(const std::string& filename);
   void print() const;
-  void check_for_necessary_entries(rclcpp::Logger &logger) const;
+  void check_for_necessary_entries() const;
+  casadi::Function time_discrete_model;
+  casadi::DM kinematic_params;
   private:
   void parse_index(const std::string& value, std::map<std::string, int>& index);
   std::vector<std::string> necessary_states;

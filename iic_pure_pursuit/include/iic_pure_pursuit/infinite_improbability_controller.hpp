@@ -24,10 +24,10 @@ geometry_msgs::msg::Vector3 get_normed_vector_from_point_to_point(const geometry
 double get_angle_of_vector(const geometry_msgs::msg::Vector3 &vector);
 geometry_msgs::msg::Quaternion heading_angle_to_quaternion(double heading_angle);
 double get_conservative_min_distance_to_obstacles(std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_ros);
-void simulate_forward(const casadi::DM & current_state, const casadi::DM & control_inputs, casadi::DM & estimated_future_state, double time, casadi::Function discrete_kinematic_model, casadi::DM kinematic_params, int simulation_steps = 5);
-void simulate_backwards(const casadi::DM & current_state, const casadi::DM & control_inputs, casadi::DM & estimated_past_state, double time, casadi::Function discrete_kinematic_model, casadi::DM kinematic_params, int simulation_steps = 5);
+void simulate_forward(const casadi::DM & current_state, const casadi::DM & control_inputs, casadi::DM & estimated_future_state, double time, const iic::KinematicInformation & kinematic_info, int simulation_steps = 5);
+void simulate_backwards(const casadi::DM & current_state, const casadi::DM & control_inputs, casadi::DM & estimated_past_state, double time, const iic::KinematicInformation & kinematic_info, int simulation_steps = 5);
 void adapt_state_according_to_pose(casadi::DM & state, const geometry_msgs::msg::Pose & pose, const iic::KinematicInformation & kinematic_info);
-casadi::DM get_estimated_state_at_end_of_cycle(const casadi::DM & state_at_end_of_last_cycle, const rclcpp::Time & time_at_end_of_last_cycle, const casadi::DM & input_since_last_cycle, const geometry_msgs::msg::PoseStamped & current_pose, const double mpc_cycle_time, const double expected_computation_time, const iic::KinematicInformation & kinematic_info, const casadi::Function & discrete_kinematic_model, const casadi::DM & kinematic_params, const bool compensate_computation_time, std::weak_ptr<rclcpp_lifecycle::LifecycleNode> controller_node);
+casadi::DM get_estimated_state_at_end_of_cycle(const casadi::DM & state_at_end_of_last_cycle, const rclcpp::Time & time_at_end_of_last_cycle, const casadi::DM & input_since_last_cycle, const geometry_msgs::msg::PoseStamped & current_pose, const double mpc_cycle_time, const double expected_computation_time, const iic::KinematicInformation & kinematic_info, const bool compensate_computation_time, std::weak_ptr<rclcpp_lifecycle::LifecycleNode> controller_node);
 void adapt_pose_according_to_state(geometry_msgs::msg::Pose & pose, const casadi::DM & state, const iic::KinematicInformation & kinematic_info);
 casadi::Function load_casadi_function(std::string casadi_file_path);
 std::string num_2_str(double num);
