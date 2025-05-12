@@ -44,6 +44,15 @@ void set_initial_heading_between_zero_and_two_pi(casadi::DM &states_initial_gues
 }
 
 
+void norm_heading_in_state_between_zero_and_two_pi(casadi::DM & state, const iic::KinematicInformation & kinematic_info){
+  double pi = 3.14159265359; // 355.0 / 113.0;
+  int heading_index = kinematic_info.state_index.at("heading_angle");
+  double original_heading = (double)state(heading_index, 0);
+  double normed_heading = std::fmod(original_heading+2.0*pi, 2.0*pi); // in interval [0, 2pi]
+  state(heading_index, 0) = normed_heading;
+}
+
+
 bool transformPose(const std::shared_ptr<tf2_ros::Buffer> tf, const std::string frame, const geometry_msgs::msg::PoseStamped & in_pose, geometry_msgs::msg::PoseStamped & out_pose, const rclcpp::Duration & transform_tolerance){
   // Implementation taken as is fron nav_2d_utils in nav2_dwb_controller
   if (in_pose.header.frame_id == frame) {
