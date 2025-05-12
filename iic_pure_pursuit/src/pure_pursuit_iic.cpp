@@ -68,8 +68,8 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   computation_time_pub_ = node->create_publisher<std_msgs::msg::Float64>("computation_time", 1);
   give_waypoints_to_mpc_srv = node->create_service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>("give_waypoints_to_mpc", std::bind(&PurePursuitIIC::store_waypoints, this, std::placeholders::_1, std::placeholders::_2));
   local_path_pub = node->create_publisher<nav_msgs::msg::Path>("local_plan", 10);
-  marker_pub_ = node->create_publisher<visualization_msgs::msg::Marker>("obstacles_as_polygons", 10);
-  marker_pub_expanded_obstacles = node->create_publisher<visualization_msgs::msg::Marker>("expanded_obstacles_as_polygons", 10);
+  unprocessed_obstacles_pub = node->create_publisher<visualization_msgs::msg::Marker>("obstacles_as_polygons", 10);
+  expanded_obstacles_pub = node->create_publisher<visualization_msgs::msg::Marker>("expanded_obstacles_as_polygons", 10);
 
   // set all other class attributss
   this->waypoints = nav_msgs::msg::Path();
@@ -104,7 +104,8 @@ void PurePursuitIIC::deactivate(){
 }
 
 geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const geometry_msgs::msg::PoseStamped &pose, const geometry_msgs::msg::Twist &, nav2_core::GoalChecker *){
-  std::chrono::steady_clock::time_point begin_cycle = std::chrono::steady_clock::now();
+  // std::chrono::steady_clock::time_point begin_cycle = std::chrono::steady_clock::now();
+  this->computation_time_measurement.start();
 
   // transformations
   geometry_msgs::msg::PoseStamped pose_in_planning_frame;
@@ -136,27 +137,22 @@ geometry_msgs::msg::TwistStamped PurePursuitIIC::computeVelocityCommands(const g
     this->global_plan_in_planning_frame,
     this->waypoints_in_planning_frame,
     this->params.w_k_at_waypoints);
-  this->relevant_poses_of_global_plan_pub_->publish(this->references.reference_poses_as_path);
   iic::set_initial_heading_between_zero_and_two_pi(this->mpc_problem.states_initial_guess, this->params.length_prediction_horizon, this->kinematic_info); 
-
   this->polygon_obstacles->update(pose_in_planning_frame);
-  this->marker_pub_->publish(this->polygon_obstacles->get_unprocessed_polygons_as_marker());
-  this->marker_pub_expanded_obstacles->publish(this->polygon_obstacles->get_processed_polygons_as_marker());
-
   geometry_msgs::msg::TwistStamped cmd_vel = this->mpc_problem.solve(waypoints_in_planning_frame, initial_state, this->references, *(this->polygon_obstacles));
-  local_path_pub->publish(mpc_problem.get_local_plan(this->node.lock()->get_clock()->now(), this->frame_id_));
+  this->computation_time_measurement.stop();
 
-  // publish and log computation time
-  std::chrono::steady_clock::time_point end_cycle = std::chrono::steady_clock::now();
-  auto computation_time = std::chrono::duration_cast<std::chrono::microseconds>(end_cycle - begin_cycle).count();
-  std_msgs::msg::Float64 computation_time_msg;
-  computation_time_msg.data = int(computation_time) * 1e-6;
-  computation_time_pub_->publish(computation_time_msg);
+  // publish results
+  this->relevant_poses_of_global_plan_pub_->publish(this->references.reference_poses_as_path);
+  this->unprocessed_obstacles_pub->publish(this->polygon_obstacles->get_unprocessed_polygons_as_marker());
+  this->expanded_obstacles_pub->publish(this->polygon_obstacles->get_processed_polygons_as_marker());
+  this->local_path_pub->publish(mpc_problem.get_local_plan(this->node.lock()->get_clock()->now(), this->frame_id_));
+  this->computation_time_pub_->publish(this->computation_time_measurement.duration_msg);
 
   // wait if computation was faster than expected
   if(this->params.compensate_computation_time){
     std::chrono::microseconds expected_computation_time_duration((int)(this->params.expected_computation_time / (1e-6)));
-    std::this_thread::sleep_until(begin_cycle + expected_computation_time_duration);
+    std::this_thread::sleep_until(computation_time_measurement.start_time + expected_computation_time_duration);
   }else{
     // nothing
   }

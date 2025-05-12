@@ -92,8 +92,23 @@ protected:
 
   // for costmap converter
   std::shared_ptr<iic::PolygonObstacles> polygon_obstacles;
-  rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr marker_pub_;
-  rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr marker_pub_expanded_obstacles;
+  rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr unprocessed_obstacles_pub;
+  rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr expanded_obstacles_pub;
+
+  struct{
+    std::chrono::steady_clock::time_point start_time;
+    std::chrono::steady_clock::time_point end_time;
+    std_msgs::msg::Float64 duration_msg;
+    void start(){
+      this->start_time = std::chrono::steady_clock::now();
+    };
+    void stop(){
+      this->end_time = std::chrono::steady_clock::now();
+      auto computation_time_in_micro_sec = std::chrono::duration_cast<std::chrono::microseconds>(this->end_time - this->start_time).count();
+      duration_msg.data = int(computation_time_in_micro_sec) * 1e-6;
+    };
+  } computation_time_measurement;
+  
 
 };
 
