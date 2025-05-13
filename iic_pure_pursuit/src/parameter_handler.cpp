@@ -18,8 +18,6 @@ void ParameterHandler::declare_parameters(){
   nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".use_max_cpu_time", rclcpp::ParameterValue(true));
   nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".compensate_computation_time", rclcpp::ParameterValue(true));
   nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".expected_computation_time", rclcpp::ParameterValue(50e-3));
-  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".mpc_file_name", rclcpp::ParameterValue("mpc_problem"));   
-  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".kinematic_file_name", rclcpp::ParameterValue("kinematic"));   
   nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".state_const_tolerance", rclcpp::ParameterValue(1.0e-9));
   nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".desired_velocity", rclcpp::ParameterValue(0.5));
   nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".max_linear_velocity", rclcpp::ParameterValue(0.7));
@@ -50,8 +48,6 @@ void ParameterHandler::load_parameters(){
   this->use_max_cpu_time = node_shared_ptr->get_parameter(this->plugin_name + ".use_max_cpu_time").as_bool();
   this->compensate_computation_time = node_shared_ptr->get_parameter(this->plugin_name + ".compensate_computation_time").as_bool();
   this->expected_computation_time = node_shared_ptr->get_parameter(this->plugin_name + ".expected_computation_time").as_double();
-  this->mpc_file_name = node_shared_ptr->get_parameter(this->plugin_name + ".mpc_file_name").as_string();
-  this->kinematic_file_name = node_shared_ptr->get_parameter(this->plugin_name + ".kinematic_file_name").as_string();
   this->state_const_tolerance = node_shared_ptr->get_parameter(this->plugin_name + ".state_const_tolerance").as_double();
   this->desired_velocity = node_shared_ptr->get_parameter(this->plugin_name + ".desired_velocity").as_double();
   this->max_linear_velocity = node_shared_ptr->get_parameter(this->plugin_name + ".max_linear_velocity").as_double();

@@ -125,8 +125,6 @@ bool create_mpc_problem(iic_pure_pursuit::ParameterHandler params, std::string p
   python_args += " --w_radius " + iic::num_2_str(params.w_radius);
   python_args += " --w_avoid_getting_stuck " + iic::num_2_str(params.w_avoid_getting_stuck);
   python_args += " --w_slag_static_obstacles " + iic::num_2_str(params.w_slag_static_obstacles);
-  python_args += " --mpc_file_name " + params.mpc_file_name;
-  python_args += " --kinematic_file_name " + params.kinematic_file_name;
   python_args += " --max_number_obstacles " + iic::num_2_str(params.max_number_obstacles);
   python_args += " --max_number_verteces_per_obstacles " + iic::num_2_str(params.max_number_verteces_per_obstacles);
   python_args += " --sigmoid_scaling_const " + iic::num_2_str(params.sigmoid_scaling_const);

@@ -29,8 +29,6 @@ class ParameterHandler {
         bool use_max_cpu_time;
         bool compensate_computation_time;
         double expected_computation_time;
-        std::string mpc_file_name;
-        std::string kinematic_file_name;
         double state_const_tolerance;
         double desired_velocity;
         double max_linear_velocity;
