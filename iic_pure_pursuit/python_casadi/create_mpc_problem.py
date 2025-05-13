@@ -5,7 +5,7 @@ import json
 from dataclasses import asdict
 import os
 import argparse
-from kinematics import differential
+import importlib
 import casadi_utility
 
 
@@ -25,8 +25,14 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     # inputs u_k \in R^m, m = input_dimension
     # parameters p \in R^l, l = parameter_dimension
     # 
-    discrete_ssm, kinematic_information = differential.differential_drive_model(use_rk4)
-    kinematic_parameters = casadi.SX.sym('kinematic_parameters', kinematic_information.parameter_dimension) # TODO only temporary. These should be actual values (converted to casadi.SX) instead of symbolic variables
+    kinematic_type = "differential" # TODO: this should be a parameter
+    chosen_kinematic_module = importlib.import_module(f"kinematics.{kinematic_type}") # for this to work, the filename of the python script, defining the kinematic, always has to match the ROS parameter kinematic_type
+    discrete_ssm = chosen_kinematic_module.get_time_discrete_model(use_rk4)
+    kinematic_information = chosen_kinematic_module.get_kinematic_information()
+
+    # ONLY TEMPORARARY:
+    kinematic_parameters = casadi.SX.zeros(kinematic_information.parameter_dimension)
+    # TODO only temporary. These should be actual values (converted to casadi.SX) instead of symbolic variables
 
 
     state_dimension = kinematic_information.state_dimension

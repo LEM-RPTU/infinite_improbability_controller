@@ -1,9 +1,6 @@
 import casadi as casadi
 from . import kinematic
 
-def differential_drive_model(use_rk4: bool) -> tuple[casadi.Function, kinematic.KinematicInformation]:
-  return get_time_discrete_model(use_rk4), get_kinematic_information()
-
 
 def get_kinematic_information() -> kinematic.KinematicInformation:
   kinematic_info = kinematic.KinematicInformation(

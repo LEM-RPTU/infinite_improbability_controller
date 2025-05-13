@@ -3,7 +3,7 @@ import casadi as casadi
 
 @dataclass
 class KinematicInformation:
-  name: str
+  name: str # has to correspond to file name
   description: str
   state_dimension: int
   input_dimension: int
@@ -12,7 +12,7 @@ class KinematicInformation:
   input_index: dict
   parameter_index: dict
   parameter_defaults: dict
-  parameter_description: dict
+  parameter_description: dict # optional
 
   def print(self):
     print(f"Kinematic Model Information:")
