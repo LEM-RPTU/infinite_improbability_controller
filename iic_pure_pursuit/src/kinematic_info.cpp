@@ -49,6 +49,7 @@ namespace iic{
   void KinematicInformation::print() const{
     std::cout << "Kinematic Model Information:\n";
     std::cout << "Name: " << name << "\n";
+    std::cout << "Description: " << description << "\n";
     std::cout << "State Dimension: " << state_dimension << "\n";
     std::cout << "Input Dimension: " << input_dimension << "\n";
     std::cout << "States:\n";
@@ -61,7 +62,11 @@ namespace iic{
     }
     std::cout << "Parameters:\n";
     for (const auto& [key, value] : parameter_index) {
-      std::cout << "Parameter[" << value << "]: " << key << "\n";
+      std::string des = "";
+      if(parameter_description.find(key) != parameter_description.end()){
+        des = parameter_description.at(key);
+      }
+      std::cout << "Parameter[" << value << "]: " << key << " (default: " << parameter_defaults.at(key) << ") Description: " << des << "\n";
     }  
   }
 

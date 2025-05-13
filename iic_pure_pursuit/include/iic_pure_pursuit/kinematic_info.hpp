@@ -27,7 +27,7 @@ class KinematicInformation{
   std::map<std::string, int> input_index;
   std::map<std::string, int> parameter_index;
   std::map<std::string, double> parameter_defaults;
-  std::map<std::string, std::string> parameter_description;
+  std::map<std::string, std::string> parameter_description; // optional
   rclcpp::Logger* logger;
 
   // Load from custom config file
