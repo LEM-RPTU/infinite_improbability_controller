@@ -26,7 +26,9 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     # parameters p \in R^l, l = parameter_dimension
     # 
     discrete_ssm, kinematic_information = differential.differential_drive_model(use_rk4)
-    kinematic_information.sample_time = mpc_cycle_time
+    kinematic_parameters = casadi.SX.sym('kinematic_parameters', kinematic_information.parameter_dimension) # TODO only temporary. These should be actual values (converted to casadi.SX) instead of symbolic variables
+
+
     state_dimension = kinematic_information.state_dimension
     input_dimension = kinematic_information.input_dimension
     parameter_dimension = kinematic_information.parameter_dimension
@@ -50,7 +52,6 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     angular_accelerations = control_inputs[kinematic_information.input_index["angular_acceleration"],:]
     #
     # System Parameters:
-    system_parameters = casadi.SX.sym('system_parameters', parameter_dimension)
 
     # -------------Reference related-------------
     # 
@@ -108,7 +109,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     # equality (kinematic) constraints softened to inequality constraints with state_const_tolerance tolerance
     sample_time = mpc_cycle_time
     for k in range(N): # k = 0 ... N-1
-        g = casadi.vertcat(g, states[:,(k+1)] - discrete_ssm(states[:,k], control_inputs[:,k], sample_time, system_parameters))
+        g = casadi.vertcat(g, states[:,(k+1)] - discrete_ssm(states[:,k], control_inputs[:,k], sample_time, kinematic_parameters))
         for n in range(state_dimension):
             glb.append(-state_const_tolerance)
             gub.append(state_const_tolerance)
