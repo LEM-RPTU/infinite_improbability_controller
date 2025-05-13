@@ -6,9 +6,7 @@ namespace iic{
 MPCproblem::MPCproblem(
   const iic_pure_pursuit::ParameterHandler & params,
   const iic::KinematicInformation & kinematic_info,
-  const std::string & python_script_path,
   const rclcpp::Time & now,
-  const std::filesystem::path & mpc_file_path,
   rclcpp::Logger & logger
 ){
 
@@ -16,13 +14,18 @@ MPCproblem::MPCproblem(
   this->params = params;
   this->logger = &logger;
 
-  bool success_saving_mpc_problem = create_mpc_problem(params, python_script_path);
+  std::filesystem::path iic_pure_pursuit_share = std::filesystem::path(ament_index_cpp::get_package_share_directory("iic_pure_pursuit"));
+  std::filesystem::path python_script_dir = std::filesystem::path("python_casadi");
+  std::filesystem::path python_script_defining_mpc_problem = iic_pure_pursuit_share / python_script_dir / std::filesystem::path("create_mpc_problem.py");
+  std::filesystem::path exported_mpc_problem_definition    = iic_pure_pursuit_share / python_script_dir / std::filesystem::path("mpc_problem_definition.casadi");
+
+  bool success_saving_mpc_problem = create_mpc_problem(params, python_script_defining_mpc_problem);
   if(success_saving_mpc_problem){
-    RCLCPP_INFO(*(this->logger), "Successfully called %s to create MPC problem", python_script_path.c_str());
-    this->mpc_solver = iic::load_casadi_function(mpc_file_path.string());
-    RCLCPP_INFO(*(this->logger), "Successfully loaded MPC problem from file %s", mpc_file_path.string().c_str());
+    RCLCPP_INFO(*(this->logger), "Successfully called %s to create MPC problem", python_script_defining_mpc_problem.c_str());
+    this->mpc_solver = iic::load_casadi_function(exported_mpc_problem_definition.string());
+    RCLCPP_INFO(*(this->logger), "Successfully loaded MPC problem from file %s", exported_mpc_problem_definition.string().c_str());
   }else{
-    RCLCPP_FATAL(*(this->logger), "Could not create casadi function file saving to %s", python_script_path.c_str());
+    RCLCPP_FATAL(*(this->logger), "Could not create casadi function file saving to %s", python_script_defining_mpc_problem.c_str());
     //TODO: node should shut down elegantly here, throw exception?
   }
   initialize_variables(now);

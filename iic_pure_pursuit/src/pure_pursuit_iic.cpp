@@ -16,17 +16,9 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->params.declare_parameters();
   this->params.load_parameters();
 
-  // all OS path variables 
-  std::filesystem::path iic_pure_pursuit_share = std::filesystem::path(ament_index_cpp::get_package_share_directory("iic_pure_pursuit"));
-  std::filesystem::path python_script_dir = std::filesystem::path("python_casadi");
-  std::filesystem::path script_path         = iic_pure_pursuit_share / python_script_dir / std::filesystem::path("create_mpc_problem.py");
-  std::filesystem::path mpc_file_path       = iic_pure_pursuit_share / python_script_dir / std::filesystem::path("mpc_problem_definition.casadi");
-  std::filesystem::path kinematic_file_path = iic_pure_pursuit_share / python_script_dir / std::filesystem::path("time_discrete_model.casadi");
-  std::filesystem::path kinematic_info_path = iic_pure_pursuit_share / python_script_dir / std::filesystem::path("kinematic_information.json");
-
   // create casadi function file using python_file located in python_script_dir
-  this->mpc_problem = iic::MPCproblem(this->params, this->kinematic_info, script_path.string(), this->node.lock()->get_clock()->now(), mpc_file_path, this->logger);
-  this->kinematic_info = iic::KinematicInformation(kinematic_info_path.string(), kinematic_file_path.string(), this->logger);
+  this->mpc_problem = iic::MPCproblem(this->params, this->kinematic_info, this->node.lock()->get_clock()->now(), this->logger);
+  this->kinematic_info = iic::KinematicInformation(this->logger);
 
   // the following is not needed in the final form (if everything is initialized in the right order):
   this->mpc_problem.kinematic_info = this->kinematic_info;

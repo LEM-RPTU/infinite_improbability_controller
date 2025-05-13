@@ -8,20 +8,22 @@ namespace iic{
   }
 
   KinematicInformation::KinematicInformation(
-    const std::string & kinematic_info_path,
-    const std::string & kinematic_file_path,
     rclcpp::Logger & logger
   ){
     this->necessary_states = {"x", "y", "heading_angle", "linear_velocity", "angular_velocity"};
     this->necessary_inputs = {"linear_acceleration", "angular_acceleration"};
     this->logger = &logger;
-    load_from_config(kinematic_info_path);
+    std::filesystem::path iic_pure_pursuit_share = std::filesystem::path(ament_index_cpp::get_package_share_directory("iic_pure_pursuit"));
+    std::filesystem::path python_script_dir = std::filesystem::path("python_casadi");
+    std::filesystem::path discrete_model_path = iic_pure_pursuit_share / python_script_dir / std::filesystem::path("time_discrete_model.casadi");
+    std::filesystem::path kinematic_info_path = iic_pure_pursuit_share / python_script_dir / std::filesystem::path("kinematic_information.json");
+    load_infos_from_json_file(kinematic_info_path);
     check_for_necessary_entries();
-    this->time_discrete_model = iic::load_casadi_function(kinematic_file_path);
+    this->time_discrete_model = iic::load_casadi_function(discrete_model_path);
   }
 
-  void KinematicInformation::load_from_config(const std::string &filename){
-    std::ifstream ifs(filename);
+  void KinematicInformation::load_infos_from_json_file(const std::string &kinematic_info_path){
+    std::ifstream ifs(kinematic_info_path);
     nlohmann::json json_file = nlohmann::json::parse(ifs);
     std::cout << json_file.dump() << std::endl;
     this->name = json_file["name"].get<std::string>();

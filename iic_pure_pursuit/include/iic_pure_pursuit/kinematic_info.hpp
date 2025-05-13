@@ -5,6 +5,7 @@
 #include "rclcpp/rclcpp.hpp"
 #include <nlohmann/json.hpp>
 #include <casadi/casadi.hpp>
+#include "ament_index_cpp/get_package_share_directory.hpp"
 
 namespace iic{
 
@@ -14,8 +15,6 @@ class KinematicInformation{
 
   KinematicInformation();
   KinematicInformation(
-    const std::string & kinematic_info_path,
-    const std::string & kinematic_file_path,
     rclcpp::Logger & logger
   );
   std::string name;
@@ -31,7 +30,7 @@ class KinematicInformation{
   rclcpp::Logger* logger;
 
   // Load from custom config file
-  void load_from_config(const std::string& filename);
+  void load_infos_from_json_file(const std::string& kinematic_info_path);
   void print() const;
   void check_for_necessary_entries() const;
   casadi::Function time_discrete_model;

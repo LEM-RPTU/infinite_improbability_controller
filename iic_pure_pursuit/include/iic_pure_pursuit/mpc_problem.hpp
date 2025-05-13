@@ -11,6 +11,7 @@
 #include "iic_pure_pursuit/parameter_handler.hpp"
 #include "iic_pure_pursuit/kinematic_info.hpp"
 #include "iic_pure_pursuit/polygon_obstacles.hpp"
+#include "ament_index_cpp/get_package_share_directory.hpp"
 
 namespace iic{
 
@@ -27,9 +28,7 @@ class MPCproblem{
   MPCproblem(
     const iic_pure_pursuit::ParameterHandler & params,
     const iic::KinematicInformation & kinematic_info,
-    const std::string & python_script_path,
     const rclcpp::Time & now,
-    const std::filesystem::path & mpc_file_path,
     rclcpp::Logger & logger
   );
 
