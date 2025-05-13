@@ -25,6 +25,7 @@ namespace iic{
     nlohmann::json json_file = nlohmann::json::parse(ifs);
     std::cout << json_file.dump() << std::endl;
     this->name = json_file["name"].get<std::string>();
+    this->description = json_file["description"].get<std::string>();
     this->state_dimension = json_file["state_dimension"].get<int>();
     this->input_dimension = json_file["input_dimension"].get<int>();
     this->parameter_dimension = json_file["parameter_dimension"].get<int>();
@@ -36,6 +37,12 @@ namespace iic{
     }
     for (auto& [key, value] : json_file["parameter_index"].items()) {
       this->parameter_index[key] = value.get<int>();
+    }
+    for (auto& [key, value] : json_file["parameter_defaults"].items()) {
+      this->parameter_defaults[key] = value.get<double>();
+    }
+    for (auto& [key, value] : json_file["parameter_description"].items()) {
+      this->parameter_description[key] = value.get<std::string>();
     }
   }
 

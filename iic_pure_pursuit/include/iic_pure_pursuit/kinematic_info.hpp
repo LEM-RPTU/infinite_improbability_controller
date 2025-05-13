@@ -19,12 +19,15 @@ class KinematicInformation{
     rclcpp::Logger & logger
   );
   std::string name;
+  std::string description;
   int state_dimension;
   int input_dimension;
   int parameter_dimension;
   std::map<std::string, int> state_index;
   std::map<std::string, int> input_index;
   std::map<std::string, int> parameter_index;
+  std::map<std::string, double> parameter_defaults;
+  std::map<std::string, std::string> parameter_description;
   rclcpp::Logger* logger;
 
   // Load from custom config file
