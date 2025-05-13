@@ -34,18 +34,6 @@ def differential_drive_model(use_rk4: bool) -> tuple[casadi.Function, kinematic.
     state_dot[4] = control_input[1]
     continuous_ssm = casadi.Function('continuous_ssm', [state, control_input], [state_dot])
 
-    # discrete-time State Space Model (SSM)
-    state_k = casadi.SX.sym('state_k', state_dimension)
-    control_input_k = casadi.SX.sym('control_input_k', control_input_dimension)
-    parameters = casadi.SX.sym('parameters', parameter_dimension)
-    sample_time = casadi.SX.sym('sample_time', 1)
-    if(use_rk4): # runge kutta 4
-        k1 = continuous_ssm(state_k                       , control_input_k)
-        k2 = continuous_ssm(state_k + (sample_time/2) * k1, control_input_k)
-        k3 = continuous_ssm(state_k + (sample_time/2) * k2, control_input_k)
-        k4 = continuous_ssm(state_k +  sample_time    * k3, control_input_k)
-        state_kp1 = state_k + (sample_time/6) * (k1 + 2*k2 + 2*k3 + k4)
-    else: # euler method
-        state_kp1 = state_k + sample_time * continuous_ssm(state_k, control_input_k)
-    discrete_ssm = casadi.Function('discrete_ssm', [state_k, control_input_k, sample_time, parameters], [state_kp1])
+    discrete_ssm = kinematic.get_time_discrete_model(continuous_ssm, use_rk4, kinematic_info)
+    
     return discrete_ssm, kinematic_info
