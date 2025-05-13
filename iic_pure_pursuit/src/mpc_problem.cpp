@@ -19,15 +19,9 @@ MPCproblem::MPCproblem(
   std::filesystem::path python_script_defining_mpc_problem = iic_pure_pursuit_share / python_script_dir / std::filesystem::path("create_mpc_problem.py");
   std::filesystem::path exported_mpc_problem_definition    = iic_pure_pursuit_share / python_script_dir / std::filesystem::path("mpc_problem_definition.casadi");
 
-  bool success_saving_mpc_problem = create_mpc_problem(params, python_script_defining_mpc_problem);
-  if(success_saving_mpc_problem){
-    RCLCPP_INFO(*(this->logger), "Successfully called %s to create MPC problem", python_script_defining_mpc_problem.c_str());
-    this->mpc_solver = iic::load_casadi_function(exported_mpc_problem_definition.string());
-    RCLCPP_INFO(*(this->logger), "Successfully loaded MPC problem from file %s", exported_mpc_problem_definition.string().c_str());
-  }else{
-    RCLCPP_FATAL(*(this->logger), "Could not create casadi function file saving to %s", python_script_defining_mpc_problem.c_str());
-    //TODO: node should shut down elegantly here, throw exception?
-  }
+  call_python_to_export_mpc_problem(python_script_defining_mpc_problem.string());
+  load_mpc_problem_from_file(exported_mpc_problem_definition.string());
+
   initialize_variables(now);
 }
 
@@ -99,7 +93,7 @@ nav_msgs::msg::Path MPCproblem::get_local_plan(rclcpp::Time now, const std::stri
 }
 
 
-bool create_mpc_problem(iic_pure_pursuit::ParameterHandler params, std::string python_script_path){
+void MPCproblem::call_python_to_export_mpc_problem(std::string python_script_defining_mpc_problem){
   std::string python_args = "";
   if(params.use_rk4){
     python_args += " --use_rk4";
@@ -132,12 +126,23 @@ bool create_mpc_problem(iic_pure_pursuit::ParameterHandler params, std::string p
   python_args += " --max_number_verteces_per_obstacles " + iic::num_2_str(params.max_number_verteces_per_obstacles);
   python_args += " --sigmoid_scaling_const " + iic::num_2_str(params.sigmoid_scaling_const);
   python_args += " --kinematic_type " + params.kinematic_type;
-  std::string python_file_with_arguments = python_script_path+python_args;
+  std::string python_file_with_arguments = python_script_defining_mpc_problem + python_args;
   int returnCode = system(("python3 "+python_file_with_arguments).c_str());
-  if (returnCode != 0){
-    return false;
+  if (returnCode == 0){
+    RCLCPP_INFO(*(this->logger), "Successfully called %s to create MPC problem", python_script_defining_mpc_problem.c_str());
   }else{
-    return true;
+    RCLCPP_FATAL(*(this->logger), "Error while executing '%s' to generate MPC problem", python_script_defining_mpc_problem.c_str());
+  }
+}
+
+
+
+void MPCproblem::load_mpc_problem_from_file(const std::string & exported_mpc_problem_definition){
+  try{
+    this->mpc_solver = iic::load_casadi_function(exported_mpc_problem_definition);
+    RCLCPP_INFO(*(this->logger), "Successfully loaded MPC problem from file %s", exported_mpc_problem_definition.c_str());
+  }catch (const std::exception & e) {
+    RCLCPP_FATAL(*(this->logger), "Failed to load MPC problem from file %s", exported_mpc_problem_definition.c_str());
   }
 }
 

@@ -33,6 +33,8 @@ class KinematicInformation{
   void load_infos_from_json_file(const std::string& kinematic_info_path);
   void print() const;
   void check_for_necessary_entries() const;
+  void load_time_discrete_model(const std::string & discrete_model_path);
+
   casadi::Function time_discrete_model;
   casadi::DM kinematic_params;
   private:

@@ -61,9 +61,13 @@ class MPCproblem{
   nav_msgs::msg::Path get_local_plan(rclcpp::Time now, const std::string & frame_id);
 
 
+  void call_python_to_export_mpc_problem(std::string python_script_defining_mpc_problem);
+
+  
+  void load_mpc_problem_from_file(const std::string & exported_mpc_problem_definition);
+
 };
 
-bool create_mpc_problem(iic_pure_pursuit::ParameterHandler params, std::string python_script_path);
 } // namespace iic
 
 #endif // MPC_PROBLEM_HPP

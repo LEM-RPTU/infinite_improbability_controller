@@ -19,32 +19,37 @@ namespace iic{
     std::filesystem::path kinematic_info_path = iic_pure_pursuit_share / python_script_dir / std::filesystem::path("kinematic_information.json");
     load_infos_from_json_file(kinematic_info_path);
     check_for_necessary_entries();
-    this->time_discrete_model = iic::load_casadi_function(discrete_model_path);
+    load_time_discrete_model(discrete_model_path.string());
   }
 
   void KinematicInformation::load_infos_from_json_file(const std::string &kinematic_info_path){
-    std::ifstream ifs(kinematic_info_path);
-    nlohmann::json json_file = nlohmann::json::parse(ifs);
-    std::cout << json_file.dump() << std::endl;
-    this->name = json_file["name"].get<std::string>();
-    this->description = json_file["description"].get<std::string>();
-    this->state_dimension = json_file["state_dimension"].get<int>();
-    this->input_dimension = json_file["input_dimension"].get<int>();
-    this->parameter_dimension = json_file["parameter_dimension"].get<int>();
-    for (auto& [key, value] : json_file["state_index"].items()) {
-      this->state_index[key] = value.get<int>();
-    }
-    for (auto& [key, value] : json_file["input_index"].items()) {
-      this->input_index[key] = value.get<int>();
-    }
-    for (auto& [key, value] : json_file["parameter_index"].items()) {
-      this->parameter_index[key] = value.get<int>();
-    }
-    for (auto& [key, value] : json_file["parameter_defaults"].items()) {
-      this->parameter_defaults[key] = value.get<double>();
-    }
-    for (auto& [key, value] : json_file["parameter_description"].items()) {
-      this->parameter_description[key] = value.get<std::string>();
+    try{
+      std::ifstream ifs(kinematic_info_path);
+      nlohmann::json json_file = nlohmann::json::parse(ifs);
+      std::cout << json_file.dump() << std::endl;
+      this->name = json_file["name"].get<std::string>();
+      this->description = json_file["description"].get<std::string>();
+      this->state_dimension = json_file["state_dimension"].get<int>();
+      this->input_dimension = json_file["input_dimension"].get<int>();
+      this->parameter_dimension = json_file["parameter_dimension"].get<int>();
+      for (auto& [key, value] : json_file["state_index"].items()) {
+        this->state_index[key] = value.get<int>();
+      }
+      for (auto& [key, value] : json_file["input_index"].items()) {
+        this->input_index[key] = value.get<int>();
+      }
+      for (auto& [key, value] : json_file["parameter_index"].items()) {
+        this->parameter_index[key] = value.get<int>();
+      }
+      for (auto& [key, value] : json_file["parameter_defaults"].items()) {
+        this->parameter_defaults[key] = value.get<double>();
+      }
+      for (auto& [key, value] : json_file["parameter_description"].items()) {
+        this->parameter_description[key] = value.get<std::string>();
+      }
+      RCLCPP_INFO(*(this->logger), "Succesfully loaded kinematic information from JSON file %s", kinematic_info_path.c_str());
+    }catch (const std::exception &e) {
+      RCLCPP_FATAL(*(this->logger), "Error loading kinematic information from JSON file %s: %s", kinematic_info_path.c_str(), e.what());
     }
   }
 
@@ -96,6 +101,15 @@ namespace iic{
       if(this->input_index.find(input_key) == this->input_index.end()){
         RCLCPP_FATAL(*(this->logger), "Kinematic information needs to define the input index of '%s'", input_key.c_str());
       }
+    }
+  }
+
+  void KinematicInformation::load_time_discrete_model(const std::string & discrete_model_path){
+    try{
+      this->time_discrete_model = iic::load_casadi_function(discrete_model_path);
+      RCLCPP_INFO(*(this->logger), "Successfully loaded time discrete model from file %s", discrete_model_path.c_str());
+    }catch (const std::exception & e) {
+      RCLCPP_FATAL(*(this->logger), "Failed to load time discrete model from file %s", discrete_model_path.c_str());
     }
   }
 
