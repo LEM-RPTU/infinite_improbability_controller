@@ -1,5 +1,8 @@
 import casadi as casadi
-from . import kinematic
+try:
+  from . import kinematic # only this works, if I import it into create_mpc_problem.py
+except Exception:
+  import kinematic # only this works, if I import it into kinematics/kinematic.py
 
 
 def get_kinematic_information() -> kinematic.KinematicInformation:
