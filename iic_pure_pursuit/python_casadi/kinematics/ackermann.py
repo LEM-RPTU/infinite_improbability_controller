@@ -5,7 +5,7 @@ from . import kinematic
 def get_kinematic_information() -> kinematic.KinematicInformation:
   kinematic_info = kinematic.KinematicInformation(
     name="ackermann",
-    description="Ackermann model (approximated as bicycle model)",
+    description="Ackermann model assuming the base_frame is in the middle of the rear wheels (approximated as bicycle model)",
     state_dimension = 4,
     input_dimension = 2,
     parameter_dimension=1,
@@ -48,3 +48,7 @@ def get_time_discrete_model(use_rk4: bool) -> casadi.Function:
   discrete_ssm = kinematic.get_time_discrete_model(continuous_ssm, use_rk4, kinematic_info)
       
   return discrete_ssm
+
+# TODO: add kinematics for ackermann, where the base_frame is not in the middle of the rear wheels
+#       Alternative: define a general offset between the base frame and the point described by the kinematics (independent of the kinematic type)
+#       see: https://dingyan89.medium.com/simple-understanding-of-kinematic-bicycle-model-81cac6420357

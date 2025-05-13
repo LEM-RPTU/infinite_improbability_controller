@@ -130,6 +130,7 @@ bool create_mpc_problem(iic_pure_pursuit::ParameterHandler params, std::string p
   python_args += " --max_number_obstacles " + iic::num_2_str(params.max_number_obstacles);
   python_args += " --max_number_verteces_per_obstacles " + iic::num_2_str(params.max_number_verteces_per_obstacles);
   python_args += " --sigmoid_scaling_const " + iic::num_2_str(params.sigmoid_scaling_const);
+  python_args += " --kinematic_type " + params.kinematic_type;
   std::string python_file_with_arguments = python_script_path+python_args;
   int returnCode = system(("python3 "+python_file_with_arguments).c_str());
   if (returnCode != 0){

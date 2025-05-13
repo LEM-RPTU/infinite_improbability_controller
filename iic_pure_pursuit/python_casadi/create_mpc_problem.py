@@ -7,6 +7,7 @@ import os
 import argparse
 import importlib
 import casadi_utility
+import kinematics.kinematic
 
 
 # attention: indexing of SX like in numpy (not like in casadi with matlab) [firstEntry : (lastEntry+1)]
@@ -17,7 +18,7 @@ import casadi_utility
 def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_prediction_horizon, state_const_tolerance, max_linear_velocity,
                        max_angular_velocity, max_linear_acceleration, max_angular_acceleration, w_pos, w_heading, w_lin_vel, w_lin_acc, w_ang_acc, 
                        w_radius, w_avoid_getting_stuck, w_slag_static_obstacles, mpc_file_name, kinematic_file_name,
-                       max_number_obstacles:int, max_number_verteces_per_obstacles:int, sigmoid_scaling_const):
+                       max_number_obstacles:int, max_number_verteces_per_obstacles:int, sigmoid_scaling_const, kinematic_type:str):
 
     # -------------System related-------------
     # x_{k+i+1} = f(x_{k+i}, u_{k+i}, p) 
@@ -25,10 +26,9 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     # inputs u_k \in R^m, m = input_dimension
     # parameters p \in R^l, l = parameter_dimension
     # 
-    kinematic_type = "differential" # TODO: this should be a parameter
     chosen_kinematic_module = importlib.import_module(f"kinematics.{kinematic_type}") # for this to work, the filename of the python script, defining the kinematic, always has to match the ROS parameter kinematic_type
-    discrete_ssm = chosen_kinematic_module.get_time_discrete_model(use_rk4)
-    kinematic_information = chosen_kinematic_module.get_kinematic_information()
+    discrete_ssm:casadi.Function = chosen_kinematic_module.get_time_discrete_model(use_rk4)
+    kinematic_information:kinematics.kinematic.KinematicInformation = chosen_kinematic_module.get_kinematic_information()
 
     # ONLY TEMPORARARY:
     kinematic_parameters = casadi.SX.zeros(kinematic_information.parameter_dimension)
@@ -342,6 +342,7 @@ if __name__ == "__main__":
     arg_parser.add_argument("--max_number_obstacles",     type=int, default=8)
     arg_parser.add_argument("--max_number_verteces_per_obstacles", type=int, default=8)
     arg_parser.add_argument("--sigmoid_scaling_const",    type=float, default=7.0)
+    arg_parser.add_argument("--kinematic_type",           type=str, default="differential")
     args = arg_parser.parse_args()
 
     create_mpc_problem(
@@ -367,4 +368,5 @@ if __name__ == "__main__":
         max_number_obstacles      = args.max_number_obstacles,
         max_number_verteces_per_obstacles   = args.max_number_verteces_per_obstacles,
         sigmoid_scaling_const     = args.sigmoid_scaling_const,
+        kinematic_type            = args.kinematic_type,
     )

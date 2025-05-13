@@ -49,6 +49,7 @@ class ParameterHandler {
         int max_number_obstacles;
         int max_number_verteces_per_obstacles;
         double sigmoid_scaling_const;
+        std::string kinematic_type;
 
 };
 } // namespace iic_pure_pursuit

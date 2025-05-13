@@ -5,7 +5,7 @@ from . import kinematic
 def get_kinematic_information() -> kinematic.KinematicInformation:
   kinematic_info = kinematic.KinematicInformation(
     name="differential",
-    description="Differential drive or skit seered robot (approximated as unicycle model)",
+    description="Differential drive or skit steered robot assuming the base frame is between the wheels (approximated as unicycle model)",
     state_dimension = 5, 
     input_dimension = 2,
     parameter_dimension = 0,
@@ -44,3 +44,12 @@ def get_time_discrete_model(use_rk4: bool) -> casadi.Function:
   discrete_ssm = kinematic.get_time_discrete_model(continuous_ssm, use_rk4, kinematic_info)
     
   return discrete_ssm
+
+
+# TODO: add casadi.Function, for how to calculate cmd_vel based on the first 2 states and the first 2 inputs (assuming N >= 2)
+
+# TODO: add systematic interface to define kinematic specific constraints.
+# The limits (e.g. max steering angle, max acceleration) should be kinematic_parameters too.
+# inputs to that function: N, state_trajectory, input_trajectory, kinematic_parameters, cost, g, glb, gub
+# Attention: "g = casadi.vertcat(g, ...)" will not modify the original g. (Pass by reference does not work with reassigning)
+# Solution: use dictionary (e.g. named optimisation_problem) and only reassign entries in the dictionary (not the discionary itself).

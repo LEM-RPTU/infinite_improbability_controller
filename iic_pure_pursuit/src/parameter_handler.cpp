@@ -38,6 +38,7 @@ void ParameterHandler::declare_parameters(){
   nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".max_number_obstacles", rclcpp::ParameterValue(4));
   nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".max_number_verteces_per_obstacles", rclcpp::ParameterValue(8));
   nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".sigmoid_scaling_const", rclcpp::ParameterValue(7.0));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".kinematic_type", rclcpp::ParameterValue("differential"));   
 }
 
 void ParameterHandler::load_parameters(){
@@ -69,6 +70,7 @@ void ParameterHandler::load_parameters(){
   this->max_number_obstacles = node_shared_ptr->get_parameter(this->plugin_name + ".max_number_obstacles").as_int();
   this->max_number_verteces_per_obstacles = node_shared_ptr->get_parameter(this->plugin_name + ".max_number_verteces_per_obstacles").as_int();
   this->sigmoid_scaling_const = node_shared_ptr->get_parameter(this->plugin_name + ".sigmoid_scaling_const").as_double();
+  this->kinematic_type = node_shared_ptr->get_parameter(this->plugin_name + ".kinematic_type").as_string();
 }
 
 } // namespace iic_pure_pursuit
