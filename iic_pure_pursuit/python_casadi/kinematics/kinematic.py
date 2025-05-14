@@ -57,32 +57,58 @@ def get_time_discrete_model(continuous_ssm: casadi.Function, use_rk4: bool, kine
   return discrete_ssm
 
 
-# TODO: function for exporting kinematic_information
 def export_kinematic_information():
-  arg_parser = argparse.ArgumentParser()
-  arg_parser.add_argument("--kinematic_type", type=str, default="not_given")
-  args, _ = arg_parser.parse_known_args()
-  if(args.kinematic_type == "not_given"):
-    print("No kinematic type given while trying to export kinematic information.")
-    raise AttributeError("No kinematic type given while trying to export kinematic information.")
-  try:
-    chosen_kinematic_module = importlib.import_module(args.kinematic_type)
-  except Exception as e:
-    print(f"Error while exporting kinematic information: Maybe there is no file '{args.kinematic_type}.py' in the folder 'python_casadi/kinematics'.")
+  chosen_kinematic_module = get_kinematic_python_module()
   kinematic_info:KinematicInformation = chosen_kinematic_module.get_kinematic_information()
   directory_of_this_file = os.path.dirname(os.path.realpath(__file__))
   python_casadi_dir = os.path.realpath(os.path.join(directory_of_this_file, ".."))
   with open(os.path.join(python_casadi_dir, "kinematic_information.json"), "w") as kinematic_information_file:
     json.dump(asdict(kinematic_info), kinematic_information_file)
+  # tested with:
+  # python3 kinematic.py export_kinematic_information --kinematic_type differential
+  # python3 kinematic.py export_kinematic_information --kinematic_type ackermann
 
 
-# TODO: function for exporting kinematic_model
+def export_time_discrete_model():
+  chosen_kinematic_module = get_kinematic_python_module()
+  arg_parser = argparse.ArgumentParser()
+  arg_parser.add_argument("--use_rk4", action="store_true")
+  args, _ = arg_parser.parse_known_args()
+  time_discrete_model:casadi.Function = chosen_kinematic_module.get_time_discrete_model(args.use_rk4)
+  directory_of_this_file = os.path.dirname(os.path.realpath(__file__))
+  python_casadi_dir = os.path.realpath(os.path.join(directory_of_this_file, ".."))
+  time_discrete_model.save(os.path.join(python_casadi_dir, "time_discrete_model.casadi"))
+  # tested with:
+  # python3 kinematic.py export_time_discrete_model --kinematic_type differential --use_rk4    # for using runge kutta 4
+  # python3 kinematic.py export_time_discrete_model --kinematic_type differential              # for using euler method (seems to work, since file size is smaller)
+  # python3 kinematic.py export_time_discrete_model --kinematic_type ackermann --use_rk4
+  # python3 kinematic.py export_time_discrete_model --kinematic_type ackermann
+
 
 # TODO: function for exporting casadi.Function calculate_cmd_vel
 
 # TODO: function for getting values of kinematic_parameters based on sys.argv (first read kinematic_type from argv, then load kinematic_info and then look for the kinematic parameters in argv)
 
 
+def get_kinematic_type() -> str:
+  arg_parser = argparse.ArgumentParser()
+  arg_parser.add_argument("--kinematic_type", type=str, default="not_given")
+  args, _ = arg_parser.parse_known_args()
+  if(args.kinematic_type == "not_given"):
+    print("Error: No kinematic type given.")
+    raise AttributeError("No kinematic type given.")
+  return args.kinematic_type
+
+def get_kinematic_python_module():
+  try:
+    kinematic_type = get_kinematic_type()
+    return importlib.import_module(kinematic_type)
+  except Exception as e:
+    print(f"Error while importing the module for the kinematic_type. Maybe there is no file '{kinematic_type}.py' in the folder 'python_casadi/kinematics'.")
+    raise e
+  
+
+
 if __name__ == '__main__':
-  function_name = sys.argv[1]
+  function_name = sys.argv[1] # first argument (after the script file path) is the function name which should be export_time_discrete_model or export_kinematic_information
   globals()[function_name]()
