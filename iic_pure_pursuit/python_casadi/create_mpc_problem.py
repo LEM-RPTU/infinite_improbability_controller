@@ -308,10 +308,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     
     # serialize casadi function
     directory = os.path.dirname(os.path.realpath(__file__))
-    with open(os.path.join(directory, "kinematic_information.json"), "w") as kinematic_information_file:
-        json.dump(asdict(kinematic_information), kinematic_information_file)
     mpc_cycle_func.save(os.path.join(directory, "mpc_problem_definition.casadi"))
-    discrete_ssm.save(os.path.join(directory, "time_discrete_model.casadi"))
     return mpc_cycle_func
 
 

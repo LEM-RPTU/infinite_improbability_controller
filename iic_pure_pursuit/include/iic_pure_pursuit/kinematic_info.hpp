@@ -14,8 +14,17 @@ class KinematicInformation{
   public:
 
   KinematicInformation();
+
+  /**
+   * @brief Constructor: already loads infos and discrete model from python.
+   * 
+   * @param logger 
+   * @param kinematic_type type of the kinematic (e.g. "differential" or "ackermann").
+   * This has to match the name of the python script that defines the kinematic model (inside directory python_casadi/kinematics).
+   * @param use_rk4 whether to use runge kutta 4 or Euler method for discretising the state space model.
+   */
   KinematicInformation(
-    rclcpp::Logger & logger
+    rclcpp::Logger & logger, const std::string & kinematic_type, const bool use_rk4
   );
   std::string name;
   std::string description;
@@ -30,10 +39,12 @@ class KinematicInformation{
   rclcpp::Logger* logger;
 
   // Load from custom config file
+  void call_python_to_export_infos_into_json(const std::string& python_script_kinematic, const std::string & kinematic_type);
+  void call_python_to_export_discrete_model(const std::string& python_script_kinematic, const std::string & kinematic_type, const bool use_rk4);
   void load_infos_from_json_file(const std::string& kinematic_info_path);
+  void load_time_discrete_model(const std::string & discrete_model_path);
   void print() const;
   void check_for_necessary_entries() const;
-  void load_time_discrete_model(const std::string & discrete_model_path);
 
   casadi::Function time_discrete_model;
   casadi::DM kinematic_params;

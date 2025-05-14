@@ -8,18 +8,44 @@ namespace iic{
   }
 
   KinematicInformation::KinematicInformation(
-    rclcpp::Logger & logger
+    rclcpp::Logger & logger, const std::string & kinematic_type, const bool use_rk4
   ){
     this->necessary_states = {"x", "y", "heading_angle", "linear_velocity", "angular_velocity"};
     this->necessary_inputs = {"linear_acceleration", "angular_acceleration"};
     this->logger = &logger;
     std::filesystem::path iic_pure_pursuit_share = std::filesystem::path(ament_index_cpp::get_package_share_directory("iic_pure_pursuit"));
     std::filesystem::path python_script_dir = std::filesystem::path("python_casadi");
-    std::filesystem::path discrete_model_path = iic_pure_pursuit_share / python_script_dir / std::filesystem::path("time_discrete_model.casadi");
-    std::filesystem::path kinematic_info_path = iic_pure_pursuit_share / python_script_dir / std::filesystem::path("kinematic_information.json");
-    load_infos_from_json_file(kinematic_info_path);
-    check_for_necessary_entries();
+    std::filesystem::path discrete_model_path     = iic_pure_pursuit_share / python_script_dir / std::filesystem::path("time_discrete_model.casadi");
+    std::filesystem::path kinematic_info_path     = iic_pure_pursuit_share / python_script_dir / std::filesystem::path("kinematic_information.json");
+    std::filesystem::path python_script_kinematic = iic_pure_pursuit_share / python_script_dir / std::filesystem::path("kinematic.py");
+    call_python_to_export_infos_into_json(python_script_kinematic.string(), kinematic_type);
+    call_python_to_export_discrete_model(python_script_kinematic.string(), kinematic_type, use_rk4);
+    load_infos_from_json_file(kinematic_info_path.string());
     load_time_discrete_model(discrete_model_path.string());
+    check_for_necessary_entries();
+  }
+
+  void KinematicInformation::call_python_to_export_infos_into_json(const std::string& python_script_kinematic, const std::string & kinematic_type){
+    std::string python_args = " --kinematic_type " + kinematic_type;
+    int returnCode = system(("python3 " + python_script_kinematic + " export_kinematic_information " + python_args).c_str());
+    if (returnCode == 0){
+      RCLCPP_INFO(*(this->logger), "Successfully called script %s to export kinematic information into a json file.", python_script_kinematic.c_str());
+    }else{
+      RCLCPP_FATAL(*(this->logger), "Error while called script %s to export kinematic information into a json file.", python_script_kinematic.c_str());
+    }
+  }
+
+  void KinematicInformation::call_python_to_export_discrete_model(const std::string& python_script_kinematic, const std::string & kinematic_type, const bool use_rk4){
+    std::string python_args = " --kinematic_type " + kinematic_type;
+    if(use_rk4){
+      python_args += " --use_rk4 ";
+    }
+    int returnCode = system(("python3 " + python_script_kinematic + " export_time_discrete_model " + python_args).c_str());
+    if (returnCode == 0){
+      RCLCPP_INFO(*(this->logger), "Successfully called script %s to export time discrete state space model.", python_script_kinematic.c_str());
+    }else{
+      RCLCPP_FATAL(*(this->logger), "Error while called script %s to export time discrete state space model.", python_script_kinematic.c_str());
+    }
   }
 
   void KinematicInformation::load_infos_from_json_file(const std::string &kinematic_info_path){
@@ -50,6 +76,15 @@ namespace iic{
       RCLCPP_INFO(*(this->logger), "Succesfully loaded kinematic information from JSON file %s", kinematic_info_path.c_str());
     }catch (const std::exception &e) {
       RCLCPP_FATAL(*(this->logger), "Error loading kinematic information from JSON file %s: %s", kinematic_info_path.c_str(), e.what());
+    }
+  }
+
+  void KinematicInformation::load_time_discrete_model(const std::string & discrete_model_path){
+    try{
+      this->time_discrete_model = iic::load_casadi_function(discrete_model_path);
+      RCLCPP_INFO(*(this->logger), "Successfully loaded time discrete model from file %s", discrete_model_path.c_str());
+    }catch (const std::exception & e) {
+      RCLCPP_FATAL(*(this->logger), "Failed to load time discrete model from file %s", discrete_model_path.c_str());
     }
   }
 
@@ -101,15 +136,6 @@ namespace iic{
       if(this->input_index.find(input_key) == this->input_index.end()){
         RCLCPP_FATAL(*(this->logger), "Kinematic information needs to define the input index of '%s'", input_key.c_str());
       }
-    }
-  }
-
-  void KinematicInformation::load_time_discrete_model(const std::string & discrete_model_path){
-    try{
-      this->time_discrete_model = iic::load_casadi_function(discrete_model_path);
-      RCLCPP_INFO(*(this->logger), "Successfully loaded time discrete model from file %s", discrete_model_path.c_str());
-    }catch (const std::exception & e) {
-      RCLCPP_FATAL(*(this->logger), "Failed to load time discrete model from file %s", discrete_model_path.c_str());
     }
   }
 
