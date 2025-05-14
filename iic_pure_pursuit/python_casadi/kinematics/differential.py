@@ -11,7 +11,7 @@ def get_kinematic_information() -> kinematic.KinematicInformation:
     description="Differential drive or skit steered robot assuming the base frame is between the wheels (approximated as unicycle model)",
     state_dimension = 5, 
     input_dimension = 2,
-    parameter_dimension = 0,
+    parameter_dimension = 4,
     state_index={
       'x': 0, 
       'y': 1,
@@ -22,9 +22,24 @@ def get_kinematic_information() -> kinematic.KinematicInformation:
       'linear_acceleration': 0, 
       'angular_acceleration': 1
     },
-    parameter_index={},
-    parameter_defaults={},
-    parameter_description={}
+    parameter_index={
+      'max_linear_velocity': 0,
+      'max_angular_velocity': 1,
+      'max_linear_acceleration': 2,
+      'max_angular_acceleration': 3,
+    },
+    parameter_defaults={
+      'max_linear_velocity': 0.7,
+      'max_angular_velocity': 0.3,
+      'max_linear_acceleration': 0.7,
+      'max_angular_acceleration': 0.1,
+    },
+    parameter_description={
+      'max_linear_velocity': "linear velocity stays between +/- max_linear_velocity",
+      'max_angular_velocity': "angular velocity stays between +/- max_angular_velocity",
+      'max_linear_acceleration': "linear acceleration stays between +/- max_linear_acceleration",
+      'max_angular_acceleration': "angular acceleration stays between +/- max_angular_acceleration",
+    },
   )
   return kinematic_info
 

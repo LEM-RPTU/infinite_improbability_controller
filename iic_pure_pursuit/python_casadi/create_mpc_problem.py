@@ -8,6 +8,7 @@ import argparse
 import importlib
 import casadi_utility
 import kinematics.kinematic
+from kinematics.kinematic import KinematicInformation
 
 
 # attention: indexing of SX like in numpy (not like in casadi with matlab) [firstEntry : (lastEntry+1)]
@@ -15,8 +16,8 @@ import kinematics.kinematic
 # see https://web.casadi.org/docs/#list-of-operations and https://web.casadi.org/docs/#arithmetic-operations
 
 
-def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_prediction_horizon, state_const_tolerance, max_linear_velocity,
-                       max_angular_velocity, max_linear_acceleration, max_angular_acceleration, w_pos, w_heading, w_lin_vel, w_lin_acc, w_ang_acc, 
+def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_prediction_horizon, state_const_tolerance,
+                       w_pos, w_heading, w_lin_vel, w_lin_acc, w_ang_acc, 
                        w_radius, w_avoid_getting_stuck, w_slag_static_obstacles,
                        max_number_obstacles:int, max_number_verteces_per_obstacles:int, sigmoid_scaling_const, kinematic_type:str):
 
@@ -28,11 +29,14 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     # 
     chosen_kinematic_module = importlib.import_module(f"kinematics.{kinematic_type}") # for this to work, the filename of the python script, defining the kinematic, always has to match the ROS parameter kinematic_type
     discrete_ssm:casadi.Function = chosen_kinematic_module.get_time_discrete_model(use_rk4)
-    kinematic_information:kinematics.kinematic.KinematicInformation = chosen_kinematic_module.get_kinematic_information()
+    kinematic_information:KinematicInformation = chosen_kinematic_module.get_kinematic_information()
 
     # ONLY TEMPORARARY:
-    kinematic_parameters = casadi.SX.zeros(kinematic_information.parameter_dimension)
-    # TODO only temporary. These should be actual values (converted to casadi.SX) instead of symbolic variables
+    kinematic_params_as_dm, kinematic_params_as_dict = get_kinetic_params(kinematic_information)
+    max_linear_velocity = kinematic_params_as_dict["max_linear_velocity"]
+    max_angular_velocity = kinematic_params_as_dict["max_angular_velocity"]
+    max_linear_acceleration = kinematic_params_as_dict["max_linear_acceleration"]
+    max_angular_acceleration = kinematic_params_as_dict["max_angular_acceleration"]
 
 
     state_dimension = kinematic_information.state_dimension
@@ -115,7 +119,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     # equality (kinematic) constraints softened to inequality constraints with state_const_tolerance tolerance
     sample_time = mpc_cycle_time
     for k in range(N): # k = 0 ... N-1
-        g = casadi.vertcat(g, states[:,(k+1)] - discrete_ssm(states[:,k], control_inputs[:,k], sample_time, kinematic_parameters))
+        g = casadi.vertcat(g, states[:,(k+1)] - discrete_ssm(states[:,k], control_inputs[:,k], sample_time, kinematic_params_as_dm))
         for n in range(state_dimension):
             glb.append(-state_const_tolerance)
             gub.append(state_const_tolerance)
@@ -161,7 +165,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
             all_obstacles = all_obstacles + obst
         g = casadi.vertcat(g, all_obstacles - slag_variable_static_obstacles)
         obstacle_function_threshold = 0.25
-        glb.append(-1e6)
+        glb.append(-1e6)  # try float("-inf") instead of -1e6
         gub.append(obstacle_function_threshold)
         # TODO: consider setting an upper limit on slag_variable_static_obstacles. E.g. slag_variable_static_obstacles < 0.65 to ensure, that we always have all_obstacles < 0.25+0.65. If otherwise the upper bound is raised to 1.0, the constraint is completly ignored.
 
@@ -314,6 +318,22 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
 
 
 
+
+def get_kinetic_params(kinematic_info:KinematicInformation) -> casadi.DM:
+  params_as_dm = casadi.DM.zeros(kinematic_info.parameter_dimension)
+  params_as_dict = dict()
+  arg_parser = argparse.ArgumentParser()
+  for param_name, param_index in kinematic_info.parameter_index.items():
+    arg_parser.add_argument("--"+param_name,  type=float, default=1.0)
+  args, _ = arg_parser.parse_known_args()
+  for param_name, param_index in kinematic_info.parameter_index.items():
+    param_value = getattr(args, param_name) # eval(f"args.{param_name}")
+    params_as_dm[param_index] = param_value
+    params_as_dict[param_name] = param_value
+  return params_as_dm, params_as_dict
+
+
+
 if __name__ == "__main__":
 
     arg_parser = argparse.ArgumentParser()
@@ -322,10 +342,6 @@ if __name__ == "__main__":
     arg_parser.add_argument("--use_max_cpu_time",         action="store_true")
     arg_parser.add_argument("--length_prediction_horizon",type=int, default=15)
     arg_parser.add_argument("--state_const_tolerance",    type=float, default=1e-3)
-    arg_parser.add_argument("--max_linear_velocity",      type=float, default=1.0)
-    arg_parser.add_argument("--max_angular_velocity",     type=float, default=1.0)
-    arg_parser.add_argument("--max_linear_acceleration",  type=float, default=1.0)
-    arg_parser.add_argument("--max_angular_acceleration", type=float, default=1.0)
     arg_parser.add_argument("--w_pos",                    type=float, default=1.0)
     arg_parser.add_argument("--w_heading",                type=float, default=1.0)
     arg_parser.add_argument("--w_lin_vel",                type=float, default=1.0)
@@ -338,7 +354,7 @@ if __name__ == "__main__":
     arg_parser.add_argument("--max_number_verteces_per_obstacles", type=int, default=8)
     arg_parser.add_argument("--sigmoid_scaling_const",    type=float, default=7.0)
     arg_parser.add_argument("--kinematic_type",           type=str, default="differential")
-    args = arg_parser.parse_args()
+    args, _ = arg_parser.parse_known_args()
 
     create_mpc_problem(
         mpc_cycle_time            = args.mpc_cycle_time,
@@ -346,10 +362,6 @@ if __name__ == "__main__":
         use_max_cpu_time          = args.use_max_cpu_time,
         length_prediction_horizon = args.length_prediction_horizon,
         state_const_tolerance     = args.state_const_tolerance,
-        max_linear_velocity       = args.max_linear_velocity,
-        max_angular_velocity      = args.max_angular_velocity,
-        max_linear_acceleration   = args.max_linear_acceleration,
-        max_angular_acceleration  = args.max_angular_acceleration,
         w_pos                     = args.w_pos,
         w_heading                 = args.w_heading,
         w_lin_vel                 = args.w_lin_vel,

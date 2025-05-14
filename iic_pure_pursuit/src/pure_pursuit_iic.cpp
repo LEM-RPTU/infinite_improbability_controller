@@ -15,17 +15,11 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->params = iic_pure_pursuit::ParameterHandler(this->node, this->plugin_name);
   this->params.declare_parameters();
   this->params.load_parameters();
-
-  // create casadi function file using python_file located in python_script_dir
   this->kinematic_info = iic::KinematicInformation(this->logger, this->params.kinematic_type, this->params.use_rk4);
-  // TODO:
-  // - create ROS2 parameters for kinematic_params and load them into std::map<std::string, double> kinematic_params
-  // - kinematic_info creates casadi::DM kinematic_params_values based on loaded ROS2 parameters
-  // - MPCproblem::call_python_to_export_mpc_problem() has to generate python_args according to kinematic_params
+  this->params.declare_kinematic_params(this->kinematic_info);
+  this->params.load_kinematic_params(this->kinematic_info);
+  this->kinematic_info.save_values_of_kinematic_params(this->params.kinematic_params);
   this->mpc_problem = iic::MPCproblem(this->params, this->kinematic_info, this->node.lock()->get_clock()->now(), this->logger);
-
-  // the following is not needed in the final form (if everything is initialized in the right order):
-  this->kinematic_info.kinematic_params = casadi::DM::zeros(this->kinematic_info.parameter_dimension); // TODO: transfer this from Python to here and actually declare ROS parameters
 
   // Creating Publishers and Services
   give_waypoints_to_mpc_srv = node->create_service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>("give_waypoints_to_mpc", std::bind(&PurePursuitIIC::store_waypoints, this, std::placeholders::_1, std::placeholders::_2));

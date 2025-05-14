@@ -20,10 +20,6 @@ void ParameterHandler::declare_parameters(){
   nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".expected_computation_time", rclcpp::ParameterValue(50e-3));
   nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".state_const_tolerance", rclcpp::ParameterValue(1.0e-9));
   nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".desired_velocity", rclcpp::ParameterValue(0.5));
-  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".max_linear_velocity", rclcpp::ParameterValue(0.7));
-  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".max_angular_velocity", rclcpp::ParameterValue(0.3));
-  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".max_linear_acceleration", rclcpp::ParameterValue(0.7));
-  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".max_angular_acceleration", rclcpp::ParameterValue(0.1));
   nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".w_pos", rclcpp::ParameterValue(100.0));
   nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".w_heading", rclcpp::ParameterValue(10.0));
   nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".w_lin_vel", rclcpp::ParameterValue(10.0));
@@ -50,10 +46,6 @@ void ParameterHandler::load_parameters(){
   this->expected_computation_time = node_shared_ptr->get_parameter(this->plugin_name + ".expected_computation_time").as_double();
   this->state_const_tolerance = node_shared_ptr->get_parameter(this->plugin_name + ".state_const_tolerance").as_double();
   this->desired_velocity = node_shared_ptr->get_parameter(this->plugin_name + ".desired_velocity").as_double();
-  this->max_linear_velocity = node_shared_ptr->get_parameter(this->plugin_name + ".max_linear_velocity").as_double();
-  this->max_angular_velocity = node_shared_ptr->get_parameter(this->plugin_name + ".max_angular_velocity").as_double();
-  this->max_linear_acceleration = node_shared_ptr->get_parameter(this->plugin_name + ".max_linear_acceleration").as_double();
-  this->max_angular_acceleration = node_shared_ptr->get_parameter(this->plugin_name + ".max_angular_acceleration").as_double();
   this->w_pos = node_shared_ptr->get_parameter(this->plugin_name + ".w_pos").as_double();
   this->w_heading = node_shared_ptr->get_parameter(this->plugin_name + ".w_heading").as_double();
   this->w_lin_vel = node_shared_ptr->get_parameter(this->plugin_name + ".w_lin_vel").as_double();
@@ -67,6 +59,28 @@ void ParameterHandler::load_parameters(){
   this->max_number_verteces_per_obstacles = node_shared_ptr->get_parameter(this->plugin_name + ".max_number_verteces_per_obstacles").as_int();
   this->sigmoid_scaling_const = node_shared_ptr->get_parameter(this->plugin_name + ".sigmoid_scaling_const").as_double();
   this->kinematic_type = node_shared_ptr->get_parameter(this->plugin_name + ".kinematic_type").as_string();
+}
+
+
+void ParameterHandler::declare_kinematic_params(const iic::KinematicInformation & kinematic_info){
+  auto node_shared_ptr = this->node.lock();
+  for(const auto & [param_name, param_default] : kinematic_info.parameter_defaults){
+    bool description_exists_for_this_param = kinematic_info.parameter_description.find(param_name) != kinematic_info.parameter_description.end();
+    if(description_exists_for_this_param){
+      rcl_interfaces::msg::ParameterDescriptor description = rcl_interfaces::msg::ParameterDescriptor{};
+      description.description = kinematic_info.parameter_description.at(param_name);
+      nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".kinematic_params." + param_name, rclcpp::ParameterValue(param_default), description);
+    }else{
+      nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".kinematic_params." + param_name, rclcpp::ParameterValue(param_default));
+    }
+  }
+}
+
+void ParameterHandler::load_kinematic_params(const iic::KinematicInformation &kinematic_info){
+  auto node_shared_ptr = this->node.lock();
+  for(const auto & [param_name, _] : kinematic_info.parameter_index){
+    this->kinematic_params[param_name] = node_shared_ptr->get_parameter(this->plugin_name + ".kinematic_params." + param_name).as_double();
+  }
 }
 
 } // namespace iic_pure_pursuit

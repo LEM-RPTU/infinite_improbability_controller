@@ -15,9 +15,10 @@ namespace iic{
     this->logger = &logger;
     std::filesystem::path iic_pure_pursuit_share = std::filesystem::path(ament_index_cpp::get_package_share_directory("iic_pure_pursuit"));
     std::filesystem::path python_script_dir = std::filesystem::path("python_casadi");
+    std::filesystem::path kinematics_dir = std::filesystem::path("kinematics");
     std::filesystem::path discrete_model_path     = iic_pure_pursuit_share / python_script_dir / std::filesystem::path("time_discrete_model.casadi");
     std::filesystem::path kinematic_info_path     = iic_pure_pursuit_share / python_script_dir / std::filesystem::path("kinematic_information.json");
-    std::filesystem::path python_script_kinematic = iic_pure_pursuit_share / python_script_dir / std::filesystem::path("kinematic.py");
+    std::filesystem::path python_script_kinematic = iic_pure_pursuit_share / python_script_dir / kinematics_dir / std::filesystem::path("kinematic.py");
     call_python_to_export_infos_into_json(python_script_kinematic.string(), kinematic_type);
     call_python_to_export_discrete_model(python_script_kinematic.string(), kinematic_type, use_rk4);
     load_infos_from_json_file(kinematic_info_path.string());
@@ -73,7 +74,7 @@ namespace iic{
       for (auto& [key, value] : json_file["parameter_description"].items()) {
         this->parameter_description[key] = value.get<std::string>();
       }
-      RCLCPP_INFO(*(this->logger), "Succesfully loaded kinematic information from JSON file %s", kinematic_info_path.c_str());
+      RCLCPP_INFO(*(this->logger), "Successfully loaded kinematic information from JSON file %s", kinematic_info_path.c_str());
     }catch (const std::exception &e) {
       RCLCPP_FATAL(*(this->logger), "Error loading kinematic information from JSON file %s: %s", kinematic_info_path.c_str(), e.what());
     }
@@ -95,20 +96,24 @@ namespace iic{
     std::cout << "State Dimension: " << state_dimension << "\n";
     std::cout << "Input Dimension: " << input_dimension << "\n";
     std::cout << "States:\n";
-    for (const auto& [key, value] : state_index) {
-      std::cout << "State[" << value << "]: " << key << "\n";
+    for (const auto& [state_name, state_i] : state_index) {
+      std::cout << "State[" << state_i << "]: " << state_name << "\n";
     }
     std::cout << "Inputs:\n";
-    for (const auto& [key, value] : input_index) {
-      std::cout << "Input[" << value << "]: " << key << "\n";
+    for (const auto& [input_name, input_i] : input_index) {
+      std::cout << "Input[" << input_i << "]: " << input_name << "\n";
     }
     std::cout << "Parameters:\n";
-    for (const auto& [key, value] : parameter_index) {
+    for (const auto& [param_name, value] : parameter_index) {
       std::string des = "";
-      if(parameter_description.find(key) != parameter_description.end()){
-        des = parameter_description.at(key);
+      if(this->parameter_description.find(param_name) != this->parameter_description.end()){
+        des = this->parameter_description.at(param_name);
       }
-      std::cout << "Parameter[" << value << "]: " << key << " (default: " << parameter_defaults.at(key) << ") Description: " << des << "\n";
+      std::string param_value = "not_defined_yet";
+      if(this->kinematic_params_values.find(param_name) != this->kinematic_params_values.end()){
+        param_value = iic::num_2_str(this->kinematic_params_values.at(param_name));
+      }
+      std::cout << "Parameter[" << value << "]: " << param_name << " = " << param_value << " (default: " << parameter_defaults.at(param_name) << ") Description: " << des << "\n";
     }  
   }
 
@@ -135,6 +140,19 @@ namespace iic{
     for(const std::string &input_key : this->necessary_inputs){
       if(this->input_index.find(input_key) == this->input_index.end()){
         RCLCPP_FATAL(*(this->logger), "Kinematic information needs to define the input index of '%s'", input_key.c_str());
+      }
+    }
+  }
+
+  void KinematicInformation::save_values_of_kinematic_params(const std::map<std::string, double> & kinematic_params){
+    this->kinematic_params_values = kinematic_params;
+    this->kinematic_params_values_as_casadi_dm = casadi::DM::zeros(this->parameter_dimension);
+    for(const auto & [param_name, param_value] : kinematic_params){
+      if(this->parameter_index.find(param_name) != this->parameter_index.end()){
+        int param_index = this->parameter_index.at(param_name);
+        this->kinematic_params_values_as_casadi_dm(param_index) = param_value;
+      }else{
+        RCLCPP_FATAL(*(this->logger), "Kinematic information does not define the parameter '%s'", param_name.c_str());
       }
     }
   }

@@ -82,6 +82,11 @@ nächsten TODOs von mir:
 - kinematic_params auch von Python an C++ übergeben (wie auch mit state und inputs, aber zusätzlich mit default-Werten). Das Objekt kinematic_info an Konstruktor von ParameterHandler mitgeben, damit die entsprechenden ROS-Parameter (mit den default-Werten) erstellt werden.
 - testen ob Aussuchen der Wegpunkte so funktioniert wie es soll
 - in iic::increase_weigths_k_at_waypoints() iteriere ich in for loop bis einschließlich `i<=(length_prediction_horizon+1)`, aber die Indizes sollten doch nur [0, ... N] gehen (N+1 Einträge). Würde erwarten, dass das Programm abstürzt bei so einem Fehler. Prüfen ob es stimmt oder korrigieren!
+- throw exception after every RCLCPP_FATAL() and message should always include "Error" (for searching in log files)
+- check directly while loading the ROS parameter 'kinematic_type', whether such a python script exists
+- at beginning call python script, that checks whether all kinematics are ok (e.g. whether all indexis are given from 0 to (dimension - 1))
+- increase time dependend weight not only at waypoints, but also at the point, where the goal should be reached (see 'goal_pose_should_be_reached_at_given_step' in ReferencesToMPC). But not just all by constant factor. If there are multiple time steps where the goal should be reached, split up the increased weight over them somehow.
+- does KinematicInformation::print() even work with cout << ... or do I have to use RCLCPP_INFO()?
 
 Hi, paar Gedanken bzgl. MPC-Problem:
 - Wir machen ja das Einstellen der ganzen Parameter zur Laufzeit wieder rückgängig. Ich glaub auf Dauer würde ich gerne die Maximal- und Soll-Geschwindigkeit als casadi-Parameter lassen. Grund: ein controller-plugin soll auch die Function setSpeedLimit() haben (siehe [hier](https://github.com/ros-navigation/navigation2/blob/main/nav2_core/include/nav2_core/controller.hpp)).

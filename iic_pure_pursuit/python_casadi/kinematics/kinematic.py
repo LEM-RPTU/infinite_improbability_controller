@@ -16,7 +16,7 @@ class KinematicInformation:
   parameter_dimension: int
   state_index: dict
   input_index: dict
-  parameter_index: dict
+  parameter_index: dict # these kinematic parameters are used in the kinematic model AND / OR in the kinematic specific constraints
   parameter_defaults: dict
   parameter_description: dict # optional
 

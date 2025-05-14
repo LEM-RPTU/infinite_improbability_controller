@@ -36,18 +36,19 @@ class KinematicInformation{
   std::map<std::string, int> parameter_index;
   std::map<std::string, double> parameter_defaults;
   std::map<std::string, std::string> parameter_description; // optional
+  std::map<std::string, double> kinematic_params_values; // loaded from ROS parameters
+  casadi::DM kinematic_params_values_as_casadi_dm;
   rclcpp::Logger* logger;
 
-  // Load from custom config file
   void call_python_to_export_infos_into_json(const std::string& python_script_kinematic, const std::string & kinematic_type);
   void call_python_to_export_discrete_model(const std::string& python_script_kinematic, const std::string & kinematic_type, const bool use_rk4);
   void load_infos_from_json_file(const std::string& kinematic_info_path);
   void load_time_discrete_model(const std::string & discrete_model_path);
   void print() const;
   void check_for_necessary_entries() const;
+  void save_values_of_kinematic_params(const std::map<std::string, double> & kinematic_params);
 
   casadi::Function time_discrete_model;
-  casadi::DM kinematic_params;
   private:
   void parse_index(const std::string& value, std::map<std::string, int>& index);
   std::vector<std::string> necessary_states;

@@ -199,7 +199,7 @@ void simulate_forward(const casadi::DM & current_state, const casadi::DM & contr
   casadi::DM state = current_state;
   casadi::DM time_step(time / simulation_steps);
   for(int i = 0; i < simulation_steps; i++){ // simulate in multiple small steps to increase precision
-    std::vector<casadi::DM> kinematic_model_inputs = {state, control_inputs, time_step, kinematic_info.kinematic_params};
+    std::vector<casadi::DM> kinematic_model_inputs = {state, control_inputs, time_step, kinematic_info.kinematic_params_values_as_casadi_dm};
     std::vector<casadi::DM> kinematic_model_outputs;
     kinematic_info.time_discrete_model.call(kinematic_model_inputs, kinematic_model_outputs);
     state = kinematic_model_outputs[0];
