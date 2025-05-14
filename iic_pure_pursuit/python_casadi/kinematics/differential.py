@@ -66,8 +66,47 @@ def get_time_discrete_model(use_rk4: bool) -> casadi.Function:
 
 # TODO: add casadi.Function, for how to calculate cmd_vel based on the first 2 states and the first 2 inputs (assuming N >= 2)
 
-# TODO: add systematic interface to define kinematic specific constraints.
-# The limits (e.g. max steering angle, max acceleration) should be kinematic_parameters too.
-# inputs to that function: N, state_trajectory, input_trajectory, kinematic_parameters, cost, g, glb, gub
-# Attention: "g = casadi.vertcat(g, ...)" will not modify the original g. (Pass by reference does not work with reassigning)
-# Solution: use dictionary (e.g. named optimisation_problem) and only reassign entries in the dictionary (not the discionary itself).
+def add_kinematic_specific_constraints(kinematic_params_as_dict:dict, N:int, state_trajectory:casadi.SX, input_trajectory:casadi.SX, constraints:dict):
+  kinematic_info = get_kinematic_information()
+  linear_velocities  = state_trajectory[kinematic_info.state_index["linear_velocity"],:]
+  angular_velocities = state_trajectory[kinematic_info.state_index["angular_velocity"],:]
+  linear_accelerations  = input_trajectory[kinematic_info.input_index["linear_acceleration"],:]
+  angular_accelerations = input_trajectory[kinematic_info.input_index["angular_acceleration"],:]
+  g:casadi.SX = constraints['g']
+  glb:list = constraints['glb']
+  gub:list = constraints['gub']
+  max_linear_velocity = kinematic_params_as_dict['max_linear_velocity']
+  max_angular_velocity = kinematic_params_as_dict['max_angular_velocity']
+  max_linear_acceleration = kinematic_params_as_dict['max_linear_acceleration']
+  max_angular_acceleration = kinematic_params_as_dict['max_angular_acceleration']
+
+  # state constraints
+  for k in range(1, N+1): # k = 1 ... N
+    # linear velocities:
+    g = casadi.vertcat(g, linear_velocities[k])
+    glb.append(-max_linear_velocity)
+    gub.append(max_linear_velocity)
+    # angular velocities:
+    g = casadi.vertcat(g, angular_velocities[k])
+    glb.append(-max_angular_velocity)
+    gub.append(max_angular_velocity)
+  
+  # input constraints
+  for k in range(N): # k = 0 ... N-1
+    # linear accelerations
+    g = casadi.vertcat(g, linear_accelerations[k])
+    glb.append(-max_linear_acceleration)
+    gub.append(max_linear_acceleration)
+    # angular accelerations
+    g = casadi.vertcat(g, angular_accelerations[k])
+    glb.append(-max_angular_acceleration)
+    gub.append(max_angular_acceleration)
+
+  # constraints depending on states and inputs
+  for k in range(N): # k = 0 ... N-1
+    pass
+  
+  # writing back to the dictionary, because after reassigning (e.g. with 'g = casadi.vertcat(g, ...)') the entry constraints['g'] does not get updated
+  constraints['g'] = g
+  constraints['glb'] = glb
+  constraints['gub'] = gub

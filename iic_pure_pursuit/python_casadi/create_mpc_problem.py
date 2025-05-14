@@ -30,13 +30,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     chosen_kinematic_module = importlib.import_module(f"kinematics.{kinematic_type}") # for this to work, the filename of the python script, defining the kinematic, always has to match the ROS parameter kinematic_type
     discrete_ssm:casadi.Function = chosen_kinematic_module.get_time_discrete_model(use_rk4)
     kinematic_information:KinematicInformation = chosen_kinematic_module.get_kinematic_information()
-
-    # ONLY TEMPORARARY:
     kinematic_params_as_dm, kinematic_params_as_dict = get_kinetic_params(kinematic_information)
-    max_linear_velocity = kinematic_params_as_dict["max_linear_velocity"]
-    max_angular_velocity = kinematic_params_as_dict["max_angular_velocity"]
-    max_linear_acceleration = kinematic_params_as_dict["max_linear_acceleration"]
-    max_angular_acceleration = kinematic_params_as_dict["max_angular_acceleration"]
 
 
     state_dimension = kinematic_information.state_dimension
@@ -123,28 +117,21 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
         for n in range(state_dimension):
             glb.append(-state_const_tolerance)
             gub.append(state_const_tolerance)
-    #
-    # Inequality constraints
-    #
-    # velocities
-    for k in range(1, N+1): # k = 1 ... N
-        g = casadi.vertcat(g, linear_velocities[k])
-        glb.append(-max_linear_velocity)
-        gub.append(max_linear_velocity)
-        g = casadi.vertcat(g, angular_velocities[k])
-        glb.append(-max_angular_velocity)
-        gub.append(max_angular_velocity)
-    #
-    # accelerations
-    for k in range(N): # k = 0 ... N-1
-        g = casadi.vertcat(g, linear_accelerations[k])
-        glb.append(-max_linear_acceleration)
-        gub.append(max_linear_acceleration)
-        g = casadi.vertcat(g, angular_accelerations[k])
-        glb.append(-max_angular_acceleration)
-        gub.append(max_angular_acceleration)
+    
+
+    # kinematic specific constraints
+    constraints = dict()
+    constraints['g'] = g
+    constraints['glb'] = glb
+    constraints['gub'] = gub
+    chosen_kinematic_module.add_kinematic_specific_constraints(kinematic_params_as_dict, N, states, control_inputs, constraints)
+    g = constraints['g']
+    glb = constraints['glb']
+    gub = constraints['gub']
+
+
     # 
-    # polygons
+    # polygon obstacles
     def sigmoid(x):
         return 1/(1+casadi.exp(-x))
         # return 0.5 * x / (1+casadi.fabs(x)) + 0.5 # alternative sigmoid function
@@ -375,3 +362,6 @@ if __name__ == "__main__":
         sigmoid_scaling_const     = args.sigmoid_scaling_const,
         kinematic_type            = args.kinematic_type,
     )
+
+    # for testing this file without ROS use:
+    # python3 create_mpc_problem.py --kinematic_type differential
