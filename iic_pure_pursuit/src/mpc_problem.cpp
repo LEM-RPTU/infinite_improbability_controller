@@ -49,17 +49,13 @@ geometry_msgs::msg::TwistStamped MPCproblem::solve(nav_msgs::msg::Path & waypoin
     references.reference_heading_angles};
   std::vector<casadi::DM> solver_outputs = {};
   this->mpc_solver.call(solver_inputs, solver_outputs);
-  casadi::DM optimal_control_inputs = solver_outputs[0];
-  casadi::DM optimal_states = solver_outputs[1];
-  casadi::DM next_states_initial_guess = solver_outputs[2];
+  casadi::DM optimal_control_inputs            = solver_outputs[0];
+  casadi::DM optimal_states                    = solver_outputs[1];
+  casadi::DM next_states_initial_guess         = solver_outputs[2];
   casadi::DM next_control_inputs_initial_guess = solver_outputs[3];
+  casadi::DM cmd_vel_casadi_equivalent         = solver_outputs[4];
   this->latest_result.optimal_control_inputs = optimal_control_inputs;
   this->latest_result.optimal_states = optimal_states;
-  double optimal_vel_linear_for_k_1  = (double)optimal_states(this->kinematic_info.state_index["linear_velocity"], 1);
-  double optimal_vel_angular_for_k_1 = (double)optimal_states(this->kinematic_info.state_index["angular_velocity"], 1);
-  geometry_msgs::msg::TwistStamped cmd_vel;
-  cmd_vel.twist.linear.x = optimal_vel_linear_for_k_1;
-  cmd_vel.twist.angular.z = optimal_vel_angular_for_k_1;
 
   // prepare for next cycle
   iic::set_initial_heading_between_zero_and_two_pi(next_states_initial_guess, this->params.length_prediction_horizon, this->kinematic_info);
@@ -70,7 +66,7 @@ geometry_msgs::msg::TwistStamped MPCproblem::solve(nav_msgs::msg::Path & waypoin
     this->input_since_last_cycle(i) = optimal_control_inputs(i,0);
   }
 
-  return cmd_vel;
+  return get_cmd_vel(cmd_vel_casadi_equivalent);
 }
 
 
@@ -143,6 +139,18 @@ void MPCproblem::load_mpc_problem_from_file(const std::string & exported_mpc_pro
   }catch (const std::exception & e) {
     RCLCPP_FATAL(*(this->logger), "Failed to load MPC problem from file %s", exported_mpc_problem_definition.c_str());
   }
+}
+
+
+geometry_msgs::msg::TwistStamped MPCproblem::get_cmd_vel(const casadi::DM & cmd_vel_casadi_equivalent){
+  geometry_msgs::msg::TwistStamped cmd_vel;
+  cmd_vel.twist.linear.x = static_cast<double>(cmd_vel_casadi_equivalent(0));
+  cmd_vel.twist.linear.y = static_cast<double>(cmd_vel_casadi_equivalent(1));
+  cmd_vel.twist.linear.z = static_cast<double>(cmd_vel_casadi_equivalent(2));
+  cmd_vel.twist.angular.x = static_cast<double>(cmd_vel_casadi_equivalent(3));
+  cmd_vel.twist.angular.y = static_cast<double>(cmd_vel_casadi_equivalent(4));
+  cmd_vel.twist.angular.z = static_cast<double>(cmd_vel_casadi_equivalent(5));
+  return cmd_vel;
 }
 
 } // namespace iic

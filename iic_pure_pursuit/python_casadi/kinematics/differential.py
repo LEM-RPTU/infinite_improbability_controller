@@ -64,21 +64,28 @@ def get_time_discrete_model(use_rk4: bool) -> casadi.Function:
   return discrete_ssm
 
 
-# TODO: add casadi.Function, for how to calculate cmd_vel based on the first 2 states and the first 2 inputs (assuming N >= 2)
 
 def add_kinematic_specific_constraints(kinematic_params_as_dict:dict, N:int, state_trajectory:casadi.SX, input_trajectory:casadi.SX, constraints:dict):
+  # kinematik information:
   kinematic_info = get_kinematic_information()
+  # states:
+  x                  = state_trajectory[kinematic_info.state_index["x"],:]
+  y                  = state_trajectory[kinematic_info.state_index["y"],:]
+  heading_angle      = state_trajectory[kinematic_info.state_index["heading_angle"],:]
   linear_velocities  = state_trajectory[kinematic_info.state_index["linear_velocity"],:]
   angular_velocities = state_trajectory[kinematic_info.state_index["angular_velocity"],:]
+  # inputs:
   linear_accelerations  = input_trajectory[kinematic_info.input_index["linear_acceleration"],:]
   angular_accelerations = input_trajectory[kinematic_info.input_index["angular_acceleration"],:]
+  # kinematic parameters:
+  max_linear_velocity      = kinematic_params_as_dict['max_linear_velocity']
+  max_angular_velocity     = kinematic_params_as_dict['max_angular_velocity']
+  max_linear_acceleration  = kinematic_params_as_dict['max_linear_acceleration']
+  max_angular_acceleration = kinematic_params_as_dict['max_angular_acceleration']
+
   g:casadi.SX = constraints['g']
   glb:list = constraints['glb']
   gub:list = constraints['gub']
-  max_linear_velocity = kinematic_params_as_dict['max_linear_velocity']
-  max_angular_velocity = kinematic_params_as_dict['max_angular_velocity']
-  max_linear_acceleration = kinematic_params_as_dict['max_linear_acceleration']
-  max_angular_acceleration = kinematic_params_as_dict['max_angular_acceleration']
 
   # state constraints
   for k in range(1, N+1): # k = 1 ... N
@@ -110,3 +117,35 @@ def add_kinematic_specific_constraints(kinematic_params_as_dict:dict, N:int, sta
   constraints['g'] = g
   constraints['glb'] = glb
   constraints['gub'] = gub
+
+
+
+def get_cmd_vel_as_dict(kinematic_params_as_dict:dict, N:int, optimal_state_trajectory:casadi.MX, optimal_input_trajectory:casadi.MX) -> kinematic.TwistAsDict:
+  kinematic_info = get_kinematic_information()
+  # states:
+  x                  = optimal_state_trajectory[kinematic_info.state_index["x"],:]
+  y                  = optimal_state_trajectory[kinematic_info.state_index["y"],:]
+  heading_angle      = optimal_state_trajectory[kinematic_info.state_index["heading_angle"],:]
+  linear_velocities  = optimal_state_trajectory[kinematic_info.state_index["linear_velocity"],:]
+  angular_velocities = optimal_state_trajectory[kinematic_info.state_index["angular_velocity"],:]
+  # inputs:
+  linear_accelerations  = optimal_input_trajectory[kinematic_info.input_index["linear_acceleration"],:]
+  angular_accelerations = optimal_input_trajectory[kinematic_info.input_index["angular_acceleration"],:]
+  # kinematic parameters:
+  max_linear_velocity      = kinematic_params_as_dict['max_linear_velocity']
+  max_angular_velocity     = kinematic_params_as_dict['max_angular_velocity']
+  max_linear_acceleration  = kinematic_params_as_dict['max_linear_acceleration']
+  max_angular_acceleration = kinematic_params_as_dict['max_angular_acceleration']
+
+  # define the cmd_vel message (=return value of the controller plugin)
+  # keep in mind, that our own veloctiy smoother will linearly interpolate between the last 2 received cmd_vel messages
+  # Therefore you can't return acceleration[0], but typically velocity[1]
+  cmd_vel_as_dict = kinematic.TwistAsDict()
+  cmd_vel_as_dict.linear_x = linear_velocities[1]
+  cmd_vel_as_dict.linear_y = 0.0
+  cmd_vel_as_dict.linear_z = 0.0
+  cmd_vel_as_dict.angular_x = 0.0
+  cmd_vel_as_dict.angular_y = 0.0
+  cmd_vel_as_dict.angular_z = angular_velocities[1]
+
+  return cmd_vel_as_dict

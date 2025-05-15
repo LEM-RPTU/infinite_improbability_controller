@@ -290,12 +290,15 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     next_control_inputs_ig = casadi.horzcat(opt_control_inputs[:, 1:], opt_control_inputs[:, -1])
     # next_control_inputs_ig = horzcat(opt_control_inputs[:, 1:], MX.zeros(2,1)) # shift result to get initial guess of next cycle
     # next_states_ig = horzcat(opt_states[:, 1:], discrete_ssm(opt_states[:, -1], MX.zeros(2,1)))
+
+    # calculate cmd_vel (return value of the controller plugin)
+    cmd_vel_as_dict = chosen_kinematic_module.get_cmd_vel_as_dict(kinematic_params_as_dict, N, opt_states, opt_control_inputs)
     
     # create casadi function
     mpc_cycle_func = casadi.Function(
         'mpc_cycle_func',
         [initial_state_in, reference_points_in, reference_velocities_in, states_ig, control_inputs_ig, weight_k_in, obstacles_inequality_matrix_in, obstacles_are_on_in, edges_are_on_in, reference_heading_angles_in],
-        [opt_control_inputs, opt_states, next_states_ig, next_control_inputs_ig])
+        [opt_control_inputs, opt_states, next_states_ig, next_control_inputs_ig, cmd_vel_as_dict.to_casadi()])
     
     # serialize casadi function
     directory = os.path.dirname(os.path.realpath(__file__))

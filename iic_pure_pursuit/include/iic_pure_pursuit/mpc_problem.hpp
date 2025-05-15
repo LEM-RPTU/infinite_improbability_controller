@@ -66,6 +66,9 @@ class MPCproblem{
   
   void load_mpc_problem_from_file(const std::string & exported_mpc_problem_definition);
 
+
+  geometry_msgs::msg::TwistStamped get_cmd_vel(const casadi::DM & cmd_vel_casadi_equivalent);
+
 };
 
 } // namespace iic

@@ -6,6 +6,7 @@ import importlib
 import os
 import json
 from dataclasses import asdict
+from typing import TypedDict
 
 @dataclass
 class KinematicInformation:
@@ -36,6 +37,24 @@ class KinematicInformation:
     for key, value in self.parameter_index.items():
       description = self.parameter_description.get(key, "undefined")
       print(f"Parameter[{value}]: {key} (default: {self.parameter_defaults[key]}) Description: {description})")
+
+
+class TwistAsDict:
+  linear_x: float
+  linear_y: float
+  linear_z: float
+  angular_x: float
+  angular_y: float
+  angular_z: float
+  def to_casadi(self):
+    cmd_vel_as_casadi_mx = casadi.MX.zeros(6)
+    cmd_vel_as_casadi_mx[0] = self.linear_x
+    cmd_vel_as_casadi_mx[1] = self.linear_y
+    cmd_vel_as_casadi_mx[2] = self.linear_z
+    cmd_vel_as_casadi_mx[3] = self.angular_x
+    cmd_vel_as_casadi_mx[4] = self.angular_y
+    cmd_vel_as_casadi_mx[5] = self.angular_z
+    return cmd_vel_as_casadi_mx
 
 
 
