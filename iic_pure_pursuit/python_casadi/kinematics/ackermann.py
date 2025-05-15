@@ -68,18 +68,23 @@ def get_time_discrete_model(use_rk4: bool) -> casadi.Function:
 
 
 def add_kinematic_specific_constraints(kinematic_params_as_dict:dict, N:int, state_trajectory:casadi.SX, input_trajectory:casadi.SX, constraints:dict):
+  # kinematik information:
   kinematic_info = get_kinematic_information()
+  # states:
   linear_velocities  = state_trajectory[kinematic_info.state_index["linear_velocity"],:]
+  # inputs:
   linear_accelerations  = input_trajectory[kinematic_info.input_index["linear_acceleration"],:]
   steering_angles       = input_trajectory[kinematic_info.input_index["steering_angle"],:]
-  g:casadi.SX = constraints['g']
-  glb:list = constraints['glb']
-  gub:list = constraints['gub']
+  # kinematic parameters:
   axis_distance           = kinematic_params_as_dict['axis_distance']
   max_steering_angle      = kinematic_params_as_dict['max_steering_angle']
   max_linear_velocity     = kinematic_params_as_dict['max_linear_velocity']
   max_angular_velocity    = kinematic_params_as_dict['max_angular_velocity']
   max_linear_acceleration = kinematic_params_as_dict['max_linear_acceleration']
+
+  g:casadi.SX = constraints['g']
+  glb:list = constraints['glb']
+  gub:list = constraints['gub']
 
   # state constraints
   for k in range(1, N+1): # k = 1 ... N

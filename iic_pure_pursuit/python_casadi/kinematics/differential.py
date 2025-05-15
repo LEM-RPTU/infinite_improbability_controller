@@ -121,6 +121,7 @@ def add_kinematic_specific_constraints(kinematic_params_as_dict:dict, N:int, sta
 
 
 def get_cmd_vel_as_dict(kinematic_params_as_dict:dict, N:int, optimal_state_trajectory:casadi.MX, optimal_input_trajectory:casadi.MX) -> kinematic.TwistAsDict:
+  # kinematik information:
   kinematic_info = get_kinematic_information()
   # states:
   x                  = optimal_state_trajectory[kinematic_info.state_index["x"],:]
