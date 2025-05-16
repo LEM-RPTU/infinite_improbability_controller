@@ -17,7 +17,6 @@ from kinematics.kinematic import KinematicInformation
 
 
 def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_prediction_horizon, state_const_tolerance,
-                       w_pos, w_heading, w_lin_vel, w_lin_acc, w_ang_acc, 
                        w_radius, w_avoid_getting_stuck, w_slag_static_obstacles,
                        max_number_obstacles:int, max_number_verteces_per_obstacles:int, sigmoid_scaling_const, kinematic_type:str):
 
@@ -44,18 +43,12 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     positions_x        = states[kinematic_information.state_index["x"],:]
     positions_y        = states[kinematic_information.state_index["y"],:]
     heading_angles     = states[kinematic_information.state_index["heading_angle"],:]
-    linear_velocities  = states[kinematic_information.state_index["linear_velocity"],:]
-    angular_velocities = states[kinematic_information.state_index["angular_velocity"],:]
     positions = casadi.vertcat(positions_x, positions_y)
     initial_state = states[:, 0]
     states_except_initial = states[:, 1:]
     #
     # Inputs (for k+0 ... k+N-1):
     control_inputs = casadi.SX.sym("control_inputs", input_dimension, N)
-    linear_accelerations  = control_inputs[kinematic_information.input_index["linear_acceleration"],:]
-    angular_accelerations = control_inputs[kinematic_information.input_index["angular_acceleration"],:]
-    #
-    # System Parameters:
 
     # -------------Reference related-------------
     # 
@@ -102,14 +95,23 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
         casadi_utility.reshape_to_n_columns(edges_are_on, 1),
         casadi_utility.reshape_to_n_columns(reference_heading_angles, 1))
 
+    inputs_for_creating_mpc_components = {
+      "states": states,
+      "control_inputs": control_inputs,
+      "reference_points": reference_points,
+      "reference_velocities": reference_velocities,
+      "reference_heading_angles": reference_heading_angles,
+      "weight_k": weight_k,
+    }
 
     # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-    # -------------Constraints-------------
+    cost = casadi.SX.zeros(1)
     g = casadi.SX.sym('unnused_name', 0, 1)
     glb = []
     gub = []
-    #
+
+    # ------------------ Constraints regarding kinematic ------------------
     # equality (kinematic) constraints softened to inequality constraints with state_const_tolerance tolerance
     sample_time = mpc_cycle_time
     for k in range(N): # k = 0 ... N-1
@@ -117,8 +119,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
         for n in range(state_dimension):
             glb.append(-state_const_tolerance)
             gub.append(state_const_tolerance)
-    
-
+  
     # kinematic specific constraints
     constraints = dict()
     constraints['g'] = g
@@ -130,6 +131,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     gub = constraints['gub']
 
 
+    # ------------ Obstacle (soft) constraints -------------------------
     # 
     # polygon obstacles
     def sigmoid(x):
@@ -155,60 +157,6 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
         glb.append(-1e6)  # try float("-inf") instead of -1e6
         gub.append(obstacle_function_threshold)
         # TODO: consider setting an upper limit on slag_variable_static_obstacles. E.g. slag_variable_static_obstacles < 0.65 to ensure, that we always have all_obstacles < 0.25+0.65. If otherwise the upper bound is raised to 1.0, the constraint is completly ignored.
-
-
-
-    # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-
-
-    # Objective function
-    cost = casadi.SX.zeros(1)
-    # 
-    # Least Square Regulator ("standard" quadratic MPC formulation)
-    # (x-x_ref)^T Q (x-x_ref) + u^T R u
-    ref_states = casadi.vertcat(reference_points, reference_heading_angles, reference_velocities, casadi.SX.zeros(1, N+1))
-    normed_states = casadi.vertcat(positions, heading_angles, linear_velocities, angular_velocities) # the actual state space model depends on the kinematic, but the MPC should behave similar for all robots
-    normed_inputs = casadi.vertcat(linear_accelerations, angular_accelerations)
-    def Q(k):
-        q = casadi.diag(casadi.SX([w_pos, w_pos, w_heading, w_lin_vel, 0]))
-        q[0,0] *= weight_k[k]
-        q[1,1] *= weight_k[k]
-        return q
-    R = casadi.diag(casadi.SX([w_lin_acc, w_ang_acc]))
-    S = Q(N)
-    cost += control_inputs[:,0].T @ R @ control_inputs[:,0] 
-    # states[:,0] is a const -> no reason to include in optimization
-    for k in range(1, N): # k = 1 ... N-1
-        state_error_k = normed_states[:,k]-ref_states[:,k]
-        heading_error_angle = state_error_k[2,0]
-        heading_error_quaternion_z = casadi.sin(heading_error_angle / 2.0)
-        state_error_k[2,0] = heading_error_quaternion_z # because the corresponding part of the cost funtion has to be periodic with 2pi
-        cost += (state_error_k.T @ Q(k) @ state_error_k +
-                normed_inputs[:,k].T @ R @ normed_inputs[:,k])
-    cost += (states[:,N]-ref_states[:,N]).T @ S @ (states[:,N]-ref_states[:,N])
-    # 
-    # Additional Costs
-    #
-    # 1. Punishment for small turning radius
-    # 1/radius = lin_vel / ang_vel
-    # hence introduce a panelty on 1/(radius+epsilon) 
-    # with epsilon > 0 to not devide by 0
-    for k in range(1, N+1):
-        cost += w_radius * (angular_velocities[k]**2) / (linear_velocities[k]**2 +1e-3)
-    # 
-    # 2. Avoid getting stuck, obstacles_inequality_matrix
-    # if the reference position for k=1 is to the side of the robot 
-    # at a 90° angle to heading angle. In that case, the robot would consider not moving 
-    # until k=1 to be the best option, since it can't drive sideways, resulting in being stationary.
-    # To avoid this, we introduce a panelty for the robot not facing the reference point at k=1
-    direction_vector_to_x_ref_k1 = reference_points[:,1] - positions[:,0]
-    direction_vector_abs = casadi.sqrt( direction_vector_to_x_ref_k1[0]**2 + direction_vector_to_x_ref_k1[1]**2)
-    direction_vector_normed = direction_vector_to_x_ref_k1 / direction_vector_abs
-    heading_vector_normed = casadi.vertcat(casadi.cos(heading_angles[0]), casadi.sin(heading_angles[0]))
-    cos_angle_between_vec = casadi.dot(direction_vector_normed, heading_vector_normed)
-    cost += w_avoid_getting_stuck * N * 1/(2.0*cos_angle_between_vec**2 + 0.1*casadi.fabs(angular_velocities[1]) + 1e-6)**2
-    #
-    # 3. soft constraint of static obstacle avoidance
     cost += w_slag_static_obstacles * N * slag_variable_static_obstacles**2
     # TODO: It would be better to calculate based on slag_variable_static_obstacles how much (by how many meter) the constraint is violated and punish that distance. Otherwise (with slag_variable_static_obstacles**2) there is only a small difference between a large and an even larger violation, since sigmoid(0.95) and sigmopid(0.99) correspond to way different violations.
     # Alternative to try later:
@@ -216,6 +164,48 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     #     return -casadi.log(1/x - 1)
     # violation_distance = inverse_sigmoid(obstacle_function_threshold + slag_variable_static_obstacles) / sigmoid_scaling_const
     # cost += w_slag_static_obstacles * N * violation_distance**2
+
+
+    # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+
+    # ---------- Custom components for extending MPC problem definition -----------------------------
+    mpc_components_list = ["lqr_for_differential"]
+    for component in mpc_components_list:
+      comp_module = importlib.import_module(f"mpc_components.{component}")
+      cost_and_constraints = dict()
+      cost_and_constraints['cost'] = cost
+      cost_and_constraints['g'] = g
+      cost_and_constraints['glb'] = glb
+      cost_and_constraints['gub'] = gub
+      comp_module.appand_to_mpc_definition(kinematic_params_as_dict, N, inputs_for_creating_mpc_components, cost_and_constraints, kinematic_information)
+      cost = cost_and_constraints['cost']
+      g = cost_and_constraints['g']
+      glb = cost_and_constraints['glb']
+      gub = cost_and_constraints['gub']
+
+    # 
+    # # Additional Costs
+    # #
+    # # 1. Punishment for small turning radius
+    # # 1/radius = lin_vel / ang_vel
+    # # hence introduce a panelty on 1/(radius+epsilon) 
+    # # with epsilon > 0 to not devide by 0
+    # for k in range(1, N+1):
+    #     cost += w_radius * (angular_velocities[k]**2) / (linear_velocities[k]**2 +1e-3)
+    # # 
+    # # 2. Avoid getting stuck, obstacles_inequality_matrix
+    # # if the reference position for k=1 is to the side of the robot 
+    # # at a 90° angle to heading angle. In that case, the robot would consider not moving 
+    # # until k=1 to be the best option, since it can't drive sideways, resulting in being stationary.
+    # # To avoid this, we introduce a panelty for the robot not facing the reference point at k=1
+    # direction_vector_to_x_ref_k1 = reference_points[:,1] - positions[:,0]
+    # direction_vector_abs = casadi.sqrt( direction_vector_to_x_ref_k1[0]**2 + direction_vector_to_x_ref_k1[1]**2)
+    # direction_vector_normed = direction_vector_to_x_ref_k1 / direction_vector_abs
+    # heading_vector_normed = casadi.vertcat(casadi.cos(heading_angles[0]), casadi.sin(heading_angles[0]))
+    # cos_angle_between_vec = casadi.dot(direction_vector_normed, heading_vector_normed)
+    # cost += w_avoid_getting_stuck * N * 1/(2.0*cos_angle_between_vec**2 + 0.1*casadi.fabs(angular_velocities[1]) + 1e-6)**2
+    #
     
 
 
@@ -332,11 +322,6 @@ if __name__ == "__main__":
     arg_parser.add_argument("--use_max_cpu_time",         action="store_true")
     arg_parser.add_argument("--length_prediction_horizon",type=int, default=15)
     arg_parser.add_argument("--state_const_tolerance",    type=float, default=1e-3)
-    arg_parser.add_argument("--w_pos",                    type=float, default=1.0)
-    arg_parser.add_argument("--w_heading",                type=float, default=1.0)
-    arg_parser.add_argument("--w_lin_vel",                type=float, default=1.0)
-    arg_parser.add_argument("--w_lin_acc",                type=float, default=1.0)
-    arg_parser.add_argument("--w_ang_acc",                type=float, default=1.0)
     arg_parser.add_argument("--w_radius",                 type=float, default=1.0)
     arg_parser.add_argument("--w_avoid_getting_stuck",    type=float, default=1.0)
     arg_parser.add_argument("--w_slag_static_obstacles",  type=float, default=1.0e6)
@@ -352,11 +337,6 @@ if __name__ == "__main__":
         use_max_cpu_time          = args.use_max_cpu_time,
         length_prediction_horizon = args.length_prediction_horizon,
         state_const_tolerance     = args.state_const_tolerance,
-        w_pos                     = args.w_pos,
-        w_heading                 = args.w_heading,
-        w_lin_vel                 = args.w_lin_vel,
-        w_lin_acc                 = args.w_lin_acc,
-        w_ang_acc                 = args.w_ang_acc,
         w_radius                  = args.w_radius,
         w_avoid_getting_stuck     = args.w_avoid_getting_stuck,
         w_slag_static_obstacles   = args.w_slag_static_obstacles,
