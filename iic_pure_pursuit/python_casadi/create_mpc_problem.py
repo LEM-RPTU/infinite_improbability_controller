@@ -170,7 +170,10 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
 
 
     # ---------- Custom components for extending MPC problem definition -----------------------------
-    mpc_components_list = ["lqr_for_differential"]
+    if(kinematic_type == "differential"):
+      mpc_components_list = ["lqr_for_differential"]
+    elif(kinematic_type == "ackermann"):
+      mpc_components_list = ["lqr_for_ackermann"] # TODO: make mpc_components_list a ROS parameter
     for component in mpc_components_list:
       comp_module = importlib.import_module(f"mpc_components.{component}")
       cost_and_constraints = dict()
@@ -348,3 +351,4 @@ if __name__ == "__main__":
 
     # for testing this file without ROS use:
     # python3 create_mpc_problem.py --kinematic_type differential
+    # python3 create_mpc_problem.py --kinematic_type ackermann
