@@ -3,8 +3,8 @@
 
 namespace iic{
   KinematicInformation::KinematicInformation(){
-    this->necessary_states = {"x", "y", "heading_angle", "linear_velocity", "angular_velocity"};
-    this->necessary_inputs = {"linear_acceleration", "angular_acceleration"};
+    this->necessary_states = {"x", "y", "heading_angle"};
+    this->necessary_inputs = {};
   }
 
   KinematicInformation::KinematicInformation(
