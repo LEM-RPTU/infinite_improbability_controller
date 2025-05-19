@@ -40,6 +40,7 @@ def get_kinematic_information() -> kinematic.KinematicInformation:
       'max_linear_acceleration': "linear acceleration stays between +/- max_linear_acceleration",
       'max_angular_acceleration': "angular acceleration stays between +/- max_angular_acceleration",
     },
+    default_mpc_components = ['lqr_for_differential']
   )
   return kinematic_info
 

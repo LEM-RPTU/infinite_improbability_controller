@@ -43,7 +43,8 @@ def get_kinematic_information() -> kinematic.KinematicInformation:
       'max_linear_velocity': 'linear velocity stays between +/- max_linear_velocity',
       'max_angular_velocity': 'angular velocity stays between +/- max_angular_velocity',
       'max_linear_acceleration': 'linear acceleration stays between +/- max_linear_acceleration'
-    }
+    },
+    default_mpc_components = ['lqr_for_ackermann']
   )
   return kinematic_info
 

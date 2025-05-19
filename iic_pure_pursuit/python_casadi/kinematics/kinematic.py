@@ -19,6 +19,7 @@ class KinematicInformation:
   parameter_index: dict # these kinematic parameters are used in the kinematic model AND / OR in the kinematic specific constraints
   parameter_defaults: dict
   parameter_description: dict # optional
+  default_mpc_components: list[str]
 
   def print(self):
     print(f"Kinematic Model Information:")
