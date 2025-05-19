@@ -12,13 +12,16 @@ void PurePursuitIIC::configure(const rclcpp_lifecycle::LifecycleNode::WeakPtr &p
   this->logger = node->get_logger(); 
   this->clock = node->get_clock();  
 
-  this->params = iic_pure_pursuit::ParameterHandler(this->node, this->plugin_name);
+  this->params = iic_pure_pursuit::ParameterHandler(this->node, this->plugin_name, this->logger);
   this->params.declare_parameters();
   this->params.load_parameters();
   this->kinematic_info = iic::KinematicInformation(this->logger, this->params.kinematic_type, this->params.use_rk4);
+  /* TODO:
+     - KinematicInfo: load default mpc_components together with rest of kinematic_info from python (currently just hard coded)*/
   this->params.declare_kinematic_params(this->kinematic_info);
   this->params.load_kinematic_params(this->kinematic_info);
   this->kinematic_info.save_values_of_kinematic_params(this->params.kinematic_params);
+  this->params.declare_and_load_mpc_components_list_and_params(this->kinematic_info);
   this->mpc_problem = iic::MPCproblem(this->params, this->kinematic_info, this->node.lock()->get_clock()->now(), this->logger);
 
   // Creating Publishers and Services

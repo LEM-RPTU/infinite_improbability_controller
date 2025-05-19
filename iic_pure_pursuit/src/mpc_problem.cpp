@@ -106,19 +106,19 @@ void MPCproblem::call_python_to_export_mpc_problem(std::string python_script_def
   python_args += " --mpc_cycle_time " + iic::num_2_str(params.mpc_cycle_time);
   python_args += " --length_prediction_horizon " + iic::num_2_str(params.length_prediction_horizon);
   python_args += " --state_const_tolerance " + iic::num_2_str(params.state_const_tolerance);
-  python_args += " --w_pos " + iic::num_2_str(params.w_pos);
-  python_args += " --w_heading " + iic::num_2_str(params.w_heading);
-  python_args += " --w_lin_vel " + iic::num_2_str(params.w_lin_vel);
-  python_args += " --w_lin_acc " + iic::num_2_str(params.w_lin_acc);
-  python_args += " --w_ang_acc " + iic::num_2_str(params.w_ang_acc);
-  python_args += " --w_radius " + iic::num_2_str(params.w_radius);
-  python_args += " --w_avoid_getting_stuck " + iic::num_2_str(params.w_avoid_getting_stuck);
   python_args += " --w_slag_static_obstacles " + iic::num_2_str(params.w_slag_static_obstacles);
   python_args += " --max_number_obstacles " + iic::num_2_str(params.max_number_obstacles);
   python_args += " --max_number_verteces_per_obstacles " + iic::num_2_str(params.max_number_verteces_per_obstacles);
   python_args += " --sigmoid_scaling_const " + iic::num_2_str(params.sigmoid_scaling_const);
   python_args += " --kinematic_type " + params.kinematic_type;
   for(const auto & [param_name, param_value] : params.kinematic_params){
+    python_args += " --" + param_name + " " + iic::num_2_str(param_value);
+  }
+  python_args += " --mpc_components";
+  for(const std::string & component_name: this->params.mpc_components_list){
+    python_args += " "+component_name;
+  }
+  for(const auto & [param_name, param_value] : this->params.mpc_components_params) {
     python_args += " --" + param_name + " " + iic::num_2_str(param_value);
   }
   // RCLCPP_INFO(*(this->logger), "Executing command: %s", ("python3 "+python_script_defining_mpc_problem + python_args).c_str());

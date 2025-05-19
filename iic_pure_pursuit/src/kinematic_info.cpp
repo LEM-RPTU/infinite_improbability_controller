@@ -74,6 +74,10 @@ namespace iic{
       for (auto& [key, value] : json_file["parameter_description"].items()) {
         this->parameter_description[key] = value.get<std::string>();
       }
+      this->default_mpc_components.push_back("lqr_for_differential"); // TODO: just placeholder
+      // for (const auto & default_mpc_component : json_file["default_mpc_components"]){
+      //   this->default_mpc_components.push_back(default_mpc_component.get<std::string>());
+      // }
       RCLCPP_INFO(*(this->logger), "Successfully loaded kinematic information from JSON file %s", kinematic_info_path.c_str());
     }catch (const std::exception &e) {
       RCLCPP_FATAL(*(this->logger), "Error loading kinematic information from JSON file %s: %s", kinematic_info_path.c_str(), e.what());

@@ -6,7 +6,6 @@ import importlib
 import os
 import json
 from dataclasses import asdict
-from typing import TypedDict
 
 @dataclass
 class KinematicInformation:

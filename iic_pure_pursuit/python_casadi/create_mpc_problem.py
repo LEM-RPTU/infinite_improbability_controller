@@ -9,6 +9,7 @@ import importlib
 import casadi_utility
 import kinematics.kinematic
 from kinematics.kinematic import KinematicInformation
+from mpc_components.mpc_components_utility import get_mpc_components_module
 
 
 # attention: indexing of SX like in numpy (not like in casadi with matlab) [firstEntry : (lastEntry+1)]
@@ -16,8 +17,7 @@ from kinematics.kinematic import KinematicInformation
 # see https://web.casadi.org/docs/#list-of-operations and https://web.casadi.org/docs/#arithmetic-operations
 
 
-def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_prediction_horizon, state_const_tolerance,
-                       w_radius, w_avoid_getting_stuck, w_slag_static_obstacles,
+def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_prediction_horizon, state_const_tolerance, w_slag_static_obstacles,
                        max_number_obstacles:int, max_number_verteces_per_obstacles:int, sigmoid_scaling_const, kinematic_type:str):
 
     # -------------System related-------------
@@ -170,18 +170,14 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
 
 
     # ---------- Custom components for extending MPC problem definition -----------------------------
-    if(kinematic_type == "differential"):
-      mpc_components_list = ["lqr_for_differential"]
-    elif(kinematic_type == "ackermann"):
-      mpc_components_list = ["lqr_for_ackermann"] # TODO: make mpc_components_list a ROS parameter
-    for component in mpc_components_list:
-      comp_module = importlib.import_module(f"mpc_components.{component}")
+    mpc_components_module = get_mpc_components_module()
+    for component_module in mpc_components_module:
       cost_and_constraints = dict()
       cost_and_constraints['cost'] = cost
       cost_and_constraints['g'] = g
       cost_and_constraints['glb'] = glb
       cost_and_constraints['gub'] = gub
-      comp_module.appand_to_mpc_definition(kinematic_params_as_dict, N, inputs_for_creating_mpc_components, cost_and_constraints, kinematic_information)
+      component_module.appand_to_mpc_definition(kinematic_params_as_dict, N, inputs_for_creating_mpc_components, cost_and_constraints, kinematic_information)
       cost = cost_and_constraints['cost']
       g = cost_and_constraints['g']
       glb = cost_and_constraints['glb']
@@ -325,8 +321,6 @@ if __name__ == "__main__":
     arg_parser.add_argument("--use_max_cpu_time",         action="store_true")
     arg_parser.add_argument("--length_prediction_horizon",type=int, default=15)
     arg_parser.add_argument("--state_const_tolerance",    type=float, default=1e-3)
-    arg_parser.add_argument("--w_radius",                 type=float, default=1.0)
-    arg_parser.add_argument("--w_avoid_getting_stuck",    type=float, default=1.0)
     arg_parser.add_argument("--w_slag_static_obstacles",  type=float, default=1.0e6)
     arg_parser.add_argument("--max_number_obstacles",     type=int, default=8)
     arg_parser.add_argument("--max_number_verteces_per_obstacles", type=int, default=8)
@@ -340,8 +334,6 @@ if __name__ == "__main__":
         use_max_cpu_time          = args.use_max_cpu_time,
         length_prediction_horizon = args.length_prediction_horizon,
         state_const_tolerance     = args.state_const_tolerance,
-        w_radius                  = args.w_radius,
-        w_avoid_getting_stuck     = args.w_avoid_getting_stuck,
         w_slag_static_obstacles   = args.w_slag_static_obstacles,
         max_number_obstacles      = args.max_number_obstacles,
         max_number_verteces_per_obstacles   = args.max_number_verteces_per_obstacles,
@@ -350,5 +342,5 @@ if __name__ == "__main__":
     )
 
     # for testing this file without ROS use:
-    # python3 create_mpc_problem.py --kinematic_type differential
-    # python3 create_mpc_problem.py --kinematic_type ackermann
+    # python3 create_mpc_problem.py --kinematic_type differential --mpc_components lqr_for_differential
+    # python3 create_mpc_problem.py --kinematic_type ackermann --mpc_components lqr_for_ackermann

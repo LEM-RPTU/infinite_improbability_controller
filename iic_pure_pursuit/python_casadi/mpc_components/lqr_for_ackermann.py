@@ -1,13 +1,27 @@
 import casadi as casadi
-import kinematics.kinematic
-from kinematics.kinematic import KinematicInformation
-from mpc_components.mpc_components_utility import get_param
+import os, sys
+try:
+  from kinematics.kinematic import KinematicInformation
+except:
+  from ..kinematics.kinematic import KinematicInformation
+try:
+  from mpc_components.mpc_components_utility import get_param, mpcComponentsParametersInformation
+except:
+  sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))) # not clean, but only solution so far to make import work
+  from python_casadi.mpc_components.mpc_components_utility import get_param, mpcComponentsParametersInformation
 
 
-def get_additional_params():
-   # TODO: return (similar to KinematicInformation) a dataclass with the default-values and description of all needed parameters.
-   # TODO: create a function in 'mpc_components_utility.py' for exporting this information, so that the corresponding ROS parameters are created, based on the chosen mpc_components
-   pass
+
+def get_additional_params(components_params_info: mpcComponentsParametersInformation):
+   component_name = os.path.basename(__file__).split('.')[0]
+   components_params_info.default[component_name+".w_pos"]     = 100.0
+   components_params_info.default[component_name+".w_heading"] = 10.0
+   components_params_info.default[component_name+".w_lin_vel"] = 10.0
+   components_params_info.default[component_name+".w_lin_acc"] = 1.0e+4
+   components_params_info.description[component_name+".w_pos"]     = "weight on deviation of position"
+   components_params_info.description[component_name+".w_heading"] = "weight on deviation of heading"
+   components_params_info.description[component_name+".w_lin_vel"] = "weight on deviation of linear velocity"
+   components_params_info.description[component_name+".w_lin_acc"] = "weight on linear acceleration"
 
 
 
@@ -34,11 +48,11 @@ def appand_to_mpc_definition(
     # --------------------------------------------------------------------------------
     if(kinematic_info.name != "ackermann"):
       raise ValueError(f"Error: The mpc_component 'lqr_for_ackermann' is only compatible with the kinematic_type 'ackermann', but you chose '{kinematic_info.name}'")
-    w_pos = get_param("w_pos")
-    w_heading = get_param("w_heading")
-    w_lin_vel = get_param("w_lin_vel")
-    w_lin_acc = get_param("w_lin_acc")
-    w_ang_acc = get_param("w_ang_acc")
+    component_name = os.path.basename(__file__).split('.')[0]
+    w_pos = get_param(component_name+".w_pos")
+    w_heading = get_param(component_name+".w_heading")
+    w_lin_vel = get_param(component_name+".w_lin_vel")
+    w_lin_acc = get_param(component_name+".w_lin_acc")
 
      # TODO: put weight on input 'steering_angular_velocity'
      
@@ -69,7 +83,7 @@ def appand_to_mpc_definition(
     # Here ends the part for your individual extension to the MPC problem definition
     # ------------------------------------------------------------------------------
 
-  
+
     # writing back to the dictionary, because after reassigning (e.g. with 'g = casadi.vertcat(g, ...)') the entry constraints['g'] does not get updated
     cost_and_constraints['cost'] = cost
     cost_and_constraints['g'] = g

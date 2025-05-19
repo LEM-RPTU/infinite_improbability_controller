@@ -38,6 +38,7 @@ class KinematicInformation{
   std::map<std::string, std::string> parameter_description; // optional
   std::map<std::string, double> kinematic_params_values; // loaded from ROS parameters
   casadi::DM kinematic_params_values_as_casadi_dm;
+  std::vector<std::string> default_mpc_components;
   rclcpp::Logger* logger;
 
   void call_python_to_export_infos_into_json(const std::string& python_script_kinematic, const std::string & kinematic_type);
