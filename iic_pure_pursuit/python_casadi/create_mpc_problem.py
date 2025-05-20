@@ -183,30 +183,6 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
       glb = cost_and_constraints['glb']
       gub = cost_and_constraints['gub']
 
-    # 
-    # # Additional Costs
-    # #
-    # # 1. Punishment for small turning radius
-    # # 1/radius = lin_vel / ang_vel
-    # # hence introduce a panelty on 1/(radius+epsilon) 
-    # # with epsilon > 0 to not devide by 0
-    # for k in range(1, N+1):
-    #     cost += w_radius * (angular_velocities[k]**2) / (linear_velocities[k]**2 +1e-3)
-    # # 
-    # # 2. Avoid getting stuck, obstacles_inequality_matrix
-    # # if the reference position for k=1 is to the side of the robot 
-    # # at a 90° angle to heading angle. In that case, the robot would consider not moving 
-    # # until k=1 to be the best option, since it can't drive sideways, resulting in being stationary.
-    # # To avoid this, we introduce a panelty for the robot not facing the reference point at k=1
-    # direction_vector_to_x_ref_k1 = reference_points[:,1] - positions[:,0]
-    # direction_vector_abs = casadi.sqrt( direction_vector_to_x_ref_k1[0]**2 + direction_vector_to_x_ref_k1[1]**2)
-    # direction_vector_normed = direction_vector_to_x_ref_k1 / direction_vector_abs
-    # heading_vector_normed = casadi.vertcat(casadi.cos(heading_angles[0]), casadi.sin(heading_angles[0]))
-    # cos_angle_between_vec = casadi.dot(direction_vector_normed, heading_vector_normed)
-    # cost += w_avoid_getting_stuck * N * 1/(2.0*cos_angle_between_vec**2 + 0.1*casadi.fabs(angular_velocities[1]) + 1e-6)**2
-    #
-    
-
 
 
     # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
@@ -298,7 +274,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
 
 
 
-def get_kinetic_params(kinematic_info:KinematicInformation) -> casadi.DM:
+def get_kinetic_params(kinematic_info:KinematicInformation) -> tuple[casadi.DM, dict]:
   params_as_dm = casadi.DM.zeros(kinematic_info.parameter_dimension)
   params_as_dict = dict()
   arg_parser = argparse.ArgumentParser()
@@ -341,6 +317,8 @@ if __name__ == "__main__":
         kinematic_type            = args.kinematic_type,
     )
 
-    # for testing this file without ROS use:
+    # for testing this file without ROS, use:
     # python3 create_mpc_problem.py --kinematic_type differential --mpc_components lqr_for_differential
+    # python3 create_mpc_problem.py --kinematic_type differential --mpc_components lqr_for_differential cost_on_small_turning_radius
     # python3 create_mpc_problem.py --kinematic_type ackermann --mpc_components lqr_for_ackermann
+    # python3 create_mpc_problem.py --kinematic_type ackermann --mpc_components lqr_for_ackermann cost_on_small_turning_radius

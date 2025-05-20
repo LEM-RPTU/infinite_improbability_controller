@@ -13,15 +13,21 @@ except:
 
 
 def get_additional_params(components_params_info: mpcComponentsParametersInformation):
-   component_name = os.path.basename(__file__).split('.')[0]
-   components_params_info.default[component_name+".w_pos"]     = 100.0
-   components_params_info.default[component_name+".w_heading"] = 10.0
-   components_params_info.default[component_name+".w_lin_vel"] = 10.0
-   components_params_info.default[component_name+".w_lin_acc"] = 1.0e+4
-   components_params_info.description[component_name+".w_pos"]     = "weight on deviation of position"
-   components_params_info.description[component_name+".w_heading"] = "weight on deviation of heading"
-   components_params_info.description[component_name+".w_lin_vel"] = "weight on deviation of linear velocity"
-   components_params_info.description[component_name+".w_lin_acc"] = "weight on linear acceleration"
+  component_name = os.path.basename(__file__).split('.')[0]
+  # ---------------------------------------------------------------------------------------
+  # Start of: Define the parameters, that are specific to this component of the mpc problem
+  # ---------------------------------------------------------------------------------------
+  components_params_info.default[component_name+".w_pos"]     = 100.0
+  components_params_info.default[component_name+".w_heading"] = 10.0
+  components_params_info.default[component_name+".w_lin_vel"] = 10.0
+  components_params_info.default[component_name+".w_lin_acc"] = 1.0e+4
+  components_params_info.description[component_name+".w_pos"]     = "weight on deviation of position"
+  components_params_info.description[component_name+".w_heading"] = "weight on deviation of heading"
+  components_params_info.description[component_name+".w_lin_vel"] = "weight on deviation of linear velocity"
+  components_params_info.description[component_name+".w_lin_acc"] = "weight on linear acceleration"
+  # ---------------------------------------------------------------------------------------
+  # End of: Define the parameters, that are specific to this component of the mpc problem
+  # ---------------------------------------------------------------------------------------
 
 
 
@@ -31,6 +37,7 @@ def appand_to_mpc_definition(
       inputs_for_creating_mpc_components:dict,
       cost_and_constraints:dict,
       kinematic_info:KinematicInformation) -> bool:
+  component_name = os.path.basename(__file__).split('.')[0]
   try:
     cost:casadi.SX = cost_and_constraints['cost']
     g:casadi.SX = cost_and_constraints['g']
@@ -48,7 +55,6 @@ def appand_to_mpc_definition(
     # --------------------------------------------------------------------------------
     if(kinematic_info.name != "ackermann"):
       raise ValueError(f"Error: The mpc_component 'lqr_for_ackermann' is only compatible with the kinematic_type 'ackermann', but you chose '{kinematic_info.name}'")
-    component_name = os.path.basename(__file__).split('.')[0]
     w_pos = get_param(component_name+".w_pos")
     w_heading = get_param(component_name+".w_heading")
     w_lin_vel = get_param(component_name+".w_lin_vel")
@@ -90,5 +96,5 @@ def appand_to_mpc_definition(
     cost_and_constraints['glb'] = glb
     cost_and_constraints['gub'] = gub
   except Exception as e:
-    print(f"Error while adding the mpc_component 'lar_for_differential'. original exception: {e}")
+    print(f"Error while adding the mpc_component '{component_name}'. original exception: {e}")
     raise e
