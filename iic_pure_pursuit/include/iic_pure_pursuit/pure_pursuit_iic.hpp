@@ -28,7 +28,6 @@
 #include "std_msgs/msg/float64.hpp"
 #include "nav2_iic_interfaces/srv/give_waypoints_to_mpc.hpp"
 #include "nav_msgs/msg/path.hpp"
-#include "nav2_iic_interfaces/srv/mpc_calculation.hpp"
 #include "visualization_msgs/msg/marker.hpp"
 // Controller Specifics
 #include "nav2_core/controller.hpp"
