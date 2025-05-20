@@ -48,6 +48,16 @@ std::shared_ptr<nav2_costmap_2d::Costmap2DROS> costmap_node;
 rclcpp::Logger* logger;
 rclcpp_lifecycle::LifecycleNode::WeakPtr node;
 
+/**
+ * @brief only method, that you need to call periodically (e.g. once per cycle).
+ * It loads new obstacles (polygons) from the costmap converter, processes
+ * them and updates all atributes relevant for the MPC ('obstacles_inequality_matrix',
+ * 'obstacles_are_on' and 'edges_are_on') and also the attributes 'unprocessed_polygons'
+ * and 'processed_polygons'
+ * 
+ * @param pose_in_planning_frame Pose of the robot's base frame described in the planning frame
+ * (defined in the parameter of the local costmap)
+ */
 void update(const geometry_msgs::msg::PoseStamped & pose_in_planning_frame);
 
 visualization_msgs::msg::Marker obstacleArrayMsg_to_Marker(const std::string &frame_id, const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles) const;

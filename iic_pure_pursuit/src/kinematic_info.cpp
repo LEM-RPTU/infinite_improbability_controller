@@ -33,6 +33,10 @@ namespace iic{
       RCLCPP_INFO(*(this->logger), "Successfully called script %s to export kinematic information into a json file.", python_script_kinematic.c_str());
     }else{
       RCLCPP_FATAL(*(this->logger), "Error while called script %s to export kinematic information into a json file.", python_script_kinematic.c_str());
+      std::string error_message("Error while called script ");
+      error_message.append(python_script_kinematic);
+      error_message.append(" to export kinematic information into a json file.");
+      throw std::runtime_error(error_message);
     }
   }
 
@@ -46,6 +50,10 @@ namespace iic{
       RCLCPP_INFO(*(this->logger), "Successfully called script %s to export time discrete state space model.", python_script_kinematic.c_str());
     }else{
       RCLCPP_FATAL(*(this->logger), "Error while called script %s to export time discrete state space model.", python_script_kinematic.c_str());
+      std::string error_message("Error while called script ");
+      error_message.append(python_script_kinematic);
+      error_message.append(" to export time discrete state space model.");
+      throw std::runtime_error(error_message);
     }
   }
 
@@ -80,7 +88,12 @@ namespace iic{
       }
       RCLCPP_INFO(*(this->logger), "Successfully loaded kinematic information from JSON file %s", kinematic_info_path.c_str());
     }catch (const std::exception &e) {
-      RCLCPP_FATAL(*(this->logger), "Error loading kinematic information from JSON file %s: %s", kinematic_info_path.c_str(), e.what());
+      RCLCPP_FATAL(*(this->logger), "Error loading kinematic information from JSON file %s. Original exception %s", kinematic_info_path.c_str(), e.what());
+      std::string error_message("Error loading kinematic information from JSON file ");
+      error_message.append(kinematic_info_path);
+      error_message.append(". Original Exception: ");
+      error_message.append(e.what());
+      throw std::runtime_error(error_message);
     }
   }
 
@@ -89,7 +102,12 @@ namespace iic{
       this->time_discrete_model = iic::load_casadi_function(discrete_model_path);
       RCLCPP_INFO(*(this->logger), "Successfully loaded time discrete model from file %s", discrete_model_path.c_str());
     }catch (const std::exception & e) {
-      RCLCPP_FATAL(*(this->logger), "Failed to load time discrete model from file %s", discrete_model_path.c_str());
+      RCLCPP_FATAL(*(this->logger), "Error: Failed to load time discrete model from file %s. Original exception: %s", discrete_model_path.c_str(), e.what());
+      std::string error_message("Error: Failed to load time discrete model from file ");
+      error_message.append(discrete_model_path);
+      error_message.append(". Original Exception: ");
+      error_message.append(e.what());
+      throw std::runtime_error(error_message);
     }
   }
 
@@ -138,12 +156,20 @@ namespace iic{
   void KinematicInformation::check_for_necessary_entries() const{
     for(const std::string &state_key : this->necessary_states){
       if(this->state_index.find(state_key) == this->state_index.end()){
-        RCLCPP_FATAL(*(this->logger), "Kinematic information needs to define the state index of '%s'", state_key.c_str());
+        RCLCPP_FATAL(*(this->logger), "Error: Kinematic information needs to define the state index of '%s'", state_key.c_str());
+        std::string error_message("Error: Kinematic information needs to define the state index of '");
+        error_message.append(state_key);
+        error_message.append("'");
+        throw std::runtime_error(error_message);
       }
     }
     for(const std::string &input_key : this->necessary_inputs){
       if(this->input_index.find(input_key) == this->input_index.end()){
-        RCLCPP_FATAL(*(this->logger), "Kinematic information needs to define the input index of '%s'", input_key.c_str());
+        RCLCPP_FATAL(*(this->logger), "Error: Kinematic information needs to define the input index of '%s'", input_key.c_str());
+        std::string error_message("Error: Kinematic information needs to define the input index of '");
+        error_message.append(input_key);
+        error_message.append("'");
+        throw std::runtime_error(error_message);
       }
     }
   }
@@ -156,7 +182,11 @@ namespace iic{
         int param_index = this->parameter_index.at(param_name);
         this->kinematic_params_values_as_casadi_dm(param_index) = param_value;
       }else{
-        RCLCPP_FATAL(*(this->logger), "Kinematic information does not define the parameter '%s'", param_name.c_str());
+        RCLCPP_FATAL(*(this->logger), "Error: Kinematic information does not define the parameter '%s'", param_name.c_str());
+        std::string error_message("Error: Kinematic information does not define the parameter '");
+        error_message.append(param_name);
+        error_message.append("'");
+        throw std::runtime_error(error_message);
       }
     }
   }

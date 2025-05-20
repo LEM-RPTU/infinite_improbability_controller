@@ -127,6 +127,10 @@ void MPCproblem::call_python_to_export_mpc_problem(std::string python_script_def
     RCLCPP_INFO(*(this->logger), "Successfully called %s to create MPC problem", python_script_defining_mpc_problem.c_str());
   }else{
     RCLCPP_FATAL(*(this->logger), "Error while executing '%s' to generate MPC problem", python_script_defining_mpc_problem.c_str());
+    std::string error_message("Error while executing '");
+    error_message.append(python_script_defining_mpc_problem);
+    error_message.append("' to generate MPC problem");
+    throw std::runtime_error(error_message);
   }
 }
 
@@ -137,7 +141,12 @@ void MPCproblem::load_mpc_problem_from_file(const std::string & exported_mpc_pro
     this->mpc_solver = iic::load_casadi_function(exported_mpc_problem_definition);
     RCLCPP_INFO(*(this->logger), "Successfully loaded MPC problem from file %s", exported_mpc_problem_definition.c_str());
   }catch (const std::exception & e) {
-    RCLCPP_FATAL(*(this->logger), "Failed to load MPC problem from file %s", exported_mpc_problem_definition.c_str());
+    RCLCPP_FATAL(*(this->logger), "Error: Failed to load MPC problem from file %s. Original exception: %s", exported_mpc_problem_definition.c_str(), e.what());
+    std::string error_message("Error: Failed to load MPC problem from file ");
+    error_message.append(exported_mpc_problem_definition);
+    error_message.append(". Original exception: ");
+    error_message.append(e.what());
+    throw std::runtime_error(error_message);
   }
 }
 

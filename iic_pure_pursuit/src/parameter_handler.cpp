@@ -93,6 +93,10 @@ void ParameterHandler::declare_and_load_mpc_components_list_and_params(const iic
     RCLCPP_INFO(*(this->logger), "Successfully called %s to export infos about parameters, that are required for the selected mpc_components", python_script_mpc_components_utility.c_str());
   }else{
     RCLCPP_FATAL(*(this->logger), "Error while executing '%s' to export infos about parameters, that are required for the selected mpc_components", python_script_mpc_components_utility.c_str());
+    std::string error_message("Error while executing '");
+    error_message.append(python_script_mpc_components_utility);
+    error_message.append("' to export infos about parameters, that are required for the selected mpc_components");
+    throw std::runtime_error(error_message);
   }
 
   // parse mpc_components_parameters_imformations.json
