@@ -1,6 +1,6 @@
 # ROS2 Package for C++ and Python Source Code
 
-Template for a combined ROS 2 package which includes C++ and Python source code.
+Nav2 controller plugin based on MPC supporting static and dynamic obstacles, while having a high modularity regarding model kinematics and cost function and constraints.
 
 ## Table of Contents
 1. [About this repository](#about-this-repository)
@@ -11,28 +11,104 @@ Template for a combined ROS 2 package which includes C++ and Python source code.
 
 ## About this repository
 
-This repository contains an exemplary ROS2 package which contains C++ and Python source code. More precisely, it is a C++ package which is extended by Python code and the necessary modifications when building. This package demonstrates this by including a publisher which is written in C++ and a subscriber which is written in Python. Good additional manuals to this can be found here:
-- [Create a ROS2 package for Both Python and Cpp Nodes](https://roboticsbackend.com/ros2-package-for-both-python-and-cpp-nodes/)
-- [ament_cmake_python user documentation](https://docs.ros.org/en/humble/How-To-Guides/Ament-CMake-Python-Documentation.html)
+This repo provides two Nav2 controller plugins based on MPC. What is special about it and what you should be aware of while using it:
+- special velocity smoother: The plugins are supposed to be used with our own velocity smoother, since this one can be modeled as an integrater in the MPC problem definition (without doing any approximation)
+- behavior tree node for communicating the waypoints
+- flexibility regarding kinematic (with some constraints like mendatory states)
+- modularity regarding mpc problem definition
+- obstacle avoidance
+    - static obstacles as polygons
+    - dynamic obstacles as circles whose position is predicted leading to expected value and covariance of their positions
+- plugin is programmed in C++, but during initalisation, it calls python scripts
+- individualisations regarding the dynamics modeling and the MPC problem definition are done by adding python scripts in the folders 'python_casadi/kinematics' and 'python_casadi/mpc_components' and setting the corresponding ROS parameters. Depending on the defined selected kinematic and MPC components, further ROS parameters are declared.
+- dependecy on casadi in C++ and python: use same release version in both (see [here](https://github.com/casadi/casadi/releases))
+- a second plugin without obstacle avoidance as a simple baseline for MPC related research
+- use of casadi and continous numerical optimisation solver (e.g. IPOPT) in contrast to e.g. MPPI controller plugin
 
 ## Getting started
 
 The current repository looks like
 ```bash
-    ├── CMakeLists.txt
-    ├── config
-    ├── cpp_python_package
-    │   ├── __init__.py
-    │   └── py_subscriber.py
-    ├── include
-    │   └── cpp_python_package
-    │       └── cpp_publisher.hpp
-    ├── launch
-    ├── package.xml
-    ├── README.md
-    └── src
-        ├── cpp_publisher.cpp
-        └── cpp_publisher_main.cpp
+infinite_improbability_controller
+├── casadi
+├── iic_pure_pursuit
+│   ├── CMakeLists.txt
+│   ├── config
+│   │   └── default_params.yaml
+│   ├── iic_pure_pursuit.xml
+│   ├── include
+│   │   └── iic_pure_pursuit
+│   │       ├── infinite_improbability_controller.hpp
+│   │       ├── kinematic_info.hpp
+│   │       ├── mpc_problem.hpp
+│   │       ├── parameter_handler.hpp
+│   │       ├── polygon_obstacles.hpp
+│   │       ├── pure_pursuit_iic.hpp
+│   │       └── references_to_mpc.hpp
+│   ├── LICENSE
+│   ├── package.xml
+│   ├── python_casadi
+│   │   ├── casadi_utility.py
+│   │   ├── create_mpc_problem.py
+│   │   ├── __init__.py
+│   │   ├── kinematics
+│   │   │   ├── ackermann.py
+│   │   │   ├── differential.py
+│   │   │   ├── __init__.py
+│   │   │   └── kinematic.py
+│   │   ├── mpc_components
+│   │   │   ├── cost_on_small_turning_radius.py
+│   │   │   ├── __init__.py
+│   │   │   ├── lqr_for_ackermann.py
+│   │   │   ├── lqr_for_differential.py
+│   │   │   └── mpc_components_utility.py
+│   │   ├── mpc_problem_definition.casadi
+│   │   ├── plot_ackermann.py
+│   │   ├── plot_differential.py
+│   │   └── README.md
+│   ├── README.md
+│   └── src
+│       ├── infinite_improbability_controller.cpp
+│       ├── kinematic_info.cpp
+│       ├── mpc_problem.cpp
+│       ├── parameter_handler.cpp
+│       ├── polygon_obstacles.cpp
+│       ├── pure_pursuit_iic.cpp
+│       └── references_to_mpc.cpp
+├── nav2_iic_interfaces
+│   ├── CMakeLists.txt
+│   ├── LICENSE
+│   ├── package.xml
+│   └── srv
+│       └── GiveWaypointsToMpc.srv
+├── nav2_iic_plugin
+│   ├── behavior_trees
+│   │   ├── navigate_through_poses_w_replanning_and_recovery.xml
+│   │   └── navigate_to_pose_w_replanning_and_recovery.xml
+│   ├── CMakeLists.txt
+│   ├── include
+│   │   └── nav2_iic_plugin
+│   │       └── bt_waypoint_pub.hpp
+│   ├── LICENSE
+│   ├── package.xml
+│   └── src
+│       └── bt_waypoint_pub.cpp
+├── nav2_iic_velocity_smoother
+│   ├── LICENSE
+│   ├── nav2_iic_velocity_smoother
+│   │   ├── __init__.py
+│   │   └── vel_smoother_integrator.py
+│   ├── package.xml
+│   ├── resource
+│   │   └── nav2_iic_velocity_smoother
+│   ├── setup.cfg
+│   ├── setup.py
+│   └── test
+│       ├── test_copyright.py
+│       ├── test_flake8.py
+│       └── test_pep257.py
+└── README.md
+
 ```
 where all C++ source code is in `src` (with its header files in `include/cpp_python_package`) and all Python source code in the subfolder `cpp_python_package`. Note that the file `__init__.py` in the folder `cpp_python_package` is necessary and that all Python source files must have the line 
 ```python
