@@ -74,7 +74,7 @@ def appand_to_mpc_definition(
       state_error_k = states[:,k]-ref_states[:,k]
       heading_error_angle = state_error_k[2,0]
       heading_error_quaternion_z = casadi.sin(heading_error_angle / 2.0)
-      state_error_k[2,0] = heading_error_quaternion_z # because the corresponding part of the cost funtion has to be periodic with 2pi
+      state_error_k[2,0] = heading_error_quaternion_z # because the corresponding part of the cost funtion has to be periodic with 2pi (remember: (sin(angle))^2 is periodic with 1pi)
       return state_error_k
     cost += control_inputs[:,0].T @ R @ control_inputs[:,0] 
     # states[:,0] is a const -> no reason to include in optimization

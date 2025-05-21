@@ -360,14 +360,9 @@ flowchart TD
 
 nächsten TODOs von mir:
 - testen ob das ganze auch im odom frame anstatt im map frame gut funktioniert (oder ob irgendwo eine Transformation fehlt). Einstellung in local_costmap Parameter global_frame
-- kinematic_params auch von Python an C++ übergeben (wie auch mit state und inputs, aber zusätzlich mit default-Werten). Das Objekt kinematic_info an Konstruktor von ParameterHandler mitgeben, damit die entsprechenden ROS-Parameter (mit den default-Werten) erstellt werden.
-- testen ob Aussuchen der Wegpunkte so funktioniert wie es soll
 - in iic::increase_weigths_k_at_waypoints() iteriere ich in for loop bis einschließlich `i<=(length_prediction_horizon+1)`, aber die Indizes sollten doch nur [0, ... N] gehen (N+1 Einträge). Würde erwarten, dass das Programm abstürzt bei so einem Fehler. Prüfen ob es stimmt oder korrigieren!
-- throw exception after every RCLCPP_FATAL() and message should always include "Error" (for searching in log files)
-- check directly while loading the ROS parameter 'kinematic_type', whether such a python script exists
 - at beginning call python script, that checks whether all kinematics are ok (e.g. whether all indexis are given from 0 to (dimension - 1))
 - increase time dependend weight not only at waypoints, but also at the point, where the goal should be reached (see 'goal_pose_should_be_reached_at_given_step' in ReferencesToMPC). But not just all by constant factor. If there are multiple time steps where the goal should be reached, split up the increased weight over them somehow.
-- does KinematicInformation::print() even work with cout << ... or do I have to use RCLCPP_INFO()? -> yes!
 - velocity smoother should consider all entries of Twist (more general for all kinematics)
 - velocity smoother should be a lifecycle node with the same topics and name as the standard one
 
@@ -376,41 +371,16 @@ Hi, paar Gedanken bzgl. MPC-Problem:
     - Die Variable `glb` und `gub` wird erst beim symbolischen Aufrufen vom solver verwendet. An der Stelle sollten `glb` und `gub` als MX-Variablen erlaubt sein. Also könnte ich `max_linear_velocity` als input von `mpc_cycle_func` definieren (und nicht als Parameter vom Optimierungsproblem), was das Aufsplitten der constraint `-max_linear_velocity < linear_velocities[k] < max_linear_velocity` vermeidet.
     - Vergleiche andere Implementierungen wie [hier in Zeile 468](https://github.com/ros-navigation/navigation2/blob/main/nav2_regulated_pure_pursuit_controller/src/regulated_pure_pursuit_controller.cpp)
     - Vorher-/Nachher-Vergleich der computation time!
-- Außerdem soll die Soll-Geschwindigkeit =0 sein, für die Zeit nachdem das Ende vom Referenzpfad erreicht ist.
-    - Zeitpunkt, ab wann das Ende erreicht ist, kann leicht in `getReferencePosesFromGlobalPlan()` nebenbei mitbestimmt werden.
-    - Vorher-/Nachher-Vergleich der computation time!
-- Gewichtung auf heading, damit besser vorwärts als Rückwärts.
-    - Problem: Bedingt durch state equation, kann heading auch als 1.5*pi etstehen, obwohl reference heading auf -0.5*pi steht. Das ist der gleiche Winkel, also muss ich die Kostenfunktion da auf 0 kommen
-    - Ansatz 1: Brauche Kostenfunktion, die um 2pi periodisch ist. Bsp.: sin(0.5*(heading-referenceHeading))^2
-    - (Ansatz 1 lässt sich auch über Quaternion begründen)
-    - Ansatz 2: modulo verwenden. Bsp.: (mod(heading-referenceHeading-π, 2π)-π)^(2)
-- Initial Guess anpassen, dass Heading zum Heading der aktuellen pose passt. ACHTUNG: initial_guess ist über das gesamte N, also den selben offset komplett durchziehen, nicht nur auf x_k sondern auch x_k_+_i \forall i, TESTE BERECHNUNGSZEIT-QUATSCH WENNS GEFIXT IST
-- Option geben einen offset zu definieren zwischen dem Punkt, der den Roboter repräsentiert (z.B. `base_link`) und dem Punkt, für den die Kinematik definiert ist (bei differential drive zwischen den Rädern). Also Optimierungsvariablen sind die Zustände (und damit u.a. die Positionen aus der kinematik). Dann wird aus Position und heading_angle symbolisch die prädizierte Position von z.B. `base_link` hergeleitet und in den nachfolgenden constraints und Kosten genutzt. Sehr schlimm für Performance?
+- Option geben einen offset zu definieren zwischen dem Punkt, der den Roboter repräsentiert (z.B. `base_link`) und dem Punkt, für den die Kinematik definiert ist (bei differential drive zwischen den Rädern). Also Optimierungsvariablen sind die Zustände (und damit u.a. die Positionen aus der kinematik). Dann wird aus Position und heading_angle symbolisch die prädizierte Position von z.B. `base_link` hergeleitet und in den nachfolgenden constraints und Kosten genutzt. Sehr schlimm für Performance? (Beide gleich setzen, wenn offset unter 1cm ist wegen performance.)
 
 Optimierung (ich weiß, eher am Ende):
 - Momentan läuft der solver für z.B. für 100ms und dann macht der MPC garnichts mehr für 400ms bis der nächste Zklus anfängt. Wir könnten in der Zwischenzeit in einem weiteren thread schonmal das Problem so lösen wie es voraussichtlich aussehen wird im nächsten Zyklus und das Ergebnis in nächsten Zyklus als besseren initial guess nehmen.
-- Wie schon erwähnt, würde ich gerne das Kompensieren der Berechnungszeit (wie schon in Python) auch in C++ übernehmen (Therefore also export casadi-Function for time discrete state space model). Würde eigentlich auch gerne die zu erwartende Berechnungszeit zur Laufzeit updaten
 - Funktioniert `mpc_cycle_func` auch mit SX anstatt MX?
 
-- see `pure_pursuit_iic.hpp` use `LifecyclePublisher` instead of regular `Publisher`? If so, why? wtf?
-```cpp
-# pure_pursuit_iic.hpp
-  nav_msgs::msg::Path global_plan_;
-  std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<nav_msgs::msg::Path>> global_pub_;
-  std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<nav_msgs::msg::Path>> relevant_poses_of_global_plan_pub_;
-  std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<std_msgs::msg::Float64>> computation_time_pub_;
-
-  rclcpp::Client<nav2_iic_interfaces::srv::MpcCalculation>::SharedPtr mpcCalculationClient;
-  rclcpp::Service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>::SharedPtr give_waypoints_to_mpc_srv;
-  rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr local_path_pub;
-
-```
 
 - in `create_mpc_problem.py` die neue Variante von initial guess ausprobieren (steht auskommentiert schon da). Performance vergleichen!
-- `pure_pursuit_iic.cpp` take the indices from `chosen_indices.push_back(index_closest);` find the poses with indices and publish them for debugging
 
 - save in python and load in c++ skippen und Ausgabe von Python direkt in C++ laden?
-- different kinematics (Ackermann?) 
 - bzgl. Zeile `bool navigating_through_waypoints = this->waypoints.poses.size() > 0;`: Wenn ich NavigateToPose mache und davor NavigateThroughPoses gemacht hab, könnten in `this->waypoints` immernoch die alten waypoints stehen oder werden die überschrieben? Testen!
 
 
