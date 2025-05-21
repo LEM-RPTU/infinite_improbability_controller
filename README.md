@@ -363,7 +363,6 @@ nächsten TODOs von mir:
 - in iic::increase_weigths_k_at_waypoints() iteriere ich in for loop bis einschließlich `i<=(length_prediction_horizon+1)`, aber die Indizes sollten doch nur [0, ... N] gehen (N+1 Einträge). Würde erwarten, dass das Programm abstürzt bei so einem Fehler. Prüfen ob es stimmt oder korrigieren!
 - at beginning call python script, that checks whether all kinematics are ok (e.g. whether all indexis are given from 0 to (dimension - 1))
 - increase time dependend weight not only at waypoints, but also at the point, where the goal should be reached (see 'goal_pose_should_be_reached_at_given_step' in ReferencesToMPC). But not just all by constant factor. If there are multiple time steps where the goal should be reached, split up the increased weight over them somehow.
-- velocity smoother should consider all entries of Twist (more general for all kinematics)
 - velocity smoother should be a lifecycle node with the same topics and name as the standard one
 
 Hi, paar Gedanken bzgl. MPC-Problem:
