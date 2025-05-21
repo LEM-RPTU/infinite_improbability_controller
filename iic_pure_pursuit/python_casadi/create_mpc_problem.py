@@ -154,7 +154,7 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
             all_obstacles = all_obstacles + obst
         g = casadi.vertcat(g, all_obstacles - slag_variable_static_obstacles)
         obstacle_function_threshold = 0.25
-        glb.append(-1e6)  # try float("-inf") instead of -1e6
+        glb.append(float("-inf"))
         gub.append(obstacle_function_threshold)
         # TODO: consider setting an upper limit on slag_variable_static_obstacles. E.g. slag_variable_static_obstacles < 0.65 to ensure, that we always have all_obstacles < 0.25+0.65. If otherwise the upper bound is raised to 1.0, the constraint is completly ignored.
     cost += w_slag_static_obstacles * N * slag_variable_static_obstacles**2
