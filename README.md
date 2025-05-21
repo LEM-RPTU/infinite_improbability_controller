@@ -315,6 +315,42 @@ You can extend the MPC formulation by writing a mpc_component, by creating a new
 
 
 ## Understanding the initialisation process
+The initialization of the controller plugin happens inside the method `PurePursuitIIC::configure` inside `iic_pure_pursuit/src/pure_pursuit_iic.cpp` and is a bit complex. Some processes include calling python scripts, that export files that are again loaded in C++. Many processes depend on the outcome of previous processes. These dependencies dictate the order of executing the individual steps and are depicted in the following diagram. The steps of the initialisation are the nodes and the arrows are the dependencies
+
+```mermaid
+---
+config:
+  theme: redux
+  layout: dagre
+---
+flowchart TD
+    A(["Start"]) --> n1["Declaring and loading the values<br>of the general ROS parameters"]
+    n1 -- knowing the parameter<br>'kinematic_type' --> n2["calling python to export<br>KinematicInformation as json"]
+    n2 --> n3["loading KinematicInformation<br>from json file"]
+    n3 -- knowing which kinematic<br>specific parameters<br>exist --> n4["declaring and loading<br>kinematic specific<br>parameters as <br>ROS parameters"]
+    n3 -- knowing default<br>value of<br>'mpc_components_list' --> n5@{ label: "declare and load<br>ROS parameter<br>'mpc_components_list'" }
+    n4 -- knowing values of<br>kinematic specific<br>parameter --> n6["saving these kinematic<br>parameter as casadi::DM<br>inside the kinematicInfo"]
+    n5 -- knowing which<br>mpc_components<br>will be used --> n7["call python to export file<br>with info about component<br>specific parameters"]
+    n7 --> n8["loading this file and<br>declaring and loading<br>corresponding ROS parameter"]
+    n6 -- knowing kinematic_type<br>and kinematic specific<br>parameters (which exist<br>and their values) --> n9["call python to<br>export casadi::Function<br>that calls the solver,<br>seperates the result,<br>determines cmd_vel, ..."]
+    n8 -- knowing<br>mpc_components_list<br>and component specific<br>parameters (which exist<br>and their values) --> n9
+    n1 -- "<span style=padding-left:>knowing the parameter<br>'kinematic_type'</span>" --> n10["call python to export<br>time discrete model<br>of kinematics"]
+    n10 --> n11["loading kinematic<br>model as<br>casadi::Function"]
+    n9 --> n12["load this<br>casadi::Function"]
+    n1@{ shape: rect}
+    n2@{ shape: rect}
+    n3@{ shape: rect}
+    n4@{ shape: rect}
+    n5@{ shape: rect}
+    n6@{ shape: rect}
+    n7@{ shape: rect}
+    n8@{ shape: rect}
+    n9@{ shape: rect}
+    n10@{ shape: rect}
+    n11@{ shape: rect}
+    n12@{ shape: rect}
+```
+(Diagram made with [https://www.mermaidchart.com/play](https://www.mermaidchart.com/play). Install [a VScode mermaid extension](https://marketplace.visualstudio.com/items?itemName=bierner.markdown-mermaid) to view it.)
 
 ## Related paper
 - constraints for static obstacle avoidance: [Trajectory Planning with Model Predictive Control for Obstacle Avoidance Considering Prediction Uncertainty](https://arxiv.org/abs/2504.19193)
