@@ -64,141 +64,141 @@ Source for CasADi installation: [here](https://github.com/zehuilu/Tutorial-on-Ca
 
 ### Using our controller
 - Select our controller plugin in your configuration yaml file:
-```yaml
-controller_server:
-  ros__parameters:
-    use_sim_time: True
-    controller_frequency: 2.0
-    min_x_velocity_threshold: 0.001
-    min_y_velocity_threshold: 0.5
-    min_theta_velocity_threshold: 0.001
-    progress_checker_plugin: "progress_checker"
-    goal_checker_plugin: ["goal_checker"]
-    current_goal_checker: ["goal_checker"]
-    controller_plugins: ["FollowPath"]
+  ```yaml
+  controller_server:
+    ros__parameters:
+      use_sim_time: True
+      controller_frequency: 2.0
+      min_x_velocity_threshold: 0.001
+      min_y_velocity_threshold: 0.5
+      min_theta_velocity_threshold: 0.001
+      progress_checker_plugin: "progress_checker"
+      goal_checker_plugin: ["goal_checker"]
+      current_goal_checker: ["goal_checker"]
+      controller_plugins: ["FollowPath"]
 
-    # Progress checker parameters
-    progress_checker:
-      plugin: "nav2_controller::SimpleProgressChecker"
-      required_movement_radius: 0.5
-      movement_time_allowance: 10.0
-    # Goal checker parameters
-    goal_checker:
-      plugin: "nav2_controller::SimpleGoalChecker"
-      xy_goal_tolerance: 0.25 #0.25
-      yaw_goal_tolerance: 0.2
-      stateful: True
-    # MpcDynObstaclesController parameters
-    FollowPath:
-      plugin: "nav2_iic::PurePursuitIIC" # "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
-      length_prediction_horizon: 15
-      use_rk4: True
-      use_max_cpu_time: True
-      compensate_computation_time: True
-      expected_computation_time: 70.0e-3
-      state_const_tolerance: 1.0e-9
-      desired_velocity: 0.5
-      w_slag_static_obstacles: 1.0e+6
-      w_k_at_waypoints: 300.0 # for the time points, at which the reference path is closest to one of the waypoints, w_pos is increased by this factor resulting in the MPC prioritizing driving through the waypoints
-      max_number_obstacles: 3
-      max_number_verteces_per_obstacles: 8
-      sigmoid_scaling_const: 7.0
+      # Progress checker parameters
+      progress_checker:
+        plugin: "nav2_controller::SimpleProgressChecker"
+        required_movement_radius: 0.5
+        movement_time_allowance: 10.0
+      # Goal checker parameters
+      goal_checker:
+        plugin: "nav2_controller::SimpleGoalChecker"
+        xy_goal_tolerance: 0.25 #0.25
+        yaw_goal_tolerance: 0.2
+        stateful: True
+      # MpcDynObstaclesController parameters
+      FollowPath:
+        plugin: "nav2_iic::PurePursuitIIC" # "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
+        length_prediction_horizon: 15
+        use_rk4: True
+        use_max_cpu_time: True
+        compensate_computation_time: True
+        expected_computation_time: 70.0e-3
+        state_const_tolerance: 1.0e-9
+        desired_velocity: 0.5
+        w_slag_static_obstacles: 1.0e+6
+        w_k_at_waypoints: 300.0 # for the time points, at which the reference path is closest to one of the waypoints, w_pos is increased by this factor resulting in the MPC prioritizing driving through the waypoints
+        max_number_obstacles: 3
+        max_number_verteces_per_obstacles: 8
+        sigmoid_scaling_const: 7.0
 
-      # for differential drive:
-      kinematic_type: "differential"
-      kinematic_params:
-        max_angular_acceleration: 0.2 #0.1
-        max_angular_velocity: 0.3
-        max_linear_acceleration: 0.7
-        max_linear_velocity: 0.7
-      # mpc_components_list: ["lqr_for_differential", "cost_on_small_turning_radius"]
-      mpc_components_list: ["lqr_for_differential"]
-      mpc_components_params:
-        lqr_for_differential:
-          w_pos: 100.0
-          w_heading: 10.0
-          w_lin_vel: 10.0
-          w_lin_acc: 10000.0
-          w_ang_acc: 500.0
-        # cost_on_small_turning_radius:
-        #   w_radius: 500.0
+        # for differential drive:
+        kinematic_type: "differential"
+        kinematic_params:
+          max_angular_acceleration: 0.2 #0.1
+          max_angular_velocity: 0.3
+          max_linear_acceleration: 0.7
+          max_linear_velocity: 0.7
+        # mpc_components_list: ["lqr_for_differential", "cost_on_small_turning_radius"]
+        mpc_components_list: ["lqr_for_differential"]
+        mpc_components_params:
+          lqr_for_differential:
+            w_pos: 100.0
+            w_heading: 10.0
+            w_lin_vel: 10.0
+            w_lin_acc: 10000.0
+            w_ang_acc: 500.0
+          # cost_on_small_turning_radius:
+          #   w_radius: 500.0
 
-      # # for ackermann:
-      # kinematic_type: "ackermann"
-      # kinematic_params:
-      #   axis_distance: 0.3
-      #   max_angular_velocity: 0.3
-      #   max_linear_acceleration: 0.7
-      #   max_linear_velocity: 0.7
-      #   max_steering_angle: 0.5233333333333334
-      # # mpc_components_list: ["lqr_for_ackermann", "cost_on_small_turning_radius"]
-      # mpc_components_list: ["lqr_for_ackermann"]
-      # mpc_components_params:
-      #   lqr_for_ackermann:
-      #     w_pos: 100.0
-      #     w_heading: 10.0
-      #     w_lin_vel: 10.0
-      #     w_lin_acc: 10000.0
-      #   # cost_on_small_turning_radius:
-      #   #   w_radius: 500.0
-```
-Be aware, that there will exist defferent params under `kinematic_params`, if you set `kinematic_type` differently. Same for the entries within `mpc_components_params` if you add or remove components from `mpc_components_list`. Use `ros2 params dump /controller_server` (with the corresponding namespace of the code) during runtime or look into the corresponding files in `iic_pure_pursuit/python_casadi/kinematics` and `iic_pure_pursuit/python_casadi/mpc_components` to see the parameters. Furthermore, the default value of `mpc_components_list` depends on the chosen `kinematic_type`.
+        # # for ackermann:
+        # kinematic_type: "ackermann"
+        # kinematic_params:
+        #   axis_distance: 0.3
+        #   max_angular_velocity: 0.3
+        #   max_linear_acceleration: 0.7
+        #   max_linear_velocity: 0.7
+        #   max_steering_angle: 0.5233333333333334
+        # # mpc_components_list: ["lqr_for_ackermann", "cost_on_small_turning_radius"]
+        # mpc_components_list: ["lqr_for_ackermann"]
+        # mpc_components_params:
+        #   lqr_for_ackermann:
+        #     w_pos: 100.0
+        #     w_heading: 10.0
+        #     w_lin_vel: 10.0
+        #     w_lin_acc: 10000.0
+        #   # cost_on_small_turning_radius:
+        #   #   w_radius: 500.0
+  ```
+  Be aware, that there will exist defferent params under `kinematic_params`, if you set `kinematic_type` differently. Same for the entries within `mpc_components_params` if you add or remove components from `mpc_components_list`. Use `ros2 params dump /controller_server` (with the corresponding namespace of the code) during runtime or look into the corresponding files in `iic_pure_pursuit/python_casadi/kinematics` and `iic_pure_pursuit/python_casadi/mpc_components` to see the parameters. Furthermore, the default value of `mpc_components_list` depends on the chosen `kinematic_type`.
 
-- Select the corresponding BT xml files. You can of course hardcode the absolute file path into the parameters in the yaml, but we would recommend adapting the launch file as follows:
-```python
-nav2_iic_plugin_share = get_package_share_directory('nav2_iic_plugin')  
-bt_xml_though_poses_w_publishing_waypoints = os.path.join(nav2_iic_plugin_share, 'behavior_trees', 'navigate_through_poses_w_replanning_and_recovery.xml')
-bt_xml_to_pose_w_publishing_waypoints = os.path.join(nav2_iic_plugin_share, 'behavior_trees', 'navigate_to_pose_w_replanning_and_recovery.xml')
+  - Select the corresponding BT xml files. You can of course hardcode the absolute file path into the parameters in the yaml, but we would recommend adapting the launch file as follows:
+  ```python
+  nav2_iic_plugin_share = get_package_share_directory('nav2_iic_plugin')  
+  bt_xml_though_poses_w_publishing_waypoints = os.path.join(nav2_iic_plugin_share, 'behavior_trees', 'navigate_through_poses_w_replanning_and_recovery.xml')
+  bt_xml_to_pose_w_publishing_waypoints = os.path.join(nav2_iic_plugin_share, 'behavior_trees', 'navigate_to_pose_w_replanning_and_recovery.xml')
 
-nav2_config_file = ReplaceString(
-    source_file=params_file,
-    replacements={'<robot_namespace>': ('/', current_namespace),
-                    'default_nav_through_poses_bt_xml:': 'default_nav_through_poses_bt_xml: "'+bt_xml_though_poses_w_publishing_waypoints+'"',
-                    'default_nav_to_pose_bt_xml:': 'default_nav_to_pose_bt_xml: "'+bt_xml_to_pose_w_publishing_waypoints+'"'},
-)
+  nav2_config_file = ReplaceString(
+      source_file=params_file,
+      replacements={'<robot_namespace>': ('/', current_namespace),
+                      'default_nav_through_poses_bt_xml:': 'default_nav_through_poses_bt_xml: "'+bt_xml_though_poses_w_publishing_waypoints+'"',
+                      'default_nav_to_pose_bt_xml:': 'default_nav_to_pose_bt_xml: "'+bt_xml_to_pose_w_publishing_waypoints+'"'},
+  )
 
-param_substitutions = {
-    'use_sim_time': use_sim_time}
+  param_substitutions = {
+      'use_sim_time': use_sim_time}
 
-configured_params = ParameterFile(
-    RewrittenYaml(
-        source_file=nav2_config_file,
-        root_key=current_namespace,
-        param_rewrites=param_substitutions,
-        convert_types=True),
-    allow_substs=True)
-```
-For this to work, you yaml need the entries
-```yaml
-bt_navigator:
-  ros__parameters:
-    default_nav_through_poses_bt_xml:
-    default_nav_to_pose_bt_xml:
-```
-so that they can be overwritten by `ReplaceString()`. `params_file` is the file path to your original yaml (or a corresponding `LaunchConfiguration`) and `configured_params` is what you give to all the nodes using `parameters=[configured_params],`.
+  configured_params = ParameterFile(
+      RewrittenYaml(
+          source_file=nav2_config_file,
+          root_key=current_namespace,
+          param_rewrites=param_substitutions,
+          convert_types=True),
+      allow_substs=True)
+  ```
+  For this to work, your yaml needs the entries
+  ```yaml
+  bt_navigator:
+    ros__parameters:
+      default_nav_through_poses_bt_xml:
+      default_nav_to_pose_bt_xml:
+  ```
+  so that they can be overwritten by `ReplaceString()`. `params_file` is the file path to your original yaml (or a corresponding `LaunchConfiguration`) and `configured_params` is what you give to all the nodes using `parameters=[configured_params],`.
 
 
 - Use our own velocity smoother instead of the default one: Comment out the default `velocity_smoother_node` in your launch file and replace it with
-```python
-velocity_smoother_node = Node(
-    package='nav2_iic_velocity_smoother',
-    executable='velocity_smoother_integrator',
-    output='screen',
-    namespace=current_namespace,
-    parameters = [configured_params,
-                    {'params_file': params_file}],
-    arguments=['--ros-args', '--log-level', log_level],
-    remappings=[
-        ('/tf', 'tf'),
-        ('/tf_static', 'tf_static')
-        ]
-)
-```
-The default velocity smoother is a lifecycle node. Our own velocity smoother is (until now) only a simple Python node. Because of that, you have to comment out the entry `'velocity_smoother'` in the list `node_names` (a ROS parameter of `lifecycle_manager_node`, that is typically set in the launch file.)
+  ```python
+  velocity_smoother_node = Node(
+      package='nav2_iic_velocity_smoother',
+      executable='velocity_smoother_integrator',
+      output='screen',
+      namespace=current_namespace,
+      parameters = [configured_params,
+                      {'params_file': params_file}],
+      arguments=['--ros-args', '--log-level', log_level],
+      remappings=[
+          ('/tf', 'tf'),
+          ('/tf_static', 'tf_static')
+          ]
+  )
+  ```
+  The default velocity smoother is a lifecycle node. Our own velocity smoother is (until now) only a simple Python node. Because of that, you have to comment out the entry `'velocity_smoother'` in the list `node_names` (a ROS parameter of `lifecycle_manager_node`, that is typically set in the launch file.)
 
-In the longterm, it hopefully gets replaced by a lifecycle node with the same interface (topic names, executable name, etc.) like the standard velocity smoother, so that you only have to replace `package='nav2_velocity_smoother'` by `package='nav2_iic_velocity_smoother'`.
+  In the longterm, it hopefully gets replaced by a lifecycle node with the same interface (topic names, executable name, etc.) like the standard velocity smoother, so that you only have to replace `package='nav2_velocity_smoother'` by `package='nav2_iic_velocity_smoother'`.
 
-Currently our velocity smoother gets the path to the yaml configuration file as a parameter and reads there the parameter `controller_frequency` of the node `controller_server`. In the long term, it should periodically request the controller frequency using a service call (using multithreaded executor and separate callback groups and mutex on the stored controller_frequency) or measure the duration between receiving messages internally.
+  Currently our velocity smoother gets the path to the yaml configuration file as a parameter and reads there the parameter `controller_frequency` of the node `controller_server`. In the long term, it should periodically request the controller frequency using a service call (using multithreaded executor and separate callback groups and mutex on the stored controller_frequency) or measure the duration between receiving messages internally.
 
 
 
@@ -364,6 +364,7 @@ nächsten TODOs von mir:
 - at beginning call python script, that checks whether all kinematics are ok (e.g. whether all indexis are given from 0 to (dimension - 1))
 - increase time dependend weight not only at waypoints, but also at the point, where the goal should be reached (see 'goal_pose_should_be_reached_at_given_step' in ReferencesToMPC). But not just all by constant factor. If there are multiple time steps where the goal should be reached, split up the increased weight over them somehow.
 - velocity smoother should be a lifecycle node with the same topics and name as the standard one
+- Currently our velocity smoother gets the path to the yaml configuration file as a parameter and reads there the parameter `controller_frequency` of the node `controller_server`. In the long term, it should periodically request the controller frequency using a service call (using multithreaded executor and separate callback groups and mutex on the stored controller_frequency) or measure the duration between receiving messages internally.
 
 Hi, paar Gedanken bzgl. MPC-Problem:
 - Wir machen ja das Einstellen der ganzen Parameter zur Laufzeit wieder rückgängig. Ich glaub auf Dauer würde ich gerne die Maximal- und Soll-Geschwindigkeit als casadi-Parameter lassen. Grund: ein controller-plugin soll auch die Function setSpeedLimit() haben (siehe [hier](https://github.com/ros-navigation/navigation2/blob/main/nav2_core/include/nav2_core/controller.hpp)).
