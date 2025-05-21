@@ -5,7 +5,7 @@ Nav2 controller plugin based on MPC supporting static and dynamic obstacles, whi
 ## Table of Contents
 1. [About this repository](#about-this-repository)
 1. [Building and Running](#building-and-running)
-1. [Overview of the file structure](#overview-of-the-file-structure)
+1. [Overview of the file structure, packages and classes](#overview-of-the-file-structure-packages-and-classes)
 1. [Defining your own kinematic](#defining-your-own-kinematic)
 1. [Customizing the MPC problem definition](#customizing-the-mpc-problem-definition)
 1. [Understanding the initialisation process](#understanding-the-initialisation-process)
@@ -202,7 +202,7 @@ Source for CasADi installation: [here](https://github.com/zehuilu/Tutorial-on-Ca
 
 
 
-## Overview of the file structure
+## Overview of the file structure, packages and classes
 
 The current repository looks like
 ```bash
@@ -295,6 +295,14 @@ What's important about the file structure:
 - `nav2_iic_interfaces`: package that defines the interface (service type) that we use to send the waypoints from the BT node to the controller plugin
 - `nav2_iic_plugin`: package that includes the BT node to send the waypoints to the controller plugin
 - `nav2_iic_velocity_smoother`: package, that includes our own velocity smoother (that can be easily modeled in the MPC formulation in contrast to the default velocity smoother)
+
+Important classes:
+- `PurePursuitIIC`: actual controller plugin (inherits from *nav2_core::Controller*)
+- `ReferencesToMPC`: calculates all the references, that are given to the MPC solver
+- `PolygonObstacles`: includes the *costmap_converter*, does the pre-processing of the polygons and generates the matrices that the MPC solver needs
+- `KinematicInformation`: holds informations about the kinematic model, the time discrete state space model itself and the kinematic parameters. It includes methods to call python scripts for exporting these informations and methods for loading them from the exported files.
+- `ParameterHandler`: holds parameters and includes methods for declaring them and getting their values
+- `MPCproblem`: hold the solver and some variables, that are needed for the next cycle. It calls python for exporting the solver and loads the exported file. It simplifies calling the solver.
 
 
 ## Defining your own kinematic
