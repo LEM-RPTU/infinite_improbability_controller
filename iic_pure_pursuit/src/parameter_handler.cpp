@@ -21,7 +21,7 @@ void ParameterHandler::declare_parameters(){
   nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".expected_computation_time", rclcpp::ParameterValue(50e-3));
   nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".state_const_tolerance", rclcpp::ParameterValue(1.0e-9));
   nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".desired_velocity", rclcpp::ParameterValue(0.5));
-  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".w_slag_static_obstacles", rclcpp::ParameterValue(1.0e6));
+  nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".w_slag_static_obstacles", rclcpp::ParameterValue(1.0e3));
   nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".w_k_at_waypoints", rclcpp::ParameterValue(300.0));
   nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".max_number_obstacles", rclcpp::ParameterValue(4));
   nav2_util::declare_parameter_if_not_declared(node_shared_ptr, this->plugin_name + ".max_number_verteces_per_obstacles", rclcpp::ParameterValue(8));
