@@ -1,4 +1,0 @@
-nav_msgs/Path reference_path
-geometry_msgs/Pose current_pose
----
-geometry_msgs/TwistStamped cmd_vel

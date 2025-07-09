@@ -28,7 +28,6 @@
 #include "std_msgs/msg/float64.hpp"
 #include "nav2_iic_interfaces/srv/give_waypoints_to_mpc.hpp"
 #include "nav_msgs/msg/path.hpp"
-#include "nav2_iic_interfaces/srv/mpc_calculation.hpp"
 #include "visualization_msgs/msg/marker.hpp"
 // Controller Specifics
 #include "nav2_core/controller.hpp"
@@ -37,8 +36,11 @@
 // Costmap Converter
 #include "costmap_converter/costmap_to_polygons.h"
 // local headers
-#include "mpc_problem.hpp"
-#include "infinite_improbability_controller.hpp"
+#include "iic_pure_pursuit/infinite_improbability_controller.hpp"
+#include "iic_pure_pursuit/mpc_problem.hpp"
+#include "iic_pure_pursuit/kinematic_info.hpp"
+#include "iic_pure_pursuit/references_to_mpc.hpp"
+#include "iic_pure_pursuit/polygon_obstacles.hpp"
 #include "iic_pure_pursuit/parameter_handler.hpp"
 
 namespace nav2_iic{
@@ -58,8 +60,6 @@ public:
 
 protected:
 
-  nav_msgs::msg::Path get_reference_poses_from_global_plan(const geometry_msgs::msg::PoseStamped &pose_in_map, std::vector<bool> &goal_pose_should_be_reached_at_given_step) const;
-
   rclcpp_lifecycle::LifecycleNode::WeakPtr node;
   std::shared_ptr<tf2_ros::Buffer> tf;
   std::string plugin_name;
@@ -71,43 +71,39 @@ protected:
 
   nav_msgs::msg::Path global_plan;
   nav_msgs::msg::Path global_plan_in_planning_frame;
-
-  std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<nav_msgs::msg::Path>> relevant_poses_of_global_plan_pub_;
-  std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<std_msgs::msg::Float64>> computation_time_pub_;
-
-  rclcpp::Service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>::SharedPtr give_waypoints_to_mpc_srv;
-  rclcpp::Publisher<nav_msgs::msg::Path>::SharedPtr local_path_pub;
-
-  casadi::DM states_initial_guess;
-  casadi::DM control_inputs_initial_guess;
   nav_msgs::msg::Path waypoints;
   nav_msgs::msg::Path waypoints_in_planning_frame;
-  rclcpp::Time time_at_end_of_last_cycle;
-  casadi::DM state_at_end_of_last_cycle;
-  casadi::DM input_since_last_cycle;
-
-  iic_pure_pursuit::ParameterHandler params;
-  mpc_problem::KinematicInformation kinematic_info;
-  casadi::Function mpcSolver_;
-  casadi::Function kinematicModel_;
-
-  // for costmap converter
-  rclcpp::Node::SharedPtr intra_proc_node;
-  nav2_costmap_2d::Costmap2D* costmap_;
   std::string frame_id_;
-  std::shared_ptr<costmap_converter::CostmapToPolygonsDBSMCCH> costmap_converter_;
-  rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr marker_pub_;
-  rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr marker_pub_expanded_obstacles;
-  visualization_msgs::msg::Marker obstacleArrayMsg_to_Marker(const std::string &frame_id, const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles);
-  costmap_converter_msgs::msg::ObstacleArrayMsg getExpandedObstacles(const costmap_converter_msgs::msg::ObstacleArrayMsg &original_obstacles, double distance_to_shift_edges);
-  void expressAllObstaclesAsPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, double minimum_distance_between_vertices) const;
-  void removeSmallAnglesInPolygons(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, double minimum_distance_between_vertices, double min_angle) const;
-  void sort_obstacles_by_distance(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, const geometry_msgs::msg::PoseStamped pose_in_map) const;
-  double shortest_distance(const costmap_converter_msgs::msg::ObstacleMsg &obstacle, const geometry_msgs::msg::PoseStamped &pose_in_map) const;
-  casadi::DM get_obstacles_inequality_matrix(const costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles, casadi::DM &obstacles_are_on, casadi::DM &edges_are_on) const;
-  void norm_obstacles_inequality_matrix(casadi::DM &obstacles_inequality_matrix, const casadi::DM &edges_are_on) const;
-  geometry_msgs::msg::Point32 index_point_vector_with_wrap_around(const std::vector<geometry_msgs::msg::Point32> &point_vec, int index) const;
-  void add_test_polygon(costmap_converter_msgs::msg::ObstacleArrayMsg &obstacles) const;
+
+  rclcpp::Service<nav2_iic_interfaces::srv::GiveWaypointsToMpc>::SharedPtr give_waypoints_to_mpc_srv;
+  std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<nav_msgs::msg::Path>> relevant_poses_of_global_plan_pub_;
+  std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<std_msgs::msg::Float64>> computation_time_pub_;
+  std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<nav_msgs::msg::Path>> local_path_pub;
+  std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<visualization_msgs::msg::Marker>> unprocessed_obstacles_pub;
+  std::shared_ptr<rclcpp_lifecycle::LifecyclePublisher<visualization_msgs::msg::Marker>> expanded_obstacles_pub;
+
+  iic::ReferencesToMPC references {0.0, 0.0, 0};
+  std::shared_ptr<iic::PolygonObstacles> polygon_obstacles;
+  iic::MPCproblem mpc_problem;
+  iic_pure_pursuit::ParameterHandler params;
+  iic::KinematicInformation kinematic_info;
+
+  struct{
+    std::chrono::steady_clock::time_point start_time;
+    std::chrono::steady_clock::time_point end_time;
+    std_msgs::msg::Float64 duration_msg;
+    void start(){
+      this->start_time = std::chrono::steady_clock::now();
+    };
+    void stop(){
+      this->end_time = std::chrono::steady_clock::now();
+      auto computation_time_in_micro_sec = std::chrono::duration_cast<std::chrono::microseconds>(this->end_time - this->start_time).count();
+      duration_msg.data = int(computation_time_in_micro_sec) * 1e-6;
+    };
+  } computation_time_measurement;
+  
+  casadi::DM get_initial_state_and_adapt_pose(geometry_msgs::msg::PoseStamped & pose_in_planning_frame);
+
 };
 
 }  // namespace nav2_iic

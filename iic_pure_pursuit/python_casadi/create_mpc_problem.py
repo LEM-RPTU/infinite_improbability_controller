@@ -5,8 +5,11 @@ import json
 from dataclasses import asdict
 import os
 import argparse
-from kinematics import differential
+import importlib
 import casadi_utility
+import kinematics.kinematic
+from kinematics.kinematic import KinematicInformation
+from mpc_components.mpc_components_utility import get_mpc_components_module
 
 
 # attention: indexing of SX like in numpy (not like in casadi with matlab) [firstEntry : (lastEntry+1)]
@@ -14,10 +17,8 @@ import casadi_utility
 # see https://web.casadi.org/docs/#list-of-operations and https://web.casadi.org/docs/#arithmetic-operations
 
 
-def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_prediction_horizon, state_const_tolerance, max_linear_velocity,
-                       max_angular_velocity, max_linear_acceleration, max_angular_acceleration, w_pos, w_heading, w_lin_vel, w_lin_acc, w_ang_acc, 
-                       w_radius, w_avoid_getting_stuck, w_slag_static_obstacles, mpc_file_name, kinematic_file_name,
-                       max_number_obstacles:int, max_number_verteces_per_obstacles:int, sigmoid_scaling_const):
+def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_prediction_horizon, state_const_tolerance, w_slag_static_obstacles,
+                       max_number_obstacles:int, max_number_verteces_per_obstacles:int, sigmoid_scaling_const, kinematic_type:str):
 
     # -------------System related-------------
     # x_{k+i+1} = f(x_{k+i}, u_{k+i}, p) 
@@ -25,8 +26,12 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     # inputs u_k \in R^m, m = input_dimension
     # parameters p \in R^l, l = parameter_dimension
     # 
-    discrete_ssm, kinematic_information = differential.differential_drive_model(use_rk4)
-    kinematic_information.sample_time = mpc_cycle_time
+    chosen_kinematic_module = importlib.import_module(f"kinematics.{kinematic_type}") # for this to work, the filename of the python script, defining the kinematic, always has to match the ROS parameter kinematic_type
+    discrete_ssm:casadi.Function = chosen_kinematic_module.get_time_discrete_model(use_rk4)
+    kinematic_information:KinematicInformation = chosen_kinematic_module.get_kinematic_information()
+    kinematic_params_as_dm, kinematic_params_as_dict = get_kinetic_params(kinematic_information)
+
+
     state_dimension = kinematic_information.state_dimension
     input_dimension = kinematic_information.input_dimension
     parameter_dimension = kinematic_information.parameter_dimension
@@ -38,19 +43,12 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     positions_x        = states[kinematic_information.state_index["x"],:]
     positions_y        = states[kinematic_information.state_index["y"],:]
     heading_angles     = states[kinematic_information.state_index["heading_angle"],:]
-    linear_velocities  = states[kinematic_information.state_index["linear_velocity"],:]
-    angular_velocities = states[kinematic_information.state_index["angular_velocity"],:]
     positions = casadi.vertcat(positions_x, positions_y)
     initial_state = states[:, 0]
     states_except_initial = states[:, 1:]
     #
     # Inputs (for k+0 ... k+N-1):
     control_inputs = casadi.SX.sym("control_inputs", input_dimension, N)
-    linear_accelerations  = control_inputs[kinematic_information.input_index["linear_acceleration"],:]
-    angular_accelerations = control_inputs[kinematic_information.input_index["angular_acceleration"],:]
-    #
-    # System Parameters:
-    system_parameters = casadi.SX.sym('system_parameters', parameter_dimension)
 
     # -------------Reference related-------------
     # 
@@ -97,43 +95,45 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
         casadi_utility.reshape_to_n_columns(edges_are_on, 1),
         casadi_utility.reshape_to_n_columns(reference_heading_angles, 1))
 
+    inputs_for_creating_mpc_components = {
+      "states": states,
+      "control_inputs": control_inputs,
+      "reference_points": reference_points,
+      "reference_velocities": reference_velocities,
+      "reference_heading_angles": reference_heading_angles,
+      "weight_k": weight_k,
+    }
 
     # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
-    # -------------Constraints-------------
+    cost = casadi.SX.zeros(1)
     g = casadi.SX.sym('unnused_name', 0, 1)
     glb = []
     gub = []
-    #
+
+    # ------------------ Constraints regarding kinematic ------------------
     # equality (kinematic) constraints softened to inequality constraints with state_const_tolerance tolerance
     sample_time = mpc_cycle_time
     for k in range(N): # k = 0 ... N-1
-        g = casadi.vertcat(g, states[:,(k+1)] - discrete_ssm(states[:,k], control_inputs[:,k], sample_time, system_parameters))
+        g = casadi.vertcat(g, states[:,(k+1)] - discrete_ssm(states[:,k], control_inputs[:,k], sample_time, kinematic_params_as_dm))
         for n in range(state_dimension):
             glb.append(-state_const_tolerance)
             gub.append(state_const_tolerance)
-    #
-    # Inequality constraints
-    #
-    # velocities
-    for k in range(1, N+1): # k = 1 ... N
-        g = casadi.vertcat(g, linear_velocities[k])
-        glb.append(-max_linear_velocity)
-        gub.append(max_linear_velocity)
-        g = casadi.vertcat(g, angular_velocities[k])
-        glb.append(-max_angular_velocity)
-        gub.append(max_angular_velocity)
-    #
-    # accelerations
-    for k in range(N): # k = 0 ... N-1
-        g = casadi.vertcat(g, linear_accelerations[k])
-        glb.append(-max_linear_acceleration)
-        gub.append(max_linear_acceleration)
-        g = casadi.vertcat(g, angular_accelerations[k])
-        glb.append(-max_angular_acceleration)
-        gub.append(max_angular_acceleration)
+  
+    # kinematic specific constraints
+    constraints = dict()
+    constraints['g'] = g
+    constraints['glb'] = glb
+    constraints['gub'] = gub
+    chosen_kinematic_module.add_kinematic_specific_constraints(kinematic_params_as_dict, N, states, control_inputs, constraints)
+    g = constraints['g']
+    glb = constraints['glb']
+    gub = constraints['gub']
+
+
+    # ------------ Obstacle (soft) constraints -------------------------
     # 
-    # polygons
+    # polygon obstacles
     def sigmoid(x):
         return 1/(1+casadi.exp(-x))
         # return 0.5 * x / (1+casadi.fabs(x)) + 0.5 # alternative sigmoid function
@@ -154,63 +154,9 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
             all_obstacles = all_obstacles + obst
         g = casadi.vertcat(g, all_obstacles - slag_variable_static_obstacles)
         obstacle_function_threshold = 0.25
-        glb.append(-1e6)
+        glb.append(float("-inf"))
         gub.append(obstacle_function_threshold)
         # TODO: consider setting an upper limit on slag_variable_static_obstacles. E.g. slag_variable_static_obstacles < 0.65 to ensure, that we always have all_obstacles < 0.25+0.65. If otherwise the upper bound is raised to 1.0, the constraint is completly ignored.
-
-
-
-    # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
-
-
-    # Objective function
-    cost = casadi.SX.zeros(1)
-    # 
-    # Least Square Regulator ("standard" quadratic MPC formulation)
-    # (x-x_ref)^T Q (x-x_ref) + u^T R u
-    ref_states = casadi.vertcat(reference_points, reference_heading_angles, reference_velocities, casadi.SX.zeros(1, N+1))
-    normed_states = casadi.vertcat(positions, heading_angles, linear_velocities, angular_velocities) # the actual state space model depends on the kinematic, but the MPC should behave similar for all robots
-    normed_inputs = casadi.vertcat(linear_accelerations, angular_accelerations)
-    def Q(k):
-        q = casadi.diag(casadi.SX([w_pos, w_pos, w_heading, w_lin_vel, 0]))
-        q[0,0] *= weight_k[k]
-        q[1,1] *= weight_k[k]
-        return q
-    R = casadi.diag(casadi.SX([w_lin_acc, w_ang_acc]))
-    S = Q(N)
-    cost += control_inputs[:,0].T @ R @ control_inputs[:,0] 
-    # states[:,0] is a const -> no reason to include in optimization
-    for k in range(1, N): # k = 1 ... N-1
-        state_error_k = normed_states[:,k]-ref_states[:,k]
-        heading_error_angle = state_error_k[2,0]
-        heading_error_quaternion_z = casadi.sin(heading_error_angle / 2.0)
-        state_error_k[2,0] = heading_error_quaternion_z # because the corresponding part of the cost funtion has to be periodic with 2pi
-        cost += (state_error_k.T @ Q(k) @ state_error_k +
-                normed_inputs[:,k].T @ R @ normed_inputs[:,k])
-    cost += (states[:,N]-ref_states[:,N]).T @ S @ (states[:,N]-ref_states[:,N])
-    # 
-    # Additional Costs
-    #
-    # 1. Punishment for small turning radius
-    # 1/radius = lin_vel / ang_vel
-    # hence introduce a panelty on 1/(radius+epsilon) 
-    # with epsilon > 0 to not devide by 0
-    for k in range(1, N+1):
-        cost += w_radius * (angular_velocities[k]**2) / (linear_velocities[k]**2 +1e-3)
-    # 
-    # 2. Avoid getting stuck, obstacles_inequality_matrix
-    # if the reference position for k=1 is to the side of the robot 
-    # at a 90° angle to heading angle. In that case, the robot would consider not moving 
-    # until k=1 to be the best option, since it can't drive sideways, resulting in being stationary.
-    # To avoid this, we introduce a panelty for the robot not facing the reference point at k=1
-    direction_vector_to_x_ref_k1 = reference_points[:,1] - positions[:,0]
-    direction_vector_abs = casadi.sqrt( direction_vector_to_x_ref_k1[0]**2 + direction_vector_to_x_ref_k1[1]**2)
-    direction_vector_normed = direction_vector_to_x_ref_k1 / direction_vector_abs
-    heading_vector_normed = casadi.vertcat(casadi.cos(heading_angles[0]), casadi.sin(heading_angles[0]))
-    cos_angle_between_vec = casadi.dot(direction_vector_normed, heading_vector_normed)
-    cost += w_avoid_getting_stuck * N * 1/(2.0*cos_angle_between_vec**2 + 0.1*casadi.fabs(angular_velocities[1]) + 1e-6)**2
-    #
-    # 3. soft constraint of static obstacle avoidance
     cost += w_slag_static_obstacles * N * slag_variable_static_obstacles**2
     # TODO: It would be better to calculate based on slag_variable_static_obstacles how much (by how many meter) the constraint is violated and punish that distance. Otherwise (with slag_variable_static_obstacles**2) there is only a small difference between a large and an even larger violation, since sigmoid(0.95) and sigmopid(0.99) correspond to way different violations.
     # Alternative to try later:
@@ -218,7 +164,24 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     #     return -casadi.log(1/x - 1)
     # violation_distance = inverse_sigmoid(obstacle_function_threshold + slag_variable_static_obstacles) / sigmoid_scaling_const
     # cost += w_slag_static_obstacles * N * violation_distance**2
-    
+
+
+    # ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+
+    # ---------- Custom components for extending MPC problem definition -----------------------------
+    mpc_components_module = get_mpc_components_module()
+    for component_module in mpc_components_module:
+      cost_and_constraints = dict()
+      cost_and_constraints['cost'] = cost
+      cost_and_constraints['g'] = g
+      cost_and_constraints['glb'] = glb
+      cost_and_constraints['gub'] = gub
+      component_module.appand_to_mpc_definition(kinematic_params_as_dict, N, inputs_for_creating_mpc_components, cost_and_constraints, kinematic_information)
+      cost = cost_and_constraints['cost']
+      g = cost_and_constraints['g']
+      glb = cost_and_constraints['glb']
+      gub = cost_and_constraints['gub']
 
 
 
@@ -292,21 +255,37 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
     next_control_inputs_ig = casadi.horzcat(opt_control_inputs[:, 1:], opt_control_inputs[:, -1])
     # next_control_inputs_ig = horzcat(opt_control_inputs[:, 1:], MX.zeros(2,1)) # shift result to get initial guess of next cycle
     # next_states_ig = horzcat(opt_states[:, 1:], discrete_ssm(opt_states[:, -1], MX.zeros(2,1)))
+
+    # calculate cmd_vel (return value of the controller plugin)
+    cmd_vel_as_dict = chosen_kinematic_module.get_cmd_vel_as_dict(kinematic_params_as_dict, N, opt_states, opt_control_inputs)
     
     # create casadi function
     mpc_cycle_func = casadi.Function(
         'mpc_cycle_func',
         [initial_state_in, reference_points_in, reference_velocities_in, states_ig, control_inputs_ig, weight_k_in, obstacles_inequality_matrix_in, obstacles_are_on_in, edges_are_on_in, reference_heading_angles_in],
-        [opt_control_inputs, opt_states, next_states_ig, next_control_inputs_ig])
+        [opt_control_inputs, opt_states, next_states_ig, next_control_inputs_ig, cmd_vel_as_dict.to_casadi()])
     
     # serialize casadi function
     directory = os.path.dirname(os.path.realpath(__file__))
-    with open(os.path.join(directory, kinematic_file_name + ".json"), "w") as kinematic_information_file:
-        json.dump(asdict(kinematic_information), kinematic_information_file)
-    mpc_cycle_func.save(os.path.join(directory, mpc_file_name + ".casadi"))
-    discrete_ssm.save(os.path.join(directory, kinematic_file_name + ".casadi"))
+    mpc_cycle_func.save(os.path.join(directory, "mpc_problem_definition.casadi"))
     return mpc_cycle_func
 
+
+
+
+
+def get_kinetic_params(kinematic_info:KinematicInformation) -> tuple[casadi.DM, dict]:
+  params_as_dm = casadi.DM.zeros(kinematic_info.parameter_dimension)
+  params_as_dict = dict()
+  arg_parser = argparse.ArgumentParser()
+  for param_name, param_index in kinematic_info.parameter_index.items():
+    arg_parser.add_argument("--"+param_name,  type=float, default=1.0)
+  args, _ = arg_parser.parse_known_args()
+  for param_name, param_index in kinematic_info.parameter_index.items():
+    param_value = getattr(args, param_name) # eval(f"args.{param_name}")
+    params_as_dm[param_index] = param_value
+    params_as_dict[param_name] = param_value
+  return params_as_dm, params_as_dict
 
 
 
@@ -318,24 +297,12 @@ if __name__ == "__main__":
     arg_parser.add_argument("--use_max_cpu_time",         action="store_true")
     arg_parser.add_argument("--length_prediction_horizon",type=int, default=15)
     arg_parser.add_argument("--state_const_tolerance",    type=float, default=1e-3)
-    arg_parser.add_argument("--max_linear_velocity",      type=float, default=1.0)
-    arg_parser.add_argument("--max_angular_velocity",     type=float, default=1.0)
-    arg_parser.add_argument("--max_linear_acceleration",  type=float, default=1.0)
-    arg_parser.add_argument("--max_angular_acceleration", type=float, default=1.0)
-    arg_parser.add_argument("--w_pos",                    type=float, default=1.0)
-    arg_parser.add_argument("--w_heading",                type=float, default=1.0)
-    arg_parser.add_argument("--w_lin_vel",                type=float, default=1.0)
-    arg_parser.add_argument("--w_lin_acc",                type=float, default=1.0)
-    arg_parser.add_argument("--w_ang_acc",                type=float, default=1.0)
-    arg_parser.add_argument("--w_radius",                 type=float, default=1.0)
-    arg_parser.add_argument("--w_avoid_getting_stuck",    type=float, default=1.0)
     arg_parser.add_argument("--w_slag_static_obstacles",  type=float, default=1.0e6)
-    arg_parser.add_argument("--mpc_file_name",            type=str, default="mpc")
-    arg_parser.add_argument("--kinematic_file_name",      type=str, default="kinematic")
     arg_parser.add_argument("--max_number_obstacles",     type=int, default=8)
     arg_parser.add_argument("--max_number_verteces_per_obstacles", type=int, default=8)
     arg_parser.add_argument("--sigmoid_scaling_const",    type=float, default=7.0)
-    args = arg_parser.parse_args()
+    arg_parser.add_argument("--kinematic_type",           type=str, default="differential")
+    args, _ = arg_parser.parse_known_args()
 
     create_mpc_problem(
         mpc_cycle_time            = args.mpc_cycle_time,
@@ -343,21 +310,15 @@ if __name__ == "__main__":
         use_max_cpu_time          = args.use_max_cpu_time,
         length_prediction_horizon = args.length_prediction_horizon,
         state_const_tolerance     = args.state_const_tolerance,
-        max_linear_velocity       = args.max_linear_velocity,
-        max_angular_velocity      = args.max_angular_velocity,
-        max_linear_acceleration   = args.max_linear_acceleration,
-        max_angular_acceleration  = args.max_angular_acceleration,
-        w_pos                     = args.w_pos,
-        w_heading                 = args.w_heading,
-        w_lin_vel                 = args.w_lin_vel,
-        w_lin_acc                 = args.w_lin_acc,
-        w_ang_acc                 = args.w_ang_acc,
-        w_radius                  = args.w_radius,
-        w_avoid_getting_stuck     = args.w_avoid_getting_stuck,
         w_slag_static_obstacles   = args.w_slag_static_obstacles,
-        mpc_file_name             = args.mpc_file_name,
-        kinematic_file_name       = args.kinematic_file_name,
         max_number_obstacles      = args.max_number_obstacles,
         max_number_verteces_per_obstacles   = args.max_number_verteces_per_obstacles,
         sigmoid_scaling_const     = args.sigmoid_scaling_const,
+        kinematic_type            = args.kinematic_type,
     )
+
+    # for testing this file without ROS, use:
+    # python3 create_mpc_problem.py --kinematic_type differential --mpc_components lqr_for_differential
+    # python3 create_mpc_problem.py --kinematic_type differential --mpc_components lqr_for_differential cost_on_small_turning_radius
+    # python3 create_mpc_problem.py --kinematic_type ackermann --mpc_components lqr_for_ackermann
+    # python3 create_mpc_problem.py --kinematic_type ackermann --mpc_components lqr_for_ackermann cost_on_small_turning_radius

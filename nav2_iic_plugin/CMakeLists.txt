@@ -49,21 +49,11 @@ set(dependencies
   behaviortree_cpp_v3
 )
 
-add_library(nav2_iic_plugin SHARED
-        src/nav2_iic_plugin.cpp)
-
-# prevent pluginlib from using boost
-target_compile_definitions(nav2_iic_plugin PUBLIC "PLUGINLIB__DISABLE_BOOST_FUNCTIONS")
-
-ament_target_dependencies(nav2_iic_plugin
-  ${dependencies}
-)
-
 add_library(bt_waypoint_pub_bt_node SHARED src/bt_waypoint_pub.cpp)
 ament_target_dependencies(bt_waypoint_pub_bt_node ${dependencies})
 target_compile_definitions(bt_waypoint_pub_bt_node PRIVATE BT_PLUGIN_EXPORT)
 
-install(TARGETS nav2_iic_plugin bt_waypoint_pub_bt_node
+install(TARGETS bt_waypoint_pub_bt_node
   ARCHIVE DESTINATION lib
   LIBRARY DESTINATION lib
   RUNTIME DESTINATION bin
@@ -74,7 +64,9 @@ install(DIRECTORY include/
 )
 
 install(
-  DIRECTORY behavior_trees config
+  DIRECTORY
+  behavior_trees
+  # config
   DESTINATION share/${PROJECT_NAME}
 )
 
@@ -86,9 +78,7 @@ if(BUILD_TESTING)
 endif()
 
 ament_export_include_directories(include)
-ament_export_libraries(nav2_iic_plugin bt_waypoint_pub_bt_node)
+ament_export_libraries(bt_waypoint_pub_bt_node)
 ament_export_dependencies(${dependencies})
-
-pluginlib_export_plugin_description_file(nav2_core nav2_iic_plugin.xml)
 
 ament_package()

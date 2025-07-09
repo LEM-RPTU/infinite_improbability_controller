@@ -78,6 +78,10 @@ inline BT::NodeStatus PublishGoalsViaServiceRequest::tick()
 
   auto request = std::make_shared<nav2_iic_interfaces::srv::GiveWaypointsToMpc::Request>();
   request->waypoints.poses = goal_poses;
+  if(goal_poses.size() > 0)
+    request->waypoints.header = goal_poses[0].header;
+  else
+    request->waypoints.header.frame_id = "map";
   auto future = waypoints_srv_client->async_send_request(request);
   //future.wait(); // TODO: fix this! The whole point of using a service instead of a topic is, that I can wait here until I can be sure, that the python-node has stored the waypoints before we continue here. But somehow I get stuck because of the wait()
 
