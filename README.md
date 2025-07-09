@@ -11,6 +11,7 @@ Nav2 controller plugin based on MPC supporting static and dynamic obstacles, whi
 1. [Understanding the initialisation process](#understanding-the-initialisation-process)
 1. [Related paper](#related-paper)
 1. [TODOs](#todos)
+1. [License](#license)
 1. [Authors](#authors)
 
 
