@@ -4,9 +4,9 @@ Nav2 controller plugin based on MPC supporting static and dynamic obstacles, whi
 
 ## Table of Contents
 1. [About this repository](#about-this-repository)
-1. [Building and Running](#building-and-running)
+1. [Building and running](#building-and-running)
 1. [Overview of the file structure, packages and classes](#overview-of-the-file-structure-packages-and-classes)
-1. [Defining your own kinematic](#defining-your-own-kinematic)
+1. [Defining your own kinematics](#defining-your-own-kinematic)
 1. [Customizing the MPC problem definition](#customizing-the-mpc-problem-definition)
 1. [Understanding the initialisation process](#understanding-the-initialisation-process)
 1. [Related paper](#related-paper)
@@ -33,7 +33,7 @@ This repo provides two Nav2 controller plugins based on MPC. What is special abo
 
 
 
-## Building and Running
+## Building and running
 
 ### Building
 Place this repository inside the `src` folder of your ROS2 humble workspace (as a submodule or using `git clone`). Navigate into the main folder of this repo and
@@ -306,7 +306,7 @@ Important classes:
 - `MPCproblem`: hold the solver and some variables, that are needed for the next cycle. It calls python for exporting the solver and loads the exported file. It simplifies calling the solver.
 
 
-## Defining your own kinematic
+## Defining your own kinematics
 If the predefined kinematics don't match your robot, you can define your own kinematics, by creating a new python script inside `iic_pure_pursuit/python_casadi/kinematics`. Use e.g. `ackermann.py` or `differential.py` as a template. You select the kinematic by setting the ROS parameter `kinematic_type`. This always corresponds to the filename without `.py`. The names of the functions have to be the same as in e.g. `ackermann.py`. Regarding these functions:
 - `get_kinematic_information()`: The entry `name` has to fit the file name. State, input and parameters are vectors. The meaning of their entries are defined in `state_index`, `input_index` and `parameter_index`. Mandatory entries of the state are `x`, `y` (position) and `heading_angle`. The parameters, you define here are all float values and specific to the kinematic. They can be used for defining the dynamic model of the robot (like e.g. `axis_distance`) and/or for defining kinematic specific constraints (like e.g. `max_steering_angle` and `axis_distance`). Corresponding ROS parameters (with default value and description) are automatically defined during initialisation. You can furthermore define the default value of the ROS parameter mpc_components_list for the case, that this kinematic is used.
 - `get_time_discrete_model()`: Here you define the kinematic/dynamic model.Typically you first define the time continuous state space model and then discretise it. These objects of type `casadi.Function` have to have a predefined list of inputs and outputs. Therefore even if the model doesn't depend on the parameters, they still have to be part of the inputs to keep the standard form of `casadi.Function`.
