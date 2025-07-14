@@ -1,4 +1,4 @@
-# Infinite Improbability Controller: MPC based Nav2 controller plugin
+# Infinite Improbability Controller: MPC-Based Nav2 Controller Plugin
 
 Nav2 controller plugin based on MPC supporting static and dynamic obstacles, while having a high modularity regarding model kinematics and cost function and constraints.
 
@@ -323,7 +323,7 @@ You can extend the MPC formulation by writing a mpc_component, by creating a new
 - `appand_to_mpc_definition()`: Here you expand the cost function and define additional constraints. Often these mpc_components are not compatible with all kinematics, especially if they depend on anything more than the mandatory states `x`, `y` (position) and `heading_angle`. Read what I already wrote regarding the function `add_kinematic_specific_constraints()`. It applies also here. `glb` and `gub` may not depend on anything of `inputs_for_creating_mpc_components`, but may depend on `kinematic_params_as_dict`.
 
 
-## Understanding the initialisation process
+## Understanding the initialization process
 The initialization of the controller plugin happens inside the method `PurePursuitIIC::configure` inside `iic_pure_pursuit/src/pure_pursuit_iic.cpp` and is a bit complex. Some processes include calling python scripts, that export files that are again loaded in C++. Many processes depend on the outcome of previous processes. These dependencies dictate the order of executing the individual steps and are depicted in the following diagram. The steps of the initialisation are the nodes and the arrows are the dependencies
 
 ```mermaid
