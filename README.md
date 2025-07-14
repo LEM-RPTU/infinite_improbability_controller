@@ -9,8 +9,7 @@ Nav2 controller plugin based on MPC supporting static and dynamic obstacles, whi
 1. [Defining your own kinematics](#defining-your-own-kinematic)
 1. [Customizing the MPC problem definition](#customizing-the-mpc-problem-definition)
 1. [Understanding the initialisation process](#understanding-the-initialisation-process)
-1. [Related paper](#related-paper)
-1. [TODOs](#todos)
+1. [Related paper](#related-paper) <!-- 1. [TODOs](#todos) -->
 1. [License](#license)
 1. [Authors](#authors)
 
@@ -365,7 +364,7 @@ flowchart TD
 - constraints for static obstacle avoidance: [Trajectory Planning with Model Predictive Control for Obstacle Avoidance Considering Prediction Uncertainty](https://arxiv.org/abs/2504.19193)
 - constraints regarding static obstacles (approximated as polygons): (not published yet)
 
-## TODOs:
+<!-- ## TODOs:
 
 nächsten TODOs von mir:
 - testen ob das ganze auch im odom frame anstatt im map frame gut funktioniert (oder ob irgendwo eine Transformation fehlt). Einstellung in local_costmap Parameter global_frame
@@ -390,7 +389,7 @@ Optimierung (ich weiß, eher am Ende):
 - in `create_mpc_problem.py` die neue Variante von initial guess ausprobieren (steht auskommentiert schon da). Performance vergleichen!
 
 - save in python and load in c++ skippen und Ausgabe von Python direkt in C++ laden?
-- bzgl. Zeile `bool navigating_through_waypoints = this->waypoints.poses.size() > 0;`: Wenn ich NavigateToPose mache und davor NavigateThroughPoses gemacht hab, könnten in `this->waypoints` immernoch die alten waypoints stehen oder werden die überschrieben? Testen!
+- bzgl. Zeile `bool navigating_through_waypoints = this->waypoints.poses.size() > 0;`: Wenn ich NavigateToPose mache und davor NavigateThroughPoses gemacht hab, könnten in `this->waypoints` immernoch die alten waypoints stehen oder werden die überschrieben? Testen! -->
 
 
 ## License
