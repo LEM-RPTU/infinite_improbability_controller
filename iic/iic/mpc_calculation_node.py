@@ -12,7 +12,8 @@ from tf2_ros import TransformException
 from tf2_geometry_msgs import do_transform_point, do_transform_pose, do_transform_vector3
 from nav2_iic_interfaces.srv import MpcCalculation, GiveWaypointsToMpc
 from builtin_interfaces.msg import Time
-from var_predictor_interfaces.msg import ObstacleTimeSeries, VarState, PathWithCovArray, PathWithCov
+#from var_predictor_interfaces.msg import ObstacleTimeSeries, VarState, PathWithCovArray, PathWithCov
+from nav2_dynamic_interface.msg import ObstacleSequenceArray
 from functools import partial
 from ament_index_python.packages import get_package_share_directory
 import rclpy.time
@@ -58,7 +59,7 @@ class MpcCalculationNode(Node):
         self.mpc_calculation_srv = self.create_service(MpcCalculation, 'mpc_calculation', self.mpc_cycle)
         self.receive_waypoints_srv = self.create_service(GiveWaypointsToMpc, 'give_waypoints_to_mpc', self.store_waypoints)
         self.local_path_pub = self.create_publisher(Path, 'local_plan', 10)
-        self.dym_obstacle_sub = self.create_subscription(PathWithCovArray, 'obstacle_paths_with_covariance', self.store_dyn_obstacles, 10)
+        self.dym_obstacle_sub = self.create_subscription(ObstacleSequenceArray, 'obstacles_sequences', self.store_dyn_obstacles, 1)
         self.lidar_sub = self.create_subscription(LaserScan, 'scan', self.store_lidar, 10)
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
@@ -218,13 +219,13 @@ class MpcCalculationNode(Node):
 
 
     def store_dyn_obstacles(self, msg):
-        if(len(msg.pathes_with_cov) != self.number_dym_obstacles):
-            self.get_logger().error('parameter "number_dym_obstacles" in params_file (.yaml) does not match the number received dynamic obstacles')
-        elif(len(msg.pathes_with_cov[0].poses_with_cov) <= 1):
+        if(len(msg.obstacle_sequences) != self.number_dym_obstacles):
+            self.get_logger().error('parameter "number_dym_obstacles" in params_file (.yaml) does not match the number received dynamic obstacles, num: %s vs. %s' % (len(msg.obstacle_sequences), self.number_dym_obstacles))
+        elif(len(msg.obstacle_sequences[0].positions) <= 1):
             one_of_the_pathes_is_empty = False
-            for obst_num in range(len(msg.pathes_with_cov)):
-                if(len(msg.pathes_with_cov[obst_num].poses_with_cov) == 1): # if only the current pose has been sent:
-                    msg.pathes_with_cov[obst_num].poses_with_cov.append(msg.pathes_with_cov[obst_num].poses_with_cov[0])
+            for obst_num in range(len(msg.obstacle_sequences)):
+                if(len(msg.obstacle_sequences[obst_num].positions) == 1): # if only the current pose has been sent:
+                    msg.obstacle_sequences[obst_num].positions.append(msg.obstacle_sequences[obst_num].positions[0])
                     self.get_logger().info('received prediction with only 1 time step. This normally only happens at the beginning. The MPC will assume, that the obstacle won\'t move.')
                 else:
                     self.get_logger().warn('received prediction with 0 time step. This should not happen.')
@@ -241,8 +242,9 @@ class MpcCalculationNode(Node):
             #self.get_logger().info('received valid prediction')
     
     def store_waypoints(self, request, response):
+        self.get_logger().info('STORE_WAYPOINTS')
         self.waypoints = request.waypoints
-        #self.get_logger().info('received '+str(len(self.waypoints.poses))+' waypoints')
+        self.get_logger().info('received '+str(len(self.waypoints.poses))+' waypoints')
         return response
     
     def store_lidar(self, msg):
@@ -269,12 +271,14 @@ class MpcCalculationNode(Node):
         now = self.get_clock().now()
         clock_type = now.clock_type
         mpc_time_points = [ (now + rclpy.duration.Duration(seconds=(k_mpc * self.mpc_cycle_time))) for k_mpc in range(self.N+1)] # time points of the prediction horizon matching the number of states
-        prediction_step_size = self.latest_dyn_obstacles.step_size_of_prediction
-        number_prediction_steps = len(self.latest_dyn_obstacles.pathes_with_cov[0].poses_with_cov)
-        time_of_first_prediction_step = rclpy.time.Time.from_msg(self.latest_dyn_obstacles.time_of_first_step, clock_type=clock_type)
+        prediction_step_size = 0.500 # nachschauen!
+        # prediction_step_size = self.latest_dyn_obstacles.step_size_of_prediction
+        number_prediction_steps = len(self.latest_dyn_obstacles.obstacle_sequences[0].positions)
+        time_of_first_prediction_step = self.latest_dyn_obstacles.obstacle_sequences[0].header.stamp # -> nur eine Zeit, da prediciton für alle Obstacle zur selben Zeit startet?
+        # time_of_first_prediction_step = rclpy.time.Time.from_msg(self.latest_dyn_obstacles.time_of_first_step, clock_type=clock_type)
         prediction_time_points = [ (time_of_first_prediction_step + rclpy.duration.Duration(seconds=(k_pred * prediction_step_size))) for k_pred in range(number_prediction_steps)]
         for dyn_obst_num in range(self.number_dym_obstacles):
-            poses_with_cov = self.latest_dyn_obstacles.pathes_with_cov[dyn_obst_num].poses_with_cov
+            poses_with_cov = self.latest_dyn_obstacles.obstacle_sequences[dyn_obst_num].positions
             for k_mpc in range(self.N+1):
                 t_desired = mpc_time_points[k_mpc]
                 found_already = False
