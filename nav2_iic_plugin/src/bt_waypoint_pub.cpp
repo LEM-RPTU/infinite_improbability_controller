@@ -38,7 +38,7 @@ PublishGoalsViaServiceRequest::PublishGoalsViaServiceRequest(
 
 void PublishGoalsViaServiceRequest::initialize()
 {
-  auto node = config().blackboard->get<rclcpp::Node::SharedPtr>("node");
+  rclcpp::Node::SharedPtr node = config().blackboard->get<rclcpp::Node::SharedPtr>("node");
 
   RCLCPP_INFO(
     node->get_logger(),
@@ -49,6 +49,7 @@ void PublishGoalsViaServiceRequest::initialize()
     "test namespace: %s", node->get_namespace());
 
   waypoints_srv_client = node->create_client<nav2_iic_interfaces::srv::GiveWaypointsToMpc>("give_waypoints_to_mpc");
+
   RCLCPP_INFO(
     node->get_logger(),
     "GIVIVNG WAYPOINTS THRU service client");
@@ -65,26 +66,47 @@ void PublishGoalsViaServiceRequest::initialize()
 
 inline BT::NodeStatus PublishGoalsViaServiceRequest::tick()
 {
-  setStatus(BT::NodeStatus::RUNNING);
+  rclcpp::Node::SharedPtr node = config().blackboard->get<rclcpp::Node::SharedPtr>("node");
+  callback_group_ = node->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive,false);
+  callback_group_executor_.add_callback_group(callback_group_, node->get_node_base_interface());
+  
+  
 
   if (!initialized_) {
     initialize();
+    RCLCPP_INFO(node->get_logger(), "initialized the BT node PublishGoalsViaServiceRequest");
   }
+    Goals goal_poses;
+    getInput("goals", goal_poses);
+    using namespace nav2_util::geometry_utils;  // NOLINT
+    std::shared_ptr<nav2_iic_interfaces::srv::GiveWaypointsToMpc_Request> request = std::make_shared<nav2_iic_interfaces::srv::GiveWaypointsToMpc::Request>();
+    request->waypoints.poses = goal_poses;
+    RCLCPP_INFO(node->get_logger(), "Requesting service call to give waypoints to MPC with %zu waypoints", request->waypoints.poses.size());
 
-  Goals goal_poses;
-  getInput("goals", goal_poses);
+    auto future = waypoints_srv_client->async_send_request(request);
+    auto rc = callback_group_executor_.spin_until_future_complete(future, 1s);
+      if (rc != rclcpp::FutureReturnCode::SUCCESS) {
+        waypoints_srv_client->remove_pending_request(future);
+        return BT::NodeStatus::FAILURE;
+      }
 
-  using namespace nav2_util::geometry_utils;  // NOLINT
+      auto response = future.get();  // SharedPtr to Response, only after SUCCESS
+      if (!response) {
+        return BT::NodeStatus::FAILURE;
+      }
 
-  auto request = std::make_shared<nav2_iic_interfaces::srv::GiveWaypointsToMpc::Request>();
-  request->waypoints.poses = goal_poses;
-  auto future = waypoints_srv_client->async_send_request(request);
-  //future.wait(); // TODO: fix this! The whole point of using a service instead of a topic is, that I can wait here until I can be sure, that the python-node has stored the waypoints before we continue here. But somehow I get stuck because of the wait()
+      RCLCPP_INFO(node->get_logger(), "Give waypoints to MPC responded");
+      return BT::NodeStatus::SUCCESS;
 
-
-  return BT::NodeStatus::SUCCESS;
-}
-
+    // rclcpp::Client<nav2_iic_interfaces::srv::GiveWaypointsToMpc>::FutureAndRequestId future = waypoints_srv_client->async_send_request(request);
+    // if (rclcpp::spin_until_future_complete(node, future) == rclcpp::FutureReturnCode::SUCCESS){
+    //   rclcpp::Client<nav2_iic_interfaces::srv::GiveWaypointsToMpc>::SharedResponse reponse = future.get();
+    //   RCLCPP_INFO(node->get_logger(), "Give waypoints to MPC responded with success");
+    //   return BT::NodeStatus::SUCCESS; 
+    // } else {
+    //   return BT::NodeStatus::FAILURE;
+    // }
+  }
 }  // namespace nav2_behavior_tree
 
 #include "behaviortree_cpp_v3/bt_factory.h"

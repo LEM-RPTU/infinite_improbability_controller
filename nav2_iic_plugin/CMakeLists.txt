@@ -1,6 +1,10 @@
 cmake_minimum_required(VERSION 3.8)
 project(nav2_iic_plugin)
 
+if(NOT CMAKE_CXX_STANDARD)
+  set(CMAKE_CXX_STANDARD 17)
+endif()
+
 if(CMAKE_COMPILER_IS_GNUCXX OR CMAKE_CXX_COMPILER_ID MATCHES "Clang")
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
@@ -51,7 +55,6 @@ set(dependencies
 
 add_library(nav2_iic_plugin SHARED
         src/nav2_iic_plugin.cpp)
-
 # prevent pluginlib from using boost
 target_compile_definitions(nav2_iic_plugin PUBLIC "PLUGINLIB__DISABLE_BOOST_FUNCTIONS")
 
