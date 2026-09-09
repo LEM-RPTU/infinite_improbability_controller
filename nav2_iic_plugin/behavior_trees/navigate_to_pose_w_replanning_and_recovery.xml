@@ -15,7 +15,7 @@
           </RecoveryNode>
         </RateController>
         <!-- Custom BT for Waypoint publisher -->
-        <PublishGoalsViaServiceRequest goals="{goals}"/>
+        <PublishGoalsViaServiceRequest service_name="/basic_differential_drive_two_lidars/give_waypoints_to_mpc" goals="{goals}"/>
         <RecoveryNode number_of_retries="1" name="FollowPath">
           <!-- MPC plugin path from the plugin.xml (?) -->
           <FollowPath path="{path}" controller_id="FollowPath"/>

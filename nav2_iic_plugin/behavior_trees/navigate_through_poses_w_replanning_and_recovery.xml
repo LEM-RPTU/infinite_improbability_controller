@@ -16,7 +16,7 @@
             <ClearEntireCostmap name="ClearGlobalCostmap-Context" service_name="global_costmap/clear_entirely_global_costmap"/>
           </RecoveryNode>
         </RateController>
-        <PublishGoalsViaServiceRequest goals="{goals}"/>
+        <PublishGoalsViaServiceRequest service_name="/basic_differential_drive_two_lidars/give_waypoints_to_mpc" goals="{goals}"/>
         <RecoveryNode number_of_retries="1" name="FollowPath">
           <FollowPath path="{path}" controller_id="FollowPath"/>
           <ClearEntireCostmap name="ClearLocalCostmap-Context" service_name="local_costmap/clear_entirely_local_costmap"/>

@@ -26,37 +26,25 @@
 #include "nav2_util/robot_utils.hpp"
 #include "behaviortree_cpp_v3/action_node.h"
 
+#include "nav2_iic_interfaces/srv/give_waypoints_to_mpc.hpp"
+#include "nav2_behavior_tree/bt_service_node.hpp"
+
 namespace nav2_behavior_tree
 {
-
-class PublishGoalsViaServiceRequest : public BT::ActionNodeBase
+class PublishGoalsViaServiceRequest : public BtServiceNode <nav2_iic_interfaces::srv::GiveWaypointsToMpc>
 {
 public:
   typedef std::vector<geometry_msgs::msg::PoseStamped> Goals;
-
   PublishGoalsViaServiceRequest(
-    const std::string & xml_tag_name,
+    const std::string & name,
     const BT::NodeConfiguration & conf);
 
-  /**
-   * @brief Function to read parameters and initialize class variables
-   */
-  void initialize();
+  void on_tick() override;
 
-  static BT::PortsList providedPorts()
-  {
-    return {
-      BT::InputPort<Goals>("goals", "Goals (waypoints), that will be published"),
-    };
-  }
+  BT::NodeStatus on_completion(const std::shared_ptr<nav2_iic_interfaces::srv::GiveWaypointsToMpc::Response> future_result_) override;
 
-  rclcpp::Client<nav2_iic_interfaces::srv::GiveWaypointsToMpc>::SharedPtr waypoints_srv_client;
+  static BT::PortsList providedPorts();
 
-private:
-  void halt() override {}
-  BT::NodeStatus tick() override;
-
-  bool initialized_;
 };
 
 }  // namespace nav2_behavior_tree

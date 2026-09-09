@@ -21,7 +21,6 @@
 using namespace std::chrono_literals;
 
 #include "nav_msgs/msg/path.hpp"
-#include "nav2_iic_interfaces/srv/give_waypoints_to_mpc.hpp"
 #include "nav2_util/geometry_utils.hpp"
 
 #include "nav2_iic_plugin/bt_waypoint_pub.hpp"
@@ -32,81 +31,37 @@ namespace nav2_behavior_tree
 PublishGoalsViaServiceRequest::PublishGoalsViaServiceRequest(
   const std::string & name,
   const BT::NodeConfiguration & conf)
-: BT::ActionNodeBase(name, conf),
-  initialized_(false)
+: BtServiceNode<nav2_iic_interfaces::srv::GiveWaypointsToMpc>(name, conf)
 {}
 
-void PublishGoalsViaServiceRequest::initialize()
-{
-  rclcpp::Node::SharedPtr node = config().blackboard->get<rclcpp::Node::SharedPtr>("node");
 
-  RCLCPP_INFO(
-    node->get_logger(),
-    "test output of my BT node PublishGoalsViaServiceRequest");
-
-  RCLCPP_INFO(
-    node->get_logger(),
-    "test namespace: %s", node->get_namespace());
-
-  waypoints_srv_client = node->create_client<nav2_iic_interfaces::srv::GiveWaypointsToMpc>("give_waypoints_to_mpc");
-
-  RCLCPP_INFO(
-    node->get_logger(),
-    "GIVIVNG WAYPOINTS THRU service client");
-    
-  while (!waypoints_srv_client->wait_for_service(1s))
+BT::PortsList PublishGoalsViaServiceRequest::providedPorts()
   {
-    if (!rclcpp::ok()) {
-      RCLCPP_ERROR(node->get_logger(), "Interrupted while waiting for the service. Exiting.");
-    }
-    RCLCPP_INFO(node->get_logger(), "service not available, waiting again... inside the new pkg");
+    return providedBasicPorts( 
+      {
+      BT::InputPort<Goals>("goals", "Goals (waypoints), that will be published")
+    });
   }
-  initialized_ = true;
+
+void PublishGoalsViaServiceRequest::on_tick()
+{
+  Goals goal_poses;
+  getInput("goals", goal_poses);
+  request_->waypoints.poses = goal_poses;
+  //RCLCPP_INFO(node_->get_logger(), "Requesting service call to give waypoints to MPC with %zu waypoints", request_->waypoints.poses.size());
 }
 
-inline BT::NodeStatus PublishGoalsViaServiceRequest::tick()
+BT::NodeStatus PublishGoalsViaServiceRequest::on_completion(const std::shared_ptr<nav2_iic_interfaces::srv::GiveWaypointsToMpc::Response> future_result_)
 {
-  rclcpp::Node::SharedPtr node = config().blackboard->get<rclcpp::Node::SharedPtr>("node");
-  callback_group_ = node->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive,false);
-  callback_group_executor_.add_callback_group(callback_group_, node->get_node_base_interface());
-  
-  
-
-  if (!initialized_) {
-    initialize();
-    RCLCPP_INFO(node->get_logger(), "initialized the BT node PublishGoalsViaServiceRequest");
+  if (!future_result_) {
+    RCLCPP_ERROR(node_->get_logger(), "Service call to give waypoints to MPC failed");
+    return BT::NodeStatus::FAILURE;
   }
-    Goals goal_poses;
-    getInput("goals", goal_poses);
-    using namespace nav2_util::geometry_utils;  // NOLINT
-    std::shared_ptr<nav2_iic_interfaces::srv::GiveWaypointsToMpc_Request> request = std::make_shared<nav2_iic_interfaces::srv::GiveWaypointsToMpc::Request>();
-    request->waypoints.poses = goal_poses;
-    RCLCPP_INFO(node->get_logger(), "Requesting service call to give waypoints to MPC with %zu waypoints", request->waypoints.poses.size());
+  //RCLCPP_INFO(node_->get_logger(), "Give waypoints to MPC responded");
+  // -> will also succeed if service was called but failed!!
+  return BT::NodeStatus::SUCCESS;
+}
 
-    auto future = waypoints_srv_client->async_send_request(request);
-    auto rc = callback_group_executor_.spin_until_future_complete(future, 1s);
-      if (rc != rclcpp::FutureReturnCode::SUCCESS) {
-        waypoints_srv_client->remove_pending_request(future);
-        return BT::NodeStatus::FAILURE;
-      }
-
-      auto response = future.get();  // SharedPtr to Response, only after SUCCESS
-      if (!response) {
-        return BT::NodeStatus::FAILURE;
-      }
-
-      RCLCPP_INFO(node->get_logger(), "Give waypoints to MPC responded");
-      return BT::NodeStatus::SUCCESS;
-
-    // rclcpp::Client<nav2_iic_interfaces::srv::GiveWaypointsToMpc>::FutureAndRequestId future = waypoints_srv_client->async_send_request(request);
-    // if (rclcpp::spin_until_future_complete(node, future) == rclcpp::FutureReturnCode::SUCCESS){
-    //   rclcpp::Client<nav2_iic_interfaces::srv::GiveWaypointsToMpc>::SharedResponse reponse = future.get();
-    //   RCLCPP_INFO(node->get_logger(), "Give waypoints to MPC responded with success");
-    //   return BT::NodeStatus::SUCCESS; 
-    // } else {
-    //   return BT::NodeStatus::FAILURE;
-    // }
-  }
 }  // namespace nav2_behavior_tree
 
 #include "behaviortree_cpp_v3/bt_factory.h"

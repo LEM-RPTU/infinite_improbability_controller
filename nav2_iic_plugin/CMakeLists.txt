@@ -29,6 +29,7 @@ find_package(nav2_iic_interfaces REQUIRED)
 find_package(rclcpp_action REQUIRED)
 find_package(rclcpp_lifecycle REQUIRED)
 find_package(behaviortree_cpp_v3 REQUIRED)
+find_package(nav2_behavior_tree REQUIRED)
 
 nav2_package()
 
@@ -51,6 +52,7 @@ set(dependencies
   rclcpp_action
   rclcpp_lifecycle
   behaviortree_cpp_v3
+  nav2_behavior_tree
 )
 
 add_library(nav2_iic_plugin SHARED
