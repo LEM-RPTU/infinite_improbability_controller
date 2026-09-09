@@ -12,7 +12,6 @@ from tf2_ros import TransformException
 from tf2_geometry_msgs import do_transform_point, do_transform_pose, do_transform_vector3
 from nav2_iic_interfaces.srv import MpcCalculation, GiveWaypointsToMpc
 from builtin_interfaces.msg import Time
-#from var_predictor_interfaces.msg import ObstacleTimeSeries, VarState, PathWithCovArray, PathWithCov
 from nav2_dynamic_interface.msg import ObstacleSequenceArray
 from functools import partial
 from ament_index_python.packages import get_package_share_directory
@@ -24,6 +23,8 @@ from casadi.tools import *
 from iic.define_mpc import create_mpc_problem
 from iic.parameter_reader import ParameterReader
 from ament_index_python.packages import get_package_share_directory
+
+from rclpy.qos import QoSProfile, QoSDurabilityPolicy, QoSReliabilityPolicy
 
 def stamp_2_float(stamp):
     return stamp.sec * 1.0 + stamp.nanosec * 1e-9
@@ -37,8 +38,12 @@ class MpcCalculationNode(Node):
         self.declare_parameter('params_file', 'no_file')
         self.params_file_path = self.get_parameter('params_file').get_parameter_value().string_value
         this_mpc_package_share = get_package_share_directory('iic')
+        nav2_pkg_share = get_package_share_directory('nav2_dynamic')
         default_params_file_path = os.path.join(this_mpc_package_share, 'config', 'default_params.yaml')
-        param_reader = ParameterReader(self.params_file_path, default_params_file_path, self.get_logger())
+        navigation_params_file_path = os.path.join(nav2_pkg_share, 'config/navigation', 'nav2_params_plugin.yaml')
+
+        #param_reader = ParameterReader(self.params_file_path, default_params_file_path, self.get_logger())
+        param_reader = ParameterReader(navigation_params_file_path, default_params_file_path, self.get_logger()) # use when starting in terminal
         self.mpc_cycle_time = 1.0 / param_reader.get_controller_frequency()
         self.N = param_reader.get_param('length_prediction_horizon')
         self.number_dym_obstacles = param_reader.get_param('number_dym_obstacles')
@@ -55,12 +60,18 @@ class MpcCalculationNode(Node):
         # define MPC problem
         self.mpc_problem = create_mpc_problem(param_reader)
 
+        qos_profile_scan = QoSProfile(
+            reliability=QoSReliabilityPolicy.BEST_EFFORT,
+            durability=QoSDurabilityPolicy.VOLATILE,
+            depth=10
+        )
+
         # subscriber and publisher
         self.mpc_calculation_srv = self.create_service(MpcCalculation, 'mpc_calculation', self.mpc_cycle)
         self.receive_waypoints_srv = self.create_service(GiveWaypointsToMpc, 'give_waypoints_to_mpc', self.store_waypoints)
         self.local_path_pub = self.create_publisher(Path, 'local_plan', 10)
         self.dym_obstacle_sub = self.create_subscription(ObstacleSequenceArray, 'obstacles_sequences', self.store_dyn_obstacles, 1)
-        self.lidar_sub = self.create_subscription(LaserScan, 'scan', self.store_lidar, 10)
+        self.lidar_sub = self.create_subscription(LaserScan, 'scan', self.store_lidar, qos_profile_scan)
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
 
@@ -77,7 +88,7 @@ class MpcCalculationNode(Node):
 
 
     def mpc_cycle(self, request, response):
-
+        self.get_logger().info('MPC_CYCLE!')
         # don't start before the first predictions of dynamic obstacles arrived
         if((self.latest_dyn_obstacles is None) or ((self.latest_lidar is None) and self.consider_static_obstacles)):
             self.get_logger().info('abord cycle')
@@ -242,7 +253,6 @@ class MpcCalculationNode(Node):
             #self.get_logger().info('received valid prediction')
     
     def store_waypoints(self, request, response):
-        self.get_logger().info('STORE_WAYPOINTS')
         self.waypoints = request.waypoints
         self.get_logger().info('received '+str(len(self.waypoints.poses))+' waypoints')
         return response
@@ -250,7 +260,7 @@ class MpcCalculationNode(Node):
     def store_lidar(self, msg):
         self.latest_lidar = msg
         if(len(msg.ranges) != self.number_static_obst):
-            self.get_logger().error('Parameter number_static_obst doesn\'t match the number of entries of entries in the message fro the lidar.')
+            self.get_logger().error('Parameter number_static_obst: %s, doesn\'t match number of entries in the lidar message: %s' % (self.number_static_obst, len(msg.ranges)))
 
     
     def get_interpolated_dyn_obstacles(self):
@@ -274,7 +284,7 @@ class MpcCalculationNode(Node):
         prediction_step_size = 0.500 # nachschauen!
         # prediction_step_size = self.latest_dyn_obstacles.step_size_of_prediction
         number_prediction_steps = len(self.latest_dyn_obstacles.obstacle_sequences[0].positions)
-        time_of_first_prediction_step = self.latest_dyn_obstacles.obstacle_sequences[0].header.stamp # -> nur eine Zeit, da prediciton für alle Obstacle zur selben Zeit startet?
+        time_of_first_prediction_step = rclpy.time.Time.from_msg(self.latest_dyn_obstacles.obstacle_sequences[0].header.stamp, clock_type=clock_type) # -> nur eine Zeit, da prediciton für alle Obstacle zur selben Zeit startet?
         # time_of_first_prediction_step = rclpy.time.Time.from_msg(self.latest_dyn_obstacles.time_of_first_step, clock_type=clock_type)
         prediction_time_points = [ (time_of_first_prediction_step + rclpy.duration.Duration(seconds=(k_pred * prediction_step_size))) for k_pred in range(number_prediction_steps)]
         for dyn_obst_num in range(self.number_dym_obstacles):
