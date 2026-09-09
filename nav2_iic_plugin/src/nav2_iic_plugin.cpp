@@ -254,6 +254,9 @@ namespace nav2_iic_plugin // grouping under `namespace`; just like chrono_litera
     int planLength = global_plan_.poses.size();
 
     // TODO: throw exception (or log error), if global_plan_.header.frame_id != "map"
+    if (global_plan_.header.frame_id != "map"){
+      RCLCPP_ERROR(logger_, "global_plan_ is not in frame map, but in frame %s", global_plan_.header.frame_id.c_str());
+    }
 
     // find the closest pose of the global plan to the current pose. This is the reference position for k=0
     int indexClosest = 0;
@@ -266,9 +269,12 @@ namespace nav2_iic_plugin // grouping under `namespace`; just like chrono_litera
       {
         indexClosest = i;
         smallestDist = dist;
-      } else if(dist > 1.5*smallestDist)
-      // I can stop the search, if the distance gets larger again.
-      stop = true;
+      } else if(dist > 1.5*smallestDist){
+        // I can stop the search, if the distance gets larger again.
+        stop = true; 
+      } else{
+        // nothing
+      }
   }
 
   //fill up referencePath with poses, so that the distance between them matches the desired distance
