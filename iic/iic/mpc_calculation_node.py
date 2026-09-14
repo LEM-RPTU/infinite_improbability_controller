@@ -135,7 +135,7 @@ class MpcCalculationNode(Node):
                 start_search = index_closest
             if(self.a_waypoint_is_in_a_forecast_region(do_positions, do_rotation_matrices, do_eig_values, chosen_indices, request.reference_path.poses)):
                 w_k = np.ones(self.N + 1) # do not increase the weight on a waypoint, if it is not possible to achieve it because of a forecast region. Otherwise it could lead to a preventable violation of those, because they are also only implemented as soft constraints.
-        #self.get_logger().info('chosen time steps to get higher weights are: '+str(chosen_indices))
+        self.get_logger().info('chosen time steps to get higher weights are: '+str(chosen_indices))
 
         # convert lidar signal to position of static obstacles (so)
         if(self.consider_static_obstacles):
@@ -230,9 +230,11 @@ class MpcCalculationNode(Node):
 
 
     def store_dyn_obstacles(self, msg):
-        if(len(msg.obstacle_sequences) != self.number_dym_obstacles):
-            self.get_logger().error('parameter "number_dym_obstacles" in params_file (.yaml) does not match the number received dynamic obstacles, num: %s vs. %s' % (len(msg.obstacle_sequences), self.number_dym_obstacles))
-        elif(len(msg.obstacle_sequences[0].positions) <= 1):
+        self.number_dym_obstacles = len(msg.obstacle_sequences)
+        if((self.number_dym_obstacles == 0)or (self.number_dym_obstacles is None)):
+            self.get_logger().error('No dynamic obstacles perceived!') 
+
+        elif(len(msg.obstacle_sequences[0].positions) <= 1): 
             one_of_the_pathes_is_empty = False
             for obst_num in range(len(msg.obstacle_sequences)):
                 if(len(msg.obstacle_sequences[obst_num].positions) == 1): # if only the current pose has been sent:
@@ -255,6 +257,8 @@ class MpcCalculationNode(Node):
     def store_waypoints(self, request, response):
         self.waypoints = request.waypoints
         self.get_logger().info('received '+str(len(self.waypoints.poses))+' waypoints')
+        #self.get_logger().info('self.waypoints:\n'+str(self.waypoints))
+
         return response
     
     def store_lidar(self, msg):
@@ -264,40 +268,32 @@ class MpcCalculationNode(Node):
 
     
     def get_interpolated_dyn_obstacles(self):
-        # The prediction is done without any synchronization to the time steps of the prediction horizon -> interpolate the prediction for the time steps of the prediction horizon
-        def interpolate(pose_with_cov_1, pose_with_cov_2, time_1, time_2, time_desired):
-            t1 = stamp_2_float(time_1.to_msg())
-            t2 = stamp_2_float(time_2.to_msg())
-            t_des = stamp_2_float(time_desired.to_msg())
-            def get_value(v1, v2):
-                return v1 + ((v2-v1)/(t2-t1))*(t_des-t1)
-            return [get_value(pose_with_cov_1.pose.position.x, pose_with_cov_2.pose.position.x),
-                    get_value(pose_with_cov_1.pose.position.y, pose_with_cov_2.pose.position.y),
-                    get_value(pose_with_cov_1.covariance[0], pose_with_cov_2.covariance[0]),
-                    get_value(pose_with_cov_1.covariance[1], pose_with_cov_2.covariance[1]),
-                    get_value(pose_with_cov_1.covariance[6], pose_with_cov_2.covariance[6]),
-                    get_value(pose_with_cov_1.covariance[7], pose_with_cov_2.covariance[7])]
+        #-> end up with an np array consisting of [x,y,cov0, cov1,cov6, cov7] timeseries, concatenated for all obstacles
+          # [pose_with_cov_1.pose.position.x, pose_with_cov_1.pose.position.y, pose_with_cov_1.covariance[0],pose_with_cov_1.covariance[1],pose_with_cov_1.covariance[6],pose_with_cov_1.covariance[7]]
+
         dyn_obst_as_list = []
         now = self.get_clock().now()
         clock_type = now.clock_type
+        # time points of the prediction horizon matching the number of states
         mpc_time_points = [ (now + rclpy.duration.Duration(seconds=(k_mpc * self.mpc_cycle_time))) for k_mpc in range(self.N+1)] # time points of the prediction horizon matching the number of states
-        prediction_step_size = 0.500 # nachschauen!
+        prediction_step_size = 0.1 #self.latest_dyn_obstacles.obstacle_sequences[0].delta_time
         # prediction_step_size = self.latest_dyn_obstacles.step_size_of_prediction
         number_prediction_steps = len(self.latest_dyn_obstacles.obstacle_sequences[0].positions)
+        # wenn time of first prediction step unterschiedlich _> anders auslesen und berechnen vom Rest!!!
         time_of_first_prediction_step = rclpy.time.Time.from_msg(self.latest_dyn_obstacles.obstacle_sequences[0].header.stamp, clock_type=clock_type) # -> nur eine Zeit, da prediciton für alle Obstacle zur selben Zeit startet?
         # time_of_first_prediction_step = rclpy.time.Time.from_msg(self.latest_dyn_obstacles.time_of_first_step, clock_type=clock_type)
         prediction_time_points = [ (time_of_first_prediction_step + rclpy.duration.Duration(seconds=(k_pred * prediction_step_size))) for k_pred in range(number_prediction_steps)]
         for dyn_obst_num in range(self.number_dym_obstacles):
             poses_with_cov = self.latest_dyn_obstacles.obstacle_sequences[dyn_obst_num].positions
             for k_mpc in range(self.N+1):
-                t_desired = mpc_time_points[k_mpc]
+                t_desired = mpc_time_points[k_mpc] # -> should be the one closest to mpc???
                 found_already = False
                 for k_pred in range(1, number_prediction_steps): # go through steps of prediction to find the prediction step, that matches t_desired
                     if( (prediction_time_points[k_pred] > t_desired) & (not found_already) ):
-                        dyn_obst_as_list.append(interpolate(poses_with_cov[k_pred-1], poses_with_cov[k_pred], prediction_time_points[k_pred-1], prediction_time_points[k_pred], t_desired))
+                        dyn_obst_as_list.append((poses_with_cov[k_pred].pose.position.x, poses_with_cov[k_pred].pose.position.y, poses_with_cov[k_pred].covariance[0],poses_with_cov[k_pred].covariance[1],poses_with_cov[k_pred].covariance[6],poses_with_cov[k_pred].covariance[7]))
                         found_already = True
-                if(not found_already):
-                    dyn_obst_as_list.append(interpolate(poses_with_cov[-2], poses_with_cov[-1], prediction_time_points[-2], prediction_time_points[-1], t_desired)) # extrapolate based on last two values
+                if(not found_already): # Extrapolieren, wenn Länge der Praediktion zu kurz -> letzten Wert anhaengen
+                    dyn_obst_as_list.append((poses_with_cov[-1].pose.position.x, poses_with_cov[-1].pose.position.y, poses_with_cov[-1].covariance[0],poses_with_cov[-1].covariance[1],poses_with_cov[-1].covariance[6],poses_with_cov[-1].covariance[7]))
                     self.get_logger().info('had to extrapolate the predictions of a dynamic obstacle to cover the whole prediction horizon of the MPC. Recommendation: make longer predictions of dynamic obstacles')
 
         # outputs for debugging
