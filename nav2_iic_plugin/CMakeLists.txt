@@ -24,7 +24,6 @@ find_package(tf2 REQUIRED)
 find_package(ament_cmake_python REQUIRED)
 find_package(rclcpp REQUIRED)
 find_package(rclpy REQUIRED)
-find_package(var_predictor_interfaces REQUIRED)
 find_package(nav2_iic_interfaces REQUIRED)
 find_package(rclcpp_action REQUIRED)
 find_package(rclcpp_lifecycle REQUIRED)
@@ -47,7 +46,6 @@ set(dependencies
   nav2_util
   nav2_core
   tf2
-  var_predictor_interfaces
   nav2_iic_interfaces
   rclcpp_action
   rclcpp_lifecycle

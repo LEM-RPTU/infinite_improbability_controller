@@ -22,9 +22,7 @@ AFAIK .h is for C and not C++ counterpart (https://stackoverflow.com/questions/4
 using namespace std::chrono_literals; // is like `from chrono import s, h` used:LINE 101  
 
 
-#include "var_predictor_interfaces/msg/path_with_cov_array.hpp" /* this would (/will) be needed, if I decide to first subscribe here to the 
-                                                                  predictions and pass it to the mpc_calculation_node.py by the service request.
-                                                                */
+
 #include "nav2_iic_interfaces/srv/mpc_calculation.hpp"
 #include "std_msgs/msg/float64.hpp"
 

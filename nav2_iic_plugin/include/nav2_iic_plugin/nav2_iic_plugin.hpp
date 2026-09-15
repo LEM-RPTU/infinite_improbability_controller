@@ -5,7 +5,6 @@
 #include <vector>
 #include <memory>
 
-#include "var_predictor_interfaces/msg/path_with_cov_array.hpp"
 #include "nav2_iic_interfaces/srv/mpc_calculation.hpp"
 #include "std_msgs/msg/float64.hpp"
 
