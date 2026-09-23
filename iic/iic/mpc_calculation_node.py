@@ -46,7 +46,7 @@ class MpcCalculationNode(Node):
         param_reader = ParameterReader(navigation_params_file_path, default_params_file_path, self.get_logger()) # use when starting in terminal
         self.mpc_cycle_time = 1.0 / param_reader.get_controller_frequency()
         self.N = param_reader.get_param('length_prediction_horizon')
-        self.number_dym_obstacles = param_reader.get_param('number_dym_obstacles')
+        self.number_dym_obstacles = param_reader.get_param('number_dym_obstacles') #-> hoch ansetzen! Waehrend Zyklus aendern, oder komplett rausschmeissen?
         self.w_k_at_waypoints = param_reader.get_param('w_k_at_waypoints')
         self.scaling_ellipse_ref = param_reader.get_param('scaling_ellipse_ref')
         self.d_min = param_reader.get_param('d_min')
@@ -84,13 +84,21 @@ class MpcCalculationNode(Node):
         self.latest_dyn_obstacles = None
         self.waypoints = None
         self.latest_lidar = None
+        self.latest_dyn_obstacles_cycle = None
+        self.number_dym_obstacles_cycle = None
 
 
 
     def mpc_cycle(self, request, response):
         self.get_logger().info('MPC_CYCLE!')
+
+        # save number_dyn_obstacles and latest_dyn_obstacles at start of mpc_cycle for consistency during one cycle 
+        self.latest_dyn_obstacles_cycle = self.latest_dyn_obstacles;
+        self.number_dym_obstacles_cycle = self.number_dym_obstacles;  #case: change during store_dyn_obstacles calllback?
+        self.get_logger().info('number_dym_obstacles_cycle: %s' %self.number_dym_obstacles_cycle)
+
         # don't start before the first predictions of dynamic obstacles arrived
-        if((self.latest_dyn_obstacles is None) or ((self.latest_lidar is None) and self.consider_static_obstacles)):
+        if((self.latest_dyn_obstacles_cycle is None) or ((self.latest_lidar is None) and self.consider_static_obstacles)): # -> change to still do sth, but only static obstacles
             self.get_logger().info('abord cycle')
             response.cmd_vel = TwistStamped() # has zero velocity by default 
             return response
@@ -231,6 +239,8 @@ class MpcCalculationNode(Node):
 
     def store_dyn_obstacles(self, msg):
         self.number_dym_obstacles = len(msg.obstacle_sequences)
+        self.get_logger().error('%s dynamic obstacles perceived!' %self.number_dym_obstacles) 
+
         if((self.number_dym_obstacles == 0)or (self.number_dym_obstacles is None)):
             self.get_logger().error('No dynamic obstacles perceived!') 
 
@@ -276,15 +286,16 @@ class MpcCalculationNode(Node):
         clock_type = now.clock_type
         # time points of the prediction horizon matching the number of states
         mpc_time_points = [ (now + rclpy.duration.Duration(seconds=(k_mpc * self.mpc_cycle_time))) for k_mpc in range(self.N+1)] # time points of the prediction horizon matching the number of states
-        prediction_step_size = 0.1 #self.latest_dyn_obstacles.obstacle_sequences[0].delta_time
-        # prediction_step_size = self.latest_dyn_obstacles.step_size_of_prediction
-        number_prediction_steps = len(self.latest_dyn_obstacles.obstacle_sequences[0].positions)
+        prediction_step_size = 0.1 #self.latest_dyn_obstacles_cycle.obstacle_sequences[0].delta_time
+        # prediction_step_size = self.latest_dyn_obstacles_cycle.step_size_of_prediction
+        number_prediction_steps = len(self.latest_dyn_obstacles_cycle.obstacle_sequences[0].positions)
+        # -> print number prediction_steps
         # wenn time of first prediction step unterschiedlich _> anders auslesen und berechnen vom Rest!!!
-        time_of_first_prediction_step = rclpy.time.Time.from_msg(self.latest_dyn_obstacles.obstacle_sequences[0].header.stamp, clock_type=clock_type) # -> nur eine Zeit, da prediciton für alle Obstacle zur selben Zeit startet?
-        # time_of_first_prediction_step = rclpy.time.Time.from_msg(self.latest_dyn_obstacles.time_of_first_step, clock_type=clock_type)
+        time_of_first_prediction_step = rclpy.time.Time.from_msg(self.latest_dyn_obstacles_cycle.obstacle_sequences[0].header.stamp, clock_type=clock_type) # -> nur eine Zeit, da prediciton für alle Obstacle zur selben Zeit startet?
+        # time_of_first_prediction_step = rclpy.time.Time.from_msg(self.latest_dyn_obstacles_cycle.time_of_first_step, clock_type=clock_type)
         prediction_time_points = [ (time_of_first_prediction_step + rclpy.duration.Duration(seconds=(k_pred * prediction_step_size))) for k_pred in range(number_prediction_steps)]
-        for dyn_obst_num in range(self.number_dym_obstacles):
-            poses_with_cov = self.latest_dyn_obstacles.obstacle_sequences[dyn_obst_num].positions
+        for dyn_obst_num in range(self.number_dym_obstacles_cycle):
+            poses_with_cov = self.latest_dyn_obstacles_cycle.obstacle_sequences[dyn_obst_num].positions
             for k_mpc in range(self.N+1):
                 t_desired = mpc_time_points[k_mpc] # -> should be the one closest to mpc???
                 found_already = False
@@ -302,6 +313,8 @@ class MpcCalculationNode(Node):
         #self.get_logger().info('prediction_time_points:\n'+str(np.array([[stamp_2_float(time.to_msg())] for time in prediction_time_points])))
         #self.get_logger().info('dyn_obst_as_np_array:\n'+str(np.array(dyn_obst_as_list).T))
         #self.get_logger().info('self.latest_dyn_obstacles:\n'+str(self.latest_dyn_obstacles))
+        #self.get_logger().info('self.latest_dyn_obstacles_cycle:\n'+str(self.latest_dyn_obstacles_cycle))
+
 
         return np.array(dyn_obst_as_list).T
 
@@ -309,7 +322,7 @@ class MpcCalculationNode(Node):
 
     def get_rotationmatrix_and_eigenvalues(self, dyn_obst_as_np_array):
         number_columns = dyn_obst_as_np_array.shape[1]
-        if(number_columns != ((self.N+1)*self.number_dym_obstacles)):
+        if(number_columns != ((self.N+1)*self.number_dym_obstacles_cycle)):
             self.get_logger().error('dimensions of dyn_obst_as_np_array are wrong')
         positions = np.empty((2, 0))
         rotation_matrices = np.empty((2, 0))
@@ -340,7 +353,7 @@ class MpcCalculationNode(Node):
             return (np.dot(np.dot(v.T, M0), v) < 1.0) # compare to inequatity constraint
         one_of_them_coinside = False
         for k_wp in chosen_indices:
-            for dyn_obst_num in range(self.number_dym_obstacles):
+            for dyn_obst_num in range(self.number_dym_obstacles_cycle):
                 if(coinsides(k_wp, dyn_obst_num)):
                     one_of_them_coinside = True
                     self.get_logger().info('waypoint at k='+str(k_wp)+' is inside the forecast region of obstacle '+str(dyn_obst_num)+' for this k and therefore the weight on the waypoints is not increased.')
