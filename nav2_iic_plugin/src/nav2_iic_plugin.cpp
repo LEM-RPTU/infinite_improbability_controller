@@ -223,6 +223,8 @@ namespace nav2_iic_plugin // grouping under `namespace`; just like chrono_litera
     // wait if computation was faster than expected
     if (compensate_computation_time)
     {
+      if(computation_time*(1e-6)> expected_computation_time)
+        {RCLCPP_WARN(logger_,"computation time exceeds expected computation time, please adapt! ComputationTime: %f ms :Expected:  %f ms", computation_time*(1e-3), expected_computation_time*(1e3));}
       std::chrono::microseconds expected_computation_time_duration((int)(expected_computation_time / (1e-6)));
       std::this_thread::sleep_until(begin_cycle + expected_computation_time_duration);
       // RCLCPP_INFO(logger_, "cycle time of whole MPC cycle: %3.1f ms", int(std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::steady_clock::now() - begin_cycle).count())*1e-3);
