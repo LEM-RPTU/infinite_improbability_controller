@@ -81,23 +81,21 @@ class MpcCalculationNode(Node):
         self.states_ig = np.array([[0 for step in range(self.N + 1)] for n_state_entry in range(5)])
         self.control_inputs_ig = np.array([[0 for step in range(self.N)] for n_input_entry in range(2)])
         self.cycle_num = 0
-        self.latest_dyn_obstacles = None
+        self.latest_dyn_obstacles = [] # start empty
         self.waypoints = None
         self.latest_lidar = None
-        self.latest_dyn_obstacles_cycle = None
+        self.latest_dyn_obstacles_cycle = None 
         self.number_dym_obstacles_cycle = None
         self.dummy_obstacle_distance = 100.0 # [m] distance of dummy obstacles 
 
 
     def mpc_cycle(self, request, response):
         self.get_logger().info('MPC_CYCLE!')
-
-        # save latest_dyn_obstacles at start of mpc_cycle for consistency during one cycle.
-        
+        # store latest_dyn_obstacles at start of mpc_cycle for consistency during one cycle.
         self.latest_dyn_obstacles_cycle = self.latest_dyn_obstacles
-
-        # don't start before the first predictions of dynamic obstacles arrived (the predictor also publishes, if no obstacles are perceived)
-        if((self.latest_dyn_obstacles_cycle is None) or ((self.latest_lidar is None) and self.consider_static_obstacles)):
+    
+        #concerning static obstacles ... 
+        if((self.latest_lidar is None) and self.consider_static_obstacles):
             self.get_logger().info('abord cycle')
             response.cmd_vel = TwistStamped() # has zero velocity by default 
             return response
@@ -142,7 +140,7 @@ class MpcCalculationNode(Node):
                 start_search = index_closest
             if(self.a_waypoint_is_in_a_forecast_region(do_positions, do_rotation_matrices, do_eig_values, chosen_indices, request.reference_path.poses)):
                 w_k = np.ones(self.N + 1) # do not increase the weight on a waypoint, if it is not possible to achieve it because of a forecast region. Otherwise it could lead to a preventable violation of those, because they are also only implemented as soft constraints.
-        self.get_logger().info('chosen time steps to get higher weights are: '+str(chosen_indices))
+        #self.get_logger().info('chosen time steps to get higher weights are: '+str(chosen_indices))
 
         # convert lidar signal to position of static obstacles (so)
         if(self.consider_static_obstacles):
@@ -231,38 +229,21 @@ class MpcCalculationNode(Node):
         self.acc_at_start_of_cycle = opt_control_inputs[:, [0]]
         self.cycle_num += 1
 
+        self.latest_dyn_obstacles = [] # reset stored obstacles, in case store_dyn_obstacles callback is not being triggered because of missing publisher
+
         # TODO: wait until at least the expected_computation_time has passed. (Best in C++ after measuring the actual computation time.)
         return response
     
 
 
     def store_dyn_obstacles(self, msg):
-        if(len(msg.obstacle_sequences) == 0):
-            self.latest_dyn_obstacles = msg # None or 0?
-
-        elif(len(msg.obstacle_sequences[0].positions) <= 1): 
-            one_of_the_pathes_is_empty = False
-            for obst_num in range(len(msg.obstacle_sequences)):
-                if(len(msg.obstacle_sequences[obst_num].positions) == 1): # if only the current pose has been sent:
-                    msg.obstacle_sequences[obst_num].positions.append(msg.obstacle_sequences[obst_num].positions[0])
-                    self.get_logger().info('received prediction with only 1 time step. This normally only happens at the beginning. The MPC will assume, that the obstacle won\'t move.')
-                else:
-                    self.get_logger().warn('received prediction with 0 time step. This should not happen.')
-                    one_of_the_pathes_is_empty = True
-            if(not one_of_the_pathes_is_empty):
-                self.latest_dyn_obstacles = msg
-            # If only the current position is send, it's better to fill up with the assumtion, that the robot won't move and already start moving.
-            # This is done by appending the current position again. Then the pose for the first two time steps is the same and the extrapolation
-            # in get_interpolated_dyn_obstacles(self) should lead to the assumption, that the obstacle stays at that position.
-            # Otherways, both robots would wait for a few seconds and give no meaningful data for fitting a var-model to the other robots.
-            # If then the robots start moving, the predictions are trash.
-        else:
-            self.latest_dyn_obstacles = msg
-            #self.get_logger().info('received valid prediction')
+        # Callback is called when obstacles_sequences publishes -> only when obstacles are perceived
+        self.latest_dyn_obstacles = msg   
+        #self.get_logger().info('stored perceived dynamic obstacle')
     
     def store_waypoints(self, request, response):
         self.waypoints = request.waypoints
-        self.get_logger().info('received '+str(len(self.waypoints.poses))+' waypoints')
+        #self.get_logger().info('received '+str(len(self.waypoints.poses))+' waypoints')
         #self.get_logger().info('self.waypoints:\n'+str(self.waypoints))
 
         return response
@@ -277,7 +258,7 @@ class MpcCalculationNode(Node):
         #-> end up with an np array consisting of [x,y,cov0, cov1,cov6, cov7] timeseries, concatenated for all obstacles
           # [pose_with_cov_1.pose.position.x, pose_with_cov_1.pose.position.y, pose_with_cov_1.covariance[0],pose_with_cov_1.covariance[1],pose_with_cov_1.covariance[6],pose_with_cov_1.covariance[7]]
         #case: more dynamic obstacles than max possible for MPC structure -> fill up list with those closest to robot
-        obstacle_sequences = list(self.latest_dyn_obstacles_cycle.obstacle_sequences)
+        obstacle_sequences = list(self.latest_dyn_obstacles_cycle.obstacle_sequences) if (self.latest_dyn_obstacles_cycle != []) else []
         if(len(obstacle_sequences) > self.max_number_dym_obstacles):
             def dist_to_robot(obstacle_sequence):
                 p = obstacle_sequence.positions[0].pose.position
@@ -294,10 +275,9 @@ class MpcCalculationNode(Node):
         # time points of the prediction horizon matching the number of states
         mpc_time_points = [ (now + rclpy.duration.Duration(seconds=(k_mpc * self.mpc_cycle_time))) for k_mpc in range(self.N+1)] # time points of the prediction horizon matching the number of states
         prediction_step_size = rclpy.duration.Duration.from_msg(obstacle_sequences[0].delta_time).nanoseconds * 1e-9 if obstacle_sequences else 0.0
-        number_prediction_steps = len(obstacle_sequences[0].positions) if obstacle_sequences else 0 # if there are obstacles
+        number_prediction_steps = len(obstacle_sequences[0].positions) if (len(obstacle_sequences) >0) else 0 # if there are obstacles
         # -> print number prediction_steps
-        # wenn time of first prediction step unterschiedlich->?
-        if obstacle_sequences:
+        if (len(obstacle_sequences)>0):
             time_of_first_prediction_step = rclpy.time.Time.from_msg(obstacle_sequences[0].header.stamp, clock_type=clock_type)
             prediction_time_points = [ (time_of_first_prediction_step + rclpy.duration.Duration(seconds=(k_pred * prediction_step_size))) for k_pred in range(number_prediction_steps)]
         for dyn_obst_num in range(self.number_dym_obstacles_cycle):
