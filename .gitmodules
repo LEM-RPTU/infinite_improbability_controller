@@ -1,4 +1,4 @@
 [submodule "casadi"]
-	path = casadi
+	path = casadi_vendor/casadi
 	url = https://github.com/casadi/casadi.git
 	branch = main

@@ -19,32 +19,19 @@
 
 ## Building and Running
 
-Casadi does not build naturally using `colcon`. To build either
+CasADi is built by the `casadi_vendor` package, which enables IPOPT, OpenMP and threads. No extra arguments are needed:
 
 ```bash
+git submodule update --init --recursive
+sudo apt install coinor-libipopt-dev
 cd ws
-colcon build --cmake-args -DWITH_IPOPT=ON -DWITH_OPENMP=ON -DWITH_THREAD=ON
+colcon build
 ```
 
-which will pass the correct arguments to all packages built by `colcon`, including `casadi`. This will lead to some warnings
+The MPC problem is generated in Python, so the matching Python package is needed as well:
 
 ```bash
-CMake Warning:
-  Manually-specified variables were not used by the project:
-
-    WITH_IPOPT
-    WITH_OPENMP
-    WITH_THREAD
+pip install "casadi==3.6.6"
 ```
-
-which probably will not hurt. Alternatively, copy this file into the `infinite_improbability_controller/casadi`-directory:
-
-```bash
-{
-  "cmake-args": [ "-DWITH_IPOPT=ON", "-DWITH_OPENMP=ON", "-DWITH_THREAD=ON"]
-}
-```
-
-with name `colcon.pkg` and then simply `colcon build`.
 
 ## Steps to create a new combined package from scratch
