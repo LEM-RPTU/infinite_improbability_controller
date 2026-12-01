@@ -14,9 +14,9 @@
 
   <depend>rclcpp</depend>
   <depend>rclpy</depend>
-  <depend>casadi</depend>
+  <depend>casadi_vendor</depend>
   <depend>nlohmann_json</depend>
-
+  
   <exec_depend>common_interfaces</exec_depend>
   <exec_depend>geometry2</exec_depend>
   <exec_depend>nav2_iic_interfaces</exec_depend>
