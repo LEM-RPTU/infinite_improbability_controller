@@ -79,8 +79,10 @@ def get_time_discrete_model(continuous_ssm: casadi.Function, use_rk4: bool, kine
 def export_kinematic_information():
   chosen_kinematic_module = get_kinematic_python_module()
   kinematic_info:KinematicInformation = chosen_kinematic_module.get_kinematic_information()
-  directory_of_this_file = os.path.dirname(os.path.realpath(__file__))
-  python_casadi_dir = os.path.realpath(os.path.join(directory_of_this_file, ".."))
+  # abspath, not realpath: with 'colcon build --symlink-install' realpath would follow the installed
+  # symlink back into src/, but the C++ controller reads the exported files from the install directory.
+  directory_of_this_file = os.path.dirname(os.path.abspath(__file__))
+  python_casadi_dir = os.path.abspath(os.path.join(directory_of_this_file, ".."))
   with open(os.path.join(python_casadi_dir, "kinematic_information.json"), "w") as kinematic_information_file:
     json.dump(asdict(kinematic_info), kinematic_information_file)
   # tested with:
@@ -94,8 +96,10 @@ def export_time_discrete_model():
   arg_parser.add_argument("--use_rk4", action="store_true")
   args, _ = arg_parser.parse_known_args()
   time_discrete_model:casadi.Function = chosen_kinematic_module.get_time_discrete_model(args.use_rk4)
-  directory_of_this_file = os.path.dirname(os.path.realpath(__file__))
-  python_casadi_dir = os.path.realpath(os.path.join(directory_of_this_file, ".."))
+  # abspath, not realpath: with 'colcon build --symlink-install' realpath would follow the installed
+  # symlink back into src/, but the C++ controller reads the exported files from the install directory.
+  directory_of_this_file = os.path.dirname(os.path.abspath(__file__))
+  python_casadi_dir = os.path.abspath(os.path.join(directory_of_this_file, ".."))
   time_discrete_model.save(os.path.join(python_casadi_dir, "time_discrete_model.casadi"))
   # tested with:
   # python3 kinematic.py export_time_discrete_model --kinematic_type differential --use_rk4    # for using runge kutta 4

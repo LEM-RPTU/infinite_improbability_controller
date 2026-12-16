@@ -11,7 +11,6 @@ PolygonObstacles::PolygonObstacles(
   const int max_number_obstacles,
   const int max_number_verteces_per_obstacles,
   const std::string node_namespace
-  //   const double minimum_distance_between_vertices // taken from costmap_converter_node in every cycle
 ) :
   min_inner_polygon_angle(min_inner_polygon_angle),
   max_number_obstacles(max_number_obstacles),
@@ -46,8 +45,10 @@ void PolygonObstacles::update(const geometry_msgs::msg::PoseStamped & pose_in_pl
 
   // preprocessing of poygons
   // (all is done assuming that the vertices go counterclockwise around the polygon)
-  double minimum_distance_between_vertices = this->costmap_converter_node->get_parameter("PolygonDBSMCCH.convex_hull_min_pt_separation").as_double();
-  minimum_distance_between_vertices = std::max<double>(minimum_distance_between_vertices, 0.02); // define a minimum even if the parameter is defined as 0.0
+  // Size of the squares/rectangles that replace point and line obstacles, and distance between the two
+  // vertices that replace a too sharp corner. Fixed to the default of costmap_converter's
+  // 'convex_hull_min_pt_separation' (costmap_converter never declares its parameters, so they can't be read here).
+  const double minimum_distance_between_vertices = 0.1;
   this->processed_polygons = this->unprocessed_polygons;
   express_all_obstacles_as_polygons(minimum_distance_between_vertices);
   remove_small_angles_in_polygon(minimum_distance_between_vertices);

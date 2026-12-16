@@ -26,8 +26,10 @@ def export_mpc_component_parameter_information():
   components_params_info = mpcComponentsParametersInformation(default={}, description={})
   for module in components_modules:
     module.get_additional_params(components_params_info)
-  directory_of_this_file = os.path.dirname(os.path.realpath(__file__))
-  python_casadi_dir = os.path.realpath(os.path.join(directory_of_this_file, ".."))
+  # abspath, not realpath: with 'colcon build --symlink-install' realpath would follow the installed
+  # symlink back into src/, but the C++ controller reads the exported files from the install directory.
+  directory_of_this_file = os.path.dirname(os.path.abspath(__file__))
+  python_casadi_dir = os.path.abspath(os.path.join(directory_of_this_file, ".."))
   with open(os.path.join(python_casadi_dir, "mpc_components_parameters_imformations.json"), "w") as component_param_info_file:
     json.dump(asdict(components_params_info), component_param_info_file)
   # test with:

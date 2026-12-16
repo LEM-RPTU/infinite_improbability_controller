@@ -266,7 +266,9 @@ def create_mpc_problem(mpc_cycle_time, use_rk4, use_max_cpu_time, length_predict
         [opt_control_inputs, opt_states, next_states_ig, next_control_inputs_ig, cmd_vel_as_dict.to_casadi()])
     
     # serialize casadi function
-    directory = os.path.dirname(os.path.realpath(__file__))
+    # abspath, not realpath: with 'colcon build --symlink-install' realpath would follow the installed
+    # symlink back into src/, but the C++ controller reads the exported files from the install directory.
+    directory = os.path.dirname(os.path.abspath(__file__))
     mpc_cycle_func.save(os.path.join(directory, "mpc_problem_definition.casadi"))
     return mpc_cycle_func
 
