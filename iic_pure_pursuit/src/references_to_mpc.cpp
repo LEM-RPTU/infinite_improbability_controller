@@ -42,7 +42,7 @@ casadi::DM ReferencesToMPC::get_time_dependent_weights(const nav_msgs::msg::Path
       */
       int index_closest = 0;
       double smallest_distance = nav2_util::geometry_utils::euclidean_distance(waypoint.pose, this->reference_poses_as_path.poses[0].pose);
-      for(int i=search_start; i<=(this->length_prediction_horizon+1); i++){
+      for(int i=search_start; i<=this->length_prediction_horizon; i++){
         double distance = nav2_util::geometry_utils::euclidean_distance(waypoint.pose, this->reference_poses_as_path.poses[i].pose);
         if(distance < smallest_distance){
           index_closest = i;
