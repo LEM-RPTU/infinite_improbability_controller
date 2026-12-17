@@ -40,14 +40,17 @@ class VelSmootherIntegrator(Node):
         self.next_vel = Twist()
         self.next_vel_time = rclpy.time.Time()
         self.acceleration = Twist()
-        self.first_update_cycle_is_done = False
+        # Only publish while the controller is driving. When the robot has been commanded to stand still,
+        # stay quiet, so that other nodes can use cmd_vel (e.g. the spin and backup recoveries of behavior_server).
+        self.is_publishing = False
 
     def update(self, msg:Twist):
         self.last_vel = self.next_vel
         self.last_vel_time = self.next_vel_time
         self.next_vel = msg
         self.next_vel_time = self.get_clock().now() + self.mpc_cycle_time_duration # here I receive the velocity at k=1 (not k=0), which therefore corresponds to a time point, that is 1 step in the future
-        if(not self.first_update_cycle_is_done):
+        if(not self.is_publishing):
+            # start a new ramp from standstill now
             self.last_vel_time = self.next_vel_time - self.mpc_cycle_time_duration
         self.acceleration.linear.x = (self.next_vel.linear.x - self.last_vel.linear.x) / self.mpc_cycle_time
         self.acceleration.linear.y = (self.next_vel.linear.y - self.last_vel.linear.y) / self.mpc_cycle_time
@@ -55,11 +58,12 @@ class VelSmootherIntegrator(Node):
         self.acceleration.angular.x = (self.next_vel.angular.x - self.last_vel.angular.x) / self.mpc_cycle_time
         self.acceleration.angular.y = (self.next_vel.angular.y - self.last_vel.angular.y) / self.mpc_cycle_time
         self.acceleration.angular.z = (self.next_vel.angular.z - self.last_vel.angular.z) / self.mpc_cycle_time
-        self.first_update_cycle_is_done = True
+        self.is_publishing = True
     
     def smoother_cycle(self):
-        if(self.first_update_cycle_is_done):
-            delta_t = (self.get_clock().now() - self.last_vel_time).nanoseconds * 1e-9
+        if(self.is_publishing):
+            now = self.get_clock().now()
+            delta_t = (now - self.last_vel_time).nanoseconds * 1e-9
             delta_t = min(delta_t, self.mpc_cycle_time)
             integrated_vel = Twist()
             integrated_vel.linear.x = self.last_vel.linear.x + delta_t * self.acceleration.linear.x
@@ -69,6 +73,9 @@ class VelSmootherIntegrator(Node):
             integrated_vel.angular.y = self.last_vel.angular.y + delta_t * self.acceleration.angular.y
             integrated_vel.angular.z = self.last_vel.angular.z + delta_t * self.acceleration.angular.z
             self.pub_.publish(integrated_vel)
+            ramp_is_finished = now >= self.next_vel_time
+            if(ramp_is_finished and self.next_vel == Twist()):
+                self.is_publishing = False
 
 
 
