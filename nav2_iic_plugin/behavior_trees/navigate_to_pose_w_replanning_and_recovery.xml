@@ -14,8 +14,11 @@
             <ClearEntireCostmap name="ClearGlobalCostmap-Context" service_name="global_costmap/clear_entirely_global_costmap"/>
           </RecoveryNode>
         </RateController>
-        <!-- Custom BT for Waypoint publisher -->
-        <PublishGoalsViaServiceRequest goals="{goals}"/>
+        <!-- Custom BT for Waypoint publisher. Without a goals port it sends an empty list,
+             so the controller forgets waypoints from an earlier NavigateThroughPoses goal.
+             Do not add goals="{goals}" here: it creates an empty "goals" blackboard entry,
+             and GoalUpdated (in RecoveryFallback) throws "Any::cast failed because it is empty" on it. -->
+        <PublishGoalsViaServiceRequest/>
         <RecoveryNode number_of_retries="1" name="FollowPath">
           <!-- MPC plugin path from the plugin.xml (?) -->
           <FollowPath path="{path}" controller_id="FollowPath"/>

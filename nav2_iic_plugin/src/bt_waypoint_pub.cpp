@@ -71,6 +71,7 @@ inline BT::NodeStatus PublishGoalsViaServiceRequest::tick()
     initialize();
   }
 
+  // Stays empty if the port is not set (NavigateToPose): the controller then clears its waypoints.
   Goals goal_poses;
   getInput("goals", goal_poses);
 
