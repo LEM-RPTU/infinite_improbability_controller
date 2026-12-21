@@ -87,6 +87,7 @@ def add_kinematic_specific_constraints(kinematic_params_as_dict:dict, N:int, sta
   g:casadi.SX = constraints['g']
   glb:list = constraints['glb']
   gub:list = constraints['gub']
+  labels:list = constraints['labels'] # one (name, k) per row of g, only used for visualization
 
   # state constraints
   for k in range(1, N+1): # k = 1 ... N
@@ -94,10 +95,12 @@ def add_kinematic_specific_constraints(kinematic_params_as_dict:dict, N:int, sta
     g = casadi.vertcat(g, linear_velocities[k])
     glb.append(-max_linear_velocity)
     gub.append(max_linear_velocity)
+    labels.append(("linear_velocity", k))
     # angular velocities:
     g = casadi.vertcat(g, angular_velocities[k])
     glb.append(-max_angular_velocity)
     gub.append(max_angular_velocity)
+    labels.append(("angular_velocity", k))
   
   # input constraints
   for k in range(N): # k = 0 ... N-1
@@ -105,10 +108,12 @@ def add_kinematic_specific_constraints(kinematic_params_as_dict:dict, N:int, sta
     g = casadi.vertcat(g, linear_accelerations[k])
     glb.append(-max_linear_acceleration)
     gub.append(max_linear_acceleration)
+    labels.append(("linear_acceleration", k))
     # angular accelerations
     g = casadi.vertcat(g, angular_accelerations[k])
     glb.append(-max_angular_acceleration)
     gub.append(max_angular_acceleration)
+    labels.append(("angular_acceleration", k))
 
   # constraints depending on states and inputs
   for k in range(N): # k = 0 ... N-1
@@ -118,6 +123,7 @@ def add_kinematic_specific_constraints(kinematic_params_as_dict:dict, N:int, sta
   constraints['g'] = g
   constraints['glb'] = glb
   constraints['gub'] = gub
+  constraints['labels'] = labels
 
 
 

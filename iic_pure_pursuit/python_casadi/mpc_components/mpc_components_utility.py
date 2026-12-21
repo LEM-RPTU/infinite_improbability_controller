@@ -8,10 +8,17 @@ import json
 from dataclasses import asdict
 
 def get_param(name):
+  # value from the command line (the C++ controller passes all of them), otherwise the default that the component declares in get_additional_params()
   arg_parser = argparse.ArgumentParser()
-  arg_parser.add_argument(f"--{name}", type=float, default=1.0)
+  arg_parser.add_argument(f"--{name}", type=float, default=None)
   args, _ = arg_parser.parse_known_args()
-  return getattr(args, name)
+  value = getattr(args, name)
+  if value is None:
+    defaults = get_mpc_components_parameters_information().default
+    if name not in defaults:
+      raise ValueError(f"Error: the parameter '{name}' is neither given on the command line nor declared by one of the selected mpc_components")
+    value = defaults[name]
+  return value
 
 
 
@@ -21,11 +28,15 @@ class mpcComponentsParametersInformation:
   description: dict
 
 
-def export_mpc_component_parameter_information():
-  components_modules = get_mpc_components_module()
+def get_mpc_components_parameters_information() -> mpcComponentsParametersInformation:
   components_params_info = mpcComponentsParametersInformation(default={}, description={})
-  for module in components_modules:
+  for module in get_mpc_components_module():
     module.get_additional_params(components_params_info)
+  return components_params_info
+
+
+def export_mpc_component_parameter_information():
+  components_params_info = get_mpc_components_parameters_information()
   # abspath, not realpath: with 'colcon build --symlink-install' realpath would follow the installed
   # symlink back into src/, but the C++ controller reads the exported files from the install directory.
   directory_of_this_file = os.path.dirname(os.path.abspath(__file__))
