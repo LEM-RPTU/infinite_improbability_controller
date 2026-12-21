@@ -146,9 +146,9 @@ Source for CasADi installation: [here](https://github.com/zehuilu/Tutorial-on-Ca
 
   - Select the corresponding BT xml files. You can of course hardcode the absolute file path into the parameters in the yaml, but we would recommend adapting the launch file as follows:
   ```python
-  nav2_iic_plugin_share = get_package_share_directory('nav2_iic_plugin')  
-  bt_xml_though_poses_w_publishing_waypoints = os.path.join(nav2_iic_plugin_share, 'behavior_trees', 'navigate_through_poses_w_replanning_and_recovery.xml')
-  bt_xml_to_pose_w_publishing_waypoints = os.path.join(nav2_iic_plugin_share, 'behavior_trees', 'navigate_to_pose_w_replanning_and_recovery.xml')
+  nav2_iic_behavior_tree_share = get_package_share_directory('nav2_iic_behavior_tree')  
+  bt_xml_though_poses_w_publishing_waypoints = os.path.join(nav2_iic_behavior_tree_share, 'behavior_trees', 'navigate_through_poses_w_replanning_and_recovery.xml')
+  bt_xml_to_pose_w_publishing_waypoints = os.path.join(nav2_iic_behavior_tree_share, 'behavior_trees', 'navigate_to_pose_w_replanning_and_recovery.xml')
 
   nav2_config_file = ReplaceString(
       source_file=params_file,
@@ -258,13 +258,13 @@ infinite_improbability_controller
 │   ├── package.xml
 │   └── srv
 │       └── GiveWaypointsToMpc.srv
-├── nav2_iic_plugin
+├── nav2_iic_behavior_tree
 │   ├── behavior_trees
 │   │   ├── navigate_through_poses_w_replanning_and_recovery.xml
 │   │   └── navigate_to_pose_w_replanning_and_recovery.xml
 │   ├── CMakeLists.txt
 │   ├── include
-│   │   └── nav2_iic_plugin
+│   │   └── nav2_iic_behavior_tree
 │   │       └── bt_waypoint_pub.hpp
 │   ├── LICENSE
 │   ├── package.xml
@@ -293,7 +293,7 @@ What's important about the file structure:
 - `iic_pure_pursuit/python_casadi/kinematics`: here you define your own kinematic model (if you want)
 - `iic_pure_pursuit/python_casadi/mpc_components`: here you define your own parts of the MPC problem definition (if you want)
 - `nav2_iic_interfaces`: package that defines the interface (service type) that we use to send the waypoints from the BT node to the controller plugin
-- `nav2_iic_plugin`: package that includes the BT node to send the waypoints to the controller plugin
+- `nav2_iic_behavior_tree`: package that includes the BT node to send the waypoints to the controller plugin
 - `nav2_iic_velocity_smoother`: package, that includes our own velocity smoother (that can be easily modeled in the MPC formulation in contrast to the default velocity smoother)
 
 Important classes:

@@ -1,9 +1,9 @@
 <?xml version="1.0"?>
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
-  <name>nav2_iic_plugin</name>
+  <name>nav2_iic_behavior_tree</name>
   <version>0.0.0</version>
-  <description>TODO: Package description</description>
+  <description>Behavior tree node (and the behavior trees using it) that sends the remaining waypoints to the IIC controller plugin</description>
   <maintainer email="lul42xex@rptu.de">rcj</maintainer>
   <license>Apache-2.0</license>
 

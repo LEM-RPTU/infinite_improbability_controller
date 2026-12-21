@@ -24,7 +24,7 @@ using namespace std::chrono_literals;
 #include "nav2_iic_interfaces/srv/give_waypoints_to_mpc.hpp"
 #include "nav2_util/geometry_utils.hpp"
 
-#include "nav2_iic_plugin/bt_waypoint_pub.hpp"
+#include "nav2_iic_behavior_tree/bt_waypoint_pub.hpp"
 
 namespace nav2_behavior_tree
 {
