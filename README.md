@@ -88,7 +88,7 @@ Source for CasADi installation: [here](https://github.com/zehuilu/Tutorial-on-Ca
         xy_goal_tolerance: 0.25 #0.25
         yaw_goal_tolerance: 0.2
         stateful: True
-      # MpcDynObstaclesController parameters
+      # PurePursuitIIC parameters
       FollowPath:
         plugin: "nav2_iic::PurePursuitIIC" # "nav2_regulated_pure_pursuit_controller::RegulatedPurePursuitController"
         length_prediction_horizon: 15
@@ -210,8 +210,6 @@ infinite_improbability_controller
 ├── casadi
 ├── iic_pure_pursuit
 │   ├── CMakeLists.txt
-│   ├── config
-│   │   └── default_params.yaml
 │   ├── iic_pure_pursuit.xml
 │   ├── include
 │   │   └── iic_pure_pursuit

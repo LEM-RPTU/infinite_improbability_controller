@@ -85,9 +85,8 @@ install(DIRECTORY include/
   DESTINATION include/
 )
 
-# Install required directories (e.g. launch, config)
+# Install the Python scripts that define the MPC problem (called at runtime by the C++ plugin)
 install(DIRECTORY 
-  config
   python_casadi
   DESTINATION share/${PROJECT_NAME}
 )

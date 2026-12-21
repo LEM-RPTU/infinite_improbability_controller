@@ -2,7 +2,6 @@
 
 import rclpy
 import math
-import os
 import yaml
 import csv
 from rclpy.node import Node
@@ -13,7 +12,6 @@ from geometry_msgs.msg import PoseStamped, Twist
 from nav_msgs.msg import Path
 from builtin_interfaces.msg import Time
 from functools import partial
-from ament_index_python.packages import get_package_share_directory
 import rclpy.time
 import copy
 
@@ -24,8 +22,6 @@ class VelSmootherIntegrator(Node):
 
         # Parameters
         self.declare_parameter('params_file', 'default_string')
-        this_mpc_package_share = get_package_share_directory('nav2_iic_velocity_smoother')
-        default_params_file_path = os.path.join(this_mpc_package_share, 'config', 'default_params.yaml')
         self.params_file_path = self.get_parameter('params_file').get_parameter_value().string_value
         with open(self.params_file_path, 'r') as stream:
             self.params_file = yaml.safe_load(stream)
