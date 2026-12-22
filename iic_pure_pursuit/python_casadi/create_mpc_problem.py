@@ -2,7 +2,7 @@
 """Defines the MPC problem in CasADi and exports it to 'mpc_problem_definition.casadi'.
 
 At runtime the C++ controller calls this script with all of its ROS parameters (see MPCproblem::call_python_to_export_mpc_problem)
-and loads the exported file. The plot_*.py scripts in this directory use define_mpc_problem() to visualize the problem;
+and loads the exported file. The plot_*.py scripts in visualization/ use define_mpc_problem() to visualize the problem;
 they are never called at runtime.
 """
 

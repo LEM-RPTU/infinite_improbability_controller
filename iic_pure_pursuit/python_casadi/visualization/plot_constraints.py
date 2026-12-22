@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
-"""Visualizes every constraint of create_mpc_problem.py (glb <= g <= gub) at the solution of one MPC cycle.
+"""Visualizes every constraint (glb <= g <= gub) at the solution of one MPC cycle (--mpc_problem, see visualization_utility.py).
 
 The constraints are grouped by their label (see MpcProblemDefinition.constraint_labels), so constraints added later
 (e.g. by a new kinematic or mpc_component) show up here without changing this script:
   1) the kinematic model x_{k+1} = f(x_k, u_k): equality constraints, softened to +/- state_const_tolerance
   2) all other constraints over the time step k with their lower and upper bounds (kinematic limits, obstacles, ...)
-  3) the obstacle constraint in the x-y plane: the obstacle function and its limit, with the predicted trajectory
+  3) only for problems with obstacles: the obstacle constraint in the x-y plane, the obstacle function and its limit,
+     with the predicted trajectory
 
 Examples:
   python3 plot_constraints.py --kinematic_type differential --use_rk4
-  python3 plot_constraints.py --kinematic_type ackermann --use_rk4 --axis_distance 0.32 --max_steering_angle 0.5
+  python3 plot_constraints.py --kinematic_type ackermann --use_rk4 --max_steering_angular_velocity 0.5
+  python3 plot_constraints.py --mpc_problem create_mpc_problem --kinematic_type differential --use_rk4
 """
 
 import argparse
@@ -73,21 +75,24 @@ def main():
     for axis in axes[-1]:
         axis.set_xlabel("time step k")
     figure_limits.legend(*axes[0, 0].get_legend_handles_labels(), loc="upper right", fontsize=8)
-    figure_limits.suptitle(f"Constraints of the MPC ('{name}', {status}) at the optimum, with their bounds")
+    figure_limits.suptitle(f"Constraints of '{mpc_args.mpc_problem}' ('{name}', {status}) at the optimum, with their bounds")
     figure_limits.tight_layout()
 
-    # 3) the obstacle constraint in the x-y plane
-    figure_map, axis = plot.subplots(figsize=(9, 8))
-    vis.plot_scenario(axis, definition, scenario, references, param)
-    vis.plot_trajectory(axis, definition, solution.states, "predicted trajectory (optimal states)")
-    axis.set_xlim(-1.0, 4.5)
-    axis.set_ylim(-1.0, 4.0)
-    axis.legend(loc="upper left", fontsize=8)
-    figure_map.suptitle(f"Obstacle constraint: obstacle function(position_k) - slack <= {vis.obstacle_threshold(definition)} for k = 1 ... N\n"
-                        f"(sigmoid_scaling_const = {mpc_args.sigmoid_scaling_const:g}, slack at the optimum = {solution.slack:.3g})")
+    figures = {f"constraints_{name}_kinematic_model": figure_model, f"constraints_{name}_bounds": figure_limits}
 
-    vis.show_or_save({f"constraints_{name}_kinematic_model": figure_model, f"constraints_{name}_bounds": figure_limits,
-                      f"constraints_{name}_obstacles": figure_map}, scenario_args.save)
+    # 3) the obstacle constraint in the x-y plane (only for problems with obstacles)
+    if definition.obstacle_function is not None:
+        figure_map, axis = plot.subplots(figsize=(9, 8))
+        vis.plot_scenario(axis, definition, scenario, references, param)
+        vis.plot_trajectory(axis, definition, solution.states, "predicted trajectory (optimal states)")
+        axis.set_xlim(-1.0, 4.5)
+        axis.set_ylim(-1.0, 4.0)
+        axis.legend(loc="upper left", fontsize=8)
+        figure_map.suptitle(f"Obstacle constraint: obstacle function(position_k) - slack <= {vis.obstacle_threshold(definition)} for k = 1 ... N\n"
+                            f"(sigmoid_scaling_const = {mpc_args.sigmoid_scaling_const:g}, slack at the optimum = {solution.slack:.3g})")
+        figures[f"constraints_{name}_obstacles"] = figure_map
+
+    vis.show_or_save(figures, scenario_args.save)
 
 
 if __name__ == "__main__":

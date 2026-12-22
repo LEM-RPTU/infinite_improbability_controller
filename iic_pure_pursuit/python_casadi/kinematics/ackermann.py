@@ -8,10 +8,10 @@ except Exception:
 def get_kinematic_information() -> kinematic.KinematicInformation:
   kinematic_info = kinematic.KinematicInformation(
     name="ackermann",
-    description="Ackermann model assuming the base_frame is in the middle of the rear wheels (approximated as bicycle model)",
+    description="Ackermann model (approximated as bicycle model) whose reference point is the middle of the rear axle (frame rear_axis of the rccar)",
     state_dimension = 5,
     input_dimension = 2,
-    parameter_dimension = 5,
+    parameter_dimension = 6,
     state_index={
       'x': 0, 
       'y': 1, 
@@ -28,21 +28,24 @@ def get_kinematic_information() -> kinematic.KinematicInformation:
       'max_steering_angle': 1,
       'max_linear_velocity': 2,
       'max_angular_velocity': 3,
-      'max_linear_acceleration': 4
+      'max_linear_acceleration': 4,
+      'max_steering_angular_velocity': 5
     },
     parameter_defaults={
-      'axis_distance': 0.3,
-      'max_steering_angle': 30 * (3.14/180), # 30 degrees in radians
+      'axis_distance': 0.328,                 # rccar (rccar_description: 2 * wheel_xoff)
+      'max_steering_angle': 0.5,              # rccar (steering_limit of the Gazebo AckermannSteering plugin)
       'max_linear_velocity': 0.7,
-      'max_angular_velocity': 0.3,
-      'max_linear_acceleration': 0.7
+      'max_angular_velocity': 1.0,
+      'max_linear_acceleration': 0.7,
+      'max_steering_angular_velocity': 1.0    # guess, to be checked on the real rccar
     },
     parameter_description={
       'axis_distance': 'distance between front and rear axis',
       'max_steering_angle': 'steering angle stays between +/- max_steering_angle (given in radians)',
       'max_linear_velocity': 'linear velocity stays between +/- max_linear_velocity',
       'max_angular_velocity': 'angular velocity stays between +/- max_angular_velocity',
-      'max_linear_acceleration': 'linear acceleration stays between +/- max_linear_acceleration'
+      'max_linear_acceleration': 'linear acceleration stays between +/- max_linear_acceleration',
+      'max_steering_angular_velocity': 'steering angular velocity stays between +/- max_steering_angular_velocity (given in radians per second)'
     },
     default_mpc_components = ['lqr_for_ackermann']
   )
@@ -89,6 +92,7 @@ def add_kinematic_specific_constraints(kinematic_params_as_dict:dict, N:int, sta
   max_linear_velocity     = kinematic_params_as_dict['max_linear_velocity']
   max_angular_velocity    = kinematic_params_as_dict['max_angular_velocity']
   max_linear_acceleration = kinematic_params_as_dict['max_linear_acceleration']
+  max_steering_angular_velocity = kinematic_params_as_dict['max_steering_angular_velocity']
 
   g:casadi.SX = constraints['g']
   glb:list = constraints['glb']
@@ -121,6 +125,11 @@ def add_kinematic_specific_constraints(kinematic_params_as_dict:dict, N:int, sta
     glb.append(-max_linear_acceleration)
     gub.append(max_linear_acceleration)
     labels.append(("linear_acceleration", k))
+    # steering angular velocities
+    g = casadi.vertcat(g, steering_angular_velocity[k])
+    glb.append(-max_steering_angular_velocity)
+    gub.append(max_steering_angular_velocity)
+    labels.append(("steering_angular_velocity", k))
 
   # constraints depending on states and inputs
   for k in range(N): # k = 0 ... N-1
@@ -165,13 +174,3 @@ def get_cmd_vel_as_dict(kinematic_params_as_dict:dict, N:int, optimal_state_traj
   cmd_vel_as_dict.angular_z = linear_velocity[1] * casadi.tan(steering_angle[1]) / axis_distance # compare with state_dot[2] in get_time_discrete_model
 
   return cmd_vel_as_dict
-
-
-
-# TODO: add kinematics for ackermann, where the base_frame is not in the middle of the rear wheels
-#       Alternative: define a general offset between the base frame and the point described by the kinematics (independent of the kinematic type)
-#       see: https://dingyan89.medium.com/simple-understanding-of-kinematic-bicycle-model-81cac6420357
-
-# TODO: add constraint for explicitly limiting 'steering_angular_velocity'
-#       currently it is implicitly limited to +/- 2 * max_steering_angle / mpc_cycle_time
-#       you can at most turn the steering_angle from all the way left to all the way right within one time step

@@ -1,8 +1,11 @@
-"""Shared code of the plot_*.py scripts: builds the MPC problem from create_mpc_problem.py, a test scenario, and solves one cycle.
+"""Shared code of the plot_*.py scripts: builds an MPC problem, a test scenario, and solves one cycle.
 
 Only for visualizing the MPC problem; never called by the controller at runtime.
-Every plot script takes the same command line arguments as create_mpc_problem.py (parameters that are not given take their
-defaults), plus the scenario arguments of add_scenario_arguments() and --save.
+--mpc_problem chooses the problem:
+  kinematics_only     mpc_problems/kinematics_only.py (stage A.1: kinematic model and limits, no obstacles), the default
+  create_mpc_problem  create_mpc_problem.py (the problem of the old controller PurePursuitIIC, with static obstacles)
+Every plot script takes the same command line arguments as the chosen problem's script (parameters that are not given take
+their defaults), plus the scenario arguments of add_scenario_arguments() and --save.
 """
 
 import sys
@@ -14,9 +17,11 @@ from dataclasses import dataclass
 import numpy as np
 import casadi
 import matplotlib.pyplot as plot
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__)))) # python_casadi/, for the MPC problems, kinematics/ and mpc_components/
 import casadi_utility
 import create_mpc_problem
-from create_mpc_problem import MpcProblemDefinition
+from mpc_problems import mpc_problem, kinematics_only
+from mpc_problems.mpc_problem import MpcProblemDefinition
 from mpc_components.mpc_components_utility import get_mpc_components_parameters_information, get_param
 
 
@@ -24,13 +29,31 @@ from mpc_components.mpc_components_utility import get_mpc_components_parameters_
 # MPC problem
 # ------------------------------------------------------------------------------------------------
 
+MPC_PROBLEMS = ("kinematics_only", "create_mpc_problem")
+
+
 def load_mpc_problem() -> tuple[MpcProblemDefinition, argparse.Namespace]:
-    args = create_mpc_problem.parse_arguments()
+    # returns the problem and the arguments of its script, plus 'mpc_problem' (the name of the problem)
+    arg_parser = argparse.ArgumentParser(allow_abbrev=False)
+    arg_parser.add_argument("--mpc_problem", choices=MPC_PROBLEMS, default="kinematics_only")
+    problem_name = arg_parser.parse_known_args()[0].mpc_problem
+    args = create_mpc_problem.parse_arguments() if problem_name == "create_mpc_problem" else kinematics_only.parse_arguments()
+    args.mpc_problem = problem_name
     if "--mpc_components" not in sys.argv:
         # like the C++ controller: without a list, the default components of the kinematic are used
         kinematic_module = importlib.import_module(f"kinematics.{args.kinematic_type}")
         sys.argv += ["--mpc_components"] + kinematic_module.get_kinematic_information().default_mpc_components
-    definition = create_mpc_problem.define_mpc_problem(
+    if problem_name == "create_mpc_problem":
+        definition = define_problem_of_create_mpc_problem(args)
+    else:
+        definition = kinematics_only.define_mpc_problem(args)
+    print_parameters(args, definition)
+    return definition, args
+
+
+def define_problem_of_create_mpc_problem(args: argparse.Namespace) -> MpcProblemDefinition:
+    # the old controller's problem, in the MpcProblemDefinition of mpc_problems/mpc_problem.py
+    old = create_mpc_problem.define_mpc_problem(
         mpc_cycle_time=args.mpc_cycle_time,
         use_rk4=args.use_rk4,
         length_prediction_horizon=args.length_prediction_horizon,
@@ -40,12 +63,19 @@ def load_mpc_problem() -> tuple[MpcProblemDefinition, argparse.Namespace]:
         max_number_verteces_per_obstacles=args.max_number_verteces_per_obstacles,
         sigmoid_scaling_const=args.sigmoid_scaling_const,
         kinematic_type=args.kinematic_type)
-    print_parameters(args, definition)
-    return definition, args
+    return MpcProblemDefinition(
+        N=old.N, sample_time=old.sample_time, kinematic_module=old.kinematic_module,
+        kinematic_information=old.kinematic_information, kinematic_params=old.kinematic_params, discrete_ssm=old.discrete_ssm,
+        symbols=old.symbols,
+        decision_variable_parts=["states_except_initial", "control_inputs", "slag_variable_static_obstacles"],  # order of create_mpc_problem.py
+        param_parts=["initial_state", "reference_points", "reference_velocities", "weight_k",
+                     "obstacles_inequality_matrix", "obstacles_are_on", "edges_are_on", "reference_heading_angles"],
+        cost_terms=old.cost_terms, g=old.g, glb=old.glb, gub=old.gub, constraint_labels=old.constraint_labels,
+        obstacle_function=old.obstacle_function)
 
 
 def print_parameters(args: argparse.Namespace, definition: MpcProblemDefinition):
-    print("MPC problem of create_mpc_problem.py with these parameters (not given ones are defaults):")
+    print(f"MPC problem '{args.mpc_problem}' with these parameters (not given ones are defaults):")
     for name, value in vars(args).items():
         print(f"  {name}: {value}")
     print("  kinematic parameters:")
@@ -100,8 +130,10 @@ def create_scenario(definition: MpcProblemDefinition, scenario_args: argparse.Na
     index = definition.kinematic_information.state_index
     initial_state[index["y"]] = scenario_args.initial_y
 
-    # a box (already expanded by the robot's size, like in PolygonObstacles) that partly blocks the plan
-    obstacles = [] if scenario_args.no_obstacle else [np.array([[1.3, -0.05], [1.8, -0.05], [1.8, 0.4], [1.3, 0.4]])]
+    # a box (already expanded by the robot's size, like in PolygonObstacles) that partly blocks the plan,
+    # only for problems with obstacles
+    has_obstacles = definition.obstacle_function is not None and not scenario_args.no_obstacle
+    obstacles = [np.array([[1.3, -0.05], [1.8, -0.05], [1.8, 0.4], [1.3, 0.4]])] if has_obstacles else []
     return Scenario(global_plan, initial_state, obstacles, scenario_args.desired_velocity)
 
 
@@ -166,15 +198,21 @@ def obstacle_inequalities(definition: MpcProblemDefinition, obstacles: list) -> 
     return inequality_matrix, obstacles_are_on, edges_are_on
 
 
+def parameter_values(definition: MpcProblemDefinition, scenario: Scenario, references: References) -> dict:
+    # name -> value of every entry of definition.param_parts
+    values = {"initial_state": scenario.initial_state, "reference_points": references.points,
+              "reference_velocities": references.velocities, "reference_heading_angles": references.heading_angles,
+              "weight_k": references.weight_k}
+    if "edges_are_on" in definition.param_parts:
+        values["obstacles_inequality_matrix"], values["obstacles_are_on"], values["edges_are_on"] = \
+            obstacle_inequalities(definition, scenario.obstacles)
+    return {name: values[name] for name in definition.param_parts}
+
+
 def pack_param(definition: MpcProblemDefinition, scenario: Scenario, references: References) -> casadi.DM:
-    # the casadi parameter vector of the solver, built by the same symbols as in create_mpc_problem.py
-    symbols = definition.symbols
-    names = ["initial_state", "reference_points", "reference_velocities", "reference_heading_angles", "weight_k",
-             "obstacles_inequality_matrix", "obstacles_are_on", "edges_are_on"]
-    pack = casadi.Function("pack_param", [symbols[name] for name in names], [definition.param])
-    inequality_matrix, obstacles_are_on, edges_are_on = obstacle_inequalities(definition, scenario.obstacles)
-    return pack(scenario.initial_state, references.points, references.velocities, references.heading_angles,
-                references.weight_k, inequality_matrix, obstacles_are_on, edges_are_on)
+    # the casadi parameter vector of the solver, built by the same symbols as the problem
+    pack = casadi.Function("pack_param", [definition.symbols[name] for name in definition.param_parts], [definition.param])
+    return pack(*parameter_values(definition, scenario, references).values())
 
 
 # ------------------------------------------------------------------------------------------------
@@ -186,18 +224,19 @@ class Solution:
     decision_variables: casadi.DM
     states: np.ndarray             # (state_dimension, N+1), including the initial state at k=0
     control_inputs: np.ndarray     # (input_dimension, N)
-    slack: float                   # slag_variable_static_obstacles
+    slack: float                   # slag_variable_static_obstacles, None for problems without it
     solver_stats: dict             # of IPOPT, e.g. 'return_status' and 'iter_count'
     solve_time: float              # wall time of the solver call [s]
 
 
 def solve_one_cycle(definition: MpcProblemDefinition, param: casadi.DM, initial_state: np.ndarray) -> Solution:
     # initial guess like in the first cycle of the controller: standing at the initial state, no inputs
-    solver = create_mpc_problem.create_solver(definition, use_max_cpu_time=False)
-    states_ig = np.tile(initial_state[:, None], (1, definition.N))
-    inputs_ig = np.zeros(definition.symbols["control_inputs"].shape)
-    x0 = casadi.vertcat(casadi_utility.reshape_to_n_columns(casadi.DM(states_ig), 1),
-                        casadi_utility.reshape_to_n_columns(casadi.DM(inputs_ig), 1), 0.0)
+    # (other decision variables, e.g. slack variables, start at 0), like mpc_problem.create_mpc_cycle_function
+    solver = mpc_problem.create_solver(definition, use_max_cpu_time=False)
+    initial_guess_of = {"states_except_initial": np.tile(initial_state[:, None], (1, definition.N))}
+    x0 = casadi.vertcat(*[
+        casadi_utility.reshape_to_n_columns(casadi.DM(initial_guess_of.get(name, np.zeros(definition.symbols[name].shape))), 1)
+        for name in definition.decision_variable_parts])
     start = time.perf_counter()
     result = solver(x0=x0, p=param, lbg=definition.glb, ubg=definition.gub)
     solve_time = time.perf_counter() - start
@@ -206,11 +245,31 @@ def solve_one_cycle(definition: MpcProblemDefinition, param: casadi.DM, initial_
 
 def solution_from_decision_variables(definition: MpcProblemDefinition, decision_variables: casadi.DM,
                                      initial_state: np.ndarray, solver_stats: dict = None, solve_time: float = 0.0) -> Solution:
-    symbols = definition.symbols
-    template = [symbols["states_except_initial"], symbols["control_inputs"], symbols["slag_variable_static_obstacles"]]
-    states_except_initial, control_inputs, slack = casadi_utility.split_and_reshape_solution_according_to_template(decision_variables, template)
-    states = np.column_stack([initial_state, np.array(states_except_initial)])
-    return Solution(decision_variables, states, np.array(control_inputs), float(slack), solver_stats or {}, solve_time)
+    template = [definition.symbols[name] for name in definition.decision_variable_parts]
+    parts = dict(zip(definition.decision_variable_parts,
+                     casadi_utility.split_and_reshape_solution_according_to_template(decision_variables, template)))
+    states = np.column_stack([initial_state, np.array(parts["states_except_initial"])])
+    slack = float(parts["slag_variable_static_obstacles"]) if "slag_variable_static_obstacles" in parts else None
+    return Solution(decision_variables, states, np.array(parts["control_inputs"]), slack, solver_stats or {}, solve_time)
+
+
+def solve_with_exported_function(definition: MpcProblemDefinition, args: argparse.Namespace, scenario: Scenario,
+                                 references: References) -> tuple[np.ndarray, np.ndarray]:
+    # one cycle with the function that the C++ controller loads (initial guess as in solve_one_cycle): (opt_states, cmd_vel)
+    states_ig = np.tile(scenario.initial_state[:, None], (1, definition.N + 1))
+    inputs_ig = np.zeros(definition.symbols["control_inputs"].shape)
+    values = parameter_values(definition, scenario, references)
+    if args.mpc_problem == "create_mpc_problem":
+        mpc_cycle_func = create_mpc_problem.create_mpc_cycle_function(definition, create_mpc_problem.create_solver(definition, args.use_max_cpu_time))
+        result = mpc_cycle_func(values["initial_state"], values["reference_points"], values["reference_velocities"], states_ig, inputs_ig,
+                                values["weight_k"], values["obstacles_inequality_matrix"], values["obstacles_are_on"],
+                                values["edges_are_on"], values["reference_heading_angles"])
+        opt_states, cmd_vel = result[1], result[4]
+    else:
+        mpc_cycle_func = mpc_problem.create_mpc_cycle_function(definition, mpc_problem.create_solver(definition, args.use_max_cpu_time))
+        result = mpc_cycle_func(**values, states_ig=states_ig, control_inputs_ig=inputs_ig)
+        opt_states, cmd_vel = result["opt_states"], result["cmd_vel"]
+    return np.array(opt_states), np.array(cmd_vel).ravel()
 
 
 def evaluate_problem(definition: MpcProblemDefinition, decision_variables, param) -> tuple[np.ndarray, dict]:
@@ -239,7 +298,8 @@ def plot_scenario(axis, definition: MpcProblemDefinition, scenario: Scenario, re
     for polygon in scenario.obstacles:
         closed = np.vstack([polygon, polygon[:1]])
         axis.plot(closed[:, 0], closed[:, 1], color="black", linewidth=2)
-    axis.plot([], [], color="black", linewidth=2, label="obstacle polygon (expanded)")
+    if scenario.obstacles:
+        axis.plot([], [], color="black", linewidth=2, label="obstacle polygon (expanded)")
     axis.plot(scenario.global_plan[:, 0], scenario.global_plan[:, 1], color="lightgreen", linewidth=4, zorder=1, label="global plan")
     axis.plot(references.points[0], references.points[1], "x", color="green", zorder=3, label="reference points and headings")
     axis.quiver(references.points[0], references.points[1], np.cos(references.heading_angles[0]), np.sin(references.heading_angles[0]),

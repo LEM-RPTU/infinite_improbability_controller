@@ -14,8 +14,9 @@ import argparse
 import importlib
 import numpy as np
 import matplotlib.pyplot as plot
-import create_mpc_problem
-from visualization_utility import show_or_save
+from visualization_utility import show_or_save   # first: it makes python_casadi/ importable
+from mpc_problems import kinematics_only
+from kinematics.kinematic import get_kinematic_params
 
 
 def simulate(discrete_ssm, kinematic_params, initial_state, input_profile, simulation_time, time_step):
@@ -36,11 +37,11 @@ def main():
     arg_parser.add_argument("--simulation_time", type=float, default=10.0, help="[s]")
     arg_parser.add_argument("--save", type=str, default="", help="save the figures as PNG into this directory instead of showing them")
     args, _ = arg_parser.parse_known_args()
-    mpc_args = create_mpc_problem.parse_arguments()
+    mpc_args = kinematics_only.parse_arguments()   # kinematic_type, mpc_cycle_time
 
     kinematic_module = importlib.import_module(f"kinematics.{mpc_args.kinematic_type}")
     kinematic_info = kinematic_module.get_kinematic_information()
-    kinematic_params, kinematic_params_as_dict = create_mpc_problem.get_kinetic_params(kinematic_info)
+    kinematic_params, kinematic_params_as_dict = get_kinematic_params(kinematic_info)
     kinematic_info.print()
     print(f"kinematic parameters: {kinematic_params_as_dict}")
     state_names = sorted(kinematic_info.state_index, key=kinematic_info.state_index.get)

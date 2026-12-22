@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Visualizes the objective function of create_mpc_problem.py: the cost terms (see MpcProblemDefinition.cost_terms).
+"""Visualizes the objective function: the cost terms (see MpcProblemDefinition.cost_terms) of --mpc_problem (see visualization_utility.py).
 
 The cost terms are evaluated exactly as the solver sees them, so new mpc_components show up here without changing this script.
 Starting from the solution of one MPC cycle, one decision variable at a time is changed and every cost term is evaluated again:
-  1) slices: cost change over the change of each state and input at time step --time_step (and of the obstacle slack)
-  2) landscape: total cost change over the position (x_k, y_k), with the obstacle constraint's limit as a contour
+  1) slices: cost change over the change of each state and input at time step --time_step (and of the obstacle slack, if any)
+  2) landscape: total cost change over the position (x_k, y_k), with the obstacle constraint's limit as a contour (if any)
 Obstacles appear only as constraints (plus the cost of their slack), not in the landscape of the position.
 
 Examples:
@@ -22,7 +22,7 @@ import visualization_utility as vis
 def decision_variable_row(definition, matrix_name: str, row: int, column: int) -> int:
     # index in the decision variable vector of entry (row, column) of states_except_initial or control_inputs (column-major)
     offset = 0
-    for name in ("states_except_initial", "control_inputs", "slag_variable_static_obstacles"):
+    for name in definition.decision_variable_parts:
         rows, columns = definition.symbols[name].shape
         if name == matrix_name:
             return offset + column * rows + row
@@ -31,7 +31,8 @@ def decision_variable_row(definition, matrix_name: str, row: int, column: int) -
 
 
 def cost_terms_function(definition) -> casadi.Function:
-    return casadi.Function("cost_terms", [definition.decision_variables, definition.param], list(definition.cost_terms.values()))
+    # one output: the vector of all cost terms (in the order of definition.cost_terms)
+    return casadi.Function("cost_terms", [definition.decision_variables, definition.param], [casadi.vertcat(*definition.cost_terms.values())])
 
 
 def main():
@@ -55,7 +56,7 @@ def main():
     cost_terms = cost_terms_function(definition)
     term_names = list(definition.cost_terms)
     optimum = np.array(solution.decision_variables).ravel()
-    cost_at_optimum = np.array([float(value) for value in cost_terms(optimum, param)])
+    cost_at_optimum = np.array(cost_terms(optimum, param)).ravel()
 
     def cost_change(rows: list, values: np.ndarray) -> np.ndarray:
         # (number of candidates, number of cost terms): change of every cost term when the decision variables 'rows' are set to 'values'
@@ -65,8 +66,8 @@ def main():
         candidates = np.tile(optimum[:, None], (1, number_candidates))
         for row, row_values in zip(rows, values):
             candidates[row] = row_values
-        evaluated = cost_terms.map(number_candidates)(candidates, param)
-        return np.column_stack([np.array(term).ravel() for term in evaluated]) - cost_at_optimum
+        evaluated = np.array(cost_terms.map(number_candidates)(candidates, param))   # (number of cost terms, number of candidates)
+        return evaluated.T - cost_at_optimum
 
     # 1) one slice per decision variable at time step k
     slices = []   # (title, row in the decision variables, values to try)
@@ -80,8 +81,9 @@ def main():
     for control_input in input_names:
         row = decision_variable_row(definition, "control_inputs", input_index[control_input], k)
         slices.append((f"input {control_input} at k={k}", row, optimum[row] + np.linspace(-1.0, 1.0, 201)))
-    row = decision_variable_row(definition, "slag_variable_static_obstacles", 0, 0)
-    slices.append(("slack of the obstacle constraints", row, np.linspace(0.0, 0.1, 201)))
+    if "slag_variable_static_obstacles" in definition.decision_variable_parts:
+        row = decision_variable_row(definition, "slag_variable_static_obstacles", 0, 0)
+        slices.append(("slack of the obstacle constraints", row, np.linspace(0.0, 0.1, 201)))
 
     columns = 3
     rows = int(np.ceil(len(slices) / columns))
@@ -99,7 +101,7 @@ def main():
         axis.legend(fontsize=7)
     for axis in axes.ravel()[len(slices):]:
         axis.set_visible(False)
-    figure_slices.suptitle(f"Objective function ('{name}'): change of the cost terms when one decision variable leaves the optimum "
+    figure_slices.suptitle(f"Objective function of '{mpc_args.mpc_problem}' ('{name}'): change of the cost terms when one decision variable leaves the optimum "
                            f"(grey line)\nthe other variables stay at the optimum; cost terms: {', '.join(term_names)}")
     figure_slices.tight_layout()
 

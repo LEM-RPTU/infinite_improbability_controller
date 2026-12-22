@@ -110,7 +110,19 @@ def export_time_discrete_model():
 
 # TODO: function for exporting casadi.Function calculate_cmd_vel
 
-# TODO: function for getting values of kinematic_parameters based on sys.argv (first read kinematic_type from argv, then load kinematic_info and then look for the kinematic parameters in argv)
+
+def get_kinematic_params(kinematic_info: KinematicInformation) -> tuple[casadi.DM, dict]:
+  # values from the command line (the C++ controller passes all of them), otherwise the defaults of the kinematic
+  params_as_dm = casadi.DM.zeros(kinematic_info.parameter_dimension)
+  params_as_dict = dict()
+  arg_parser = argparse.ArgumentParser(allow_abbrev=False)
+  for param_name in kinematic_info.parameter_index:
+    arg_parser.add_argument("--"+param_name, type=float, default=kinematic_info.parameter_defaults[param_name])
+  args, _ = arg_parser.parse_known_args()
+  for param_name, param_index in kinematic_info.parameter_index.items():
+    params_as_dm[param_index] = getattr(args, param_name)
+    params_as_dict[param_name] = getattr(args, param_name)
+  return params_as_dm, params_as_dict
 
 
 def get_kinematic_type() -> str:
